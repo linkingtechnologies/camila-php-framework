@@ -15,6 +15,21 @@ return [
         ];
     },
 
+    // The calling user as Camila knows them. The SPAs get only the API address
+    // (APP_CONFIG) and the users table is not served by the REST API, so this is how
+    // the browser learns the user's group. `group` is the raw users.grp: empty for an
+    // administrator, which is why `isAdmin` is reported separately (unknown = false).
+    'GET /whoami' => function(array $params, ?array $body, array $path): array {
+        global $_CAMILA;
+        return [
+            'user'           => (string)($_CAMILA['user'] ?? ''),
+            'group'          => (string)($_CAMILA['user_group'] ?? ''),
+            'isAdmin'        => (new CamilaAuth())->isAdmin(),
+            'level'          => isset($_CAMILA['user_level']) ? (int)$_CAMILA['user_level'] : null,
+            'visibilityType' => (string)($_CAMILA['user_visibility_type'] ?? ''),
+        ];
+    },
+
     'GET /templates' => function(array $params, ?array $body, array $path): array {
         $lang = cfParam($params, 'lang', defined('CAMILA_DEFAULT_LANG') ? CAMILA_DEFAULT_LANG : 'it');
         $tmpl = new CamilaTemplate($lang);
