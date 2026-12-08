@@ -164,7 +164,15 @@ if (!CAMILA_PRIVATE_SERVER) {
     $myForm->add_raw($myGmailLoginBlock);
 }
 
-if ($_CAMILA['auth_failed'])
+// Why the code form gave way to this one (expired, too many codes, lock),
+// or why an open session was closed (header.php, session binding check).
+if (!empty($_CAMILA['mfa_message']) || !empty($_CAMILA['login_message']))
+{
+    $text = new CHAW_text(!empty($_CAMILA['mfa_message']) ? $_CAMILA['mfa_message'] : $_CAMILA['login_message']);
+    $text->set_css_class('alert-box');
+    $myForm->add_text($text);
+}
+elseif ($_CAMILA['auth_failed'])
 {
     $text = new CHAW_text(camila_get_translation('camila.login.wrongpassword'));
 	$text->set_css_class('alert-box');

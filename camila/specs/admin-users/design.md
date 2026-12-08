@@ -25,6 +25,7 @@ Single-page admin tool for managing Camila framework users. The page is a toolba
 
 > Column headers are hardcoded in Italian (`Nome`, `Cognome`, `Gruppo`, `Livello`) — not wired to `I18N`.  
 > The **Token** column shows a key icon (`ri-key-line`, Bulma tag `is-info is-light`) when `has_token == 1`; empty otherwise. The actual token value is never displayed.
+> The **MFA** column (after Token) shows a shield icon (`ri-shield-keyhole-line`, tag `is-success is-light`) when `has_mfa == 1`. Only for those users the row has a **Reset MFA** button (`is-warning is-light`): after a `confirm()` it calls `POST /users/{username}/reset-mfa` and reloads the list. There is no modal: the action has no input.
 
 ---
 
@@ -103,7 +104,7 @@ UI strings are injected by `dashboard_users.inc.php` as `window.I18N` and access
 
 The PHP variable must be named `$usersI18N` — **not** `$i18n`, which is reserved by Camila/TinyButStrong for the M2Translator instance.
 
-After editing `camila/lang/{lang}.lang.php`, delete `app/<app>/var/tmp/{lang}.lang.php` to force cache regeneration.
+The cached dictionary in `var/tmp/{lang}.lang.php` is rebuilt by itself when `camila/lang/{lang}.lang.php` is newer than it (since 2026-12-08; before, only plugin lang files counted and it had to be deleted by hand).
 
 | Key | IT | EN |
 |---|---|---|
@@ -138,6 +139,9 @@ After editing `camila/lang/{lang}.lang.php`, delete `app/<app>/var/tmp/{lang}.la
 | `camila.users.token.hint` | Questo token verra' mostrato una sola volta. Copialo prima di salvare. | This token will be shown only once. Copy it before saving. |
 | `camila.users.token.generate` | Genera | Generate |
 | `camila.users.token.placeholder` | Incolla o genera un UUID... | Paste or generate a UUID... |
+| `camila.users.mfa.on` | Verifica in due passaggi attiva | Two-step verification on |
+| `camila.users.mfa.reset.button` | Reset MFA | Reset MFA |
+| `camila.users.mfa.reset.confirm` | Togliere la verifica in due passaggi a "%s"? … | Remove two-step verification from "%s"? … |
 
 ---
 
@@ -146,7 +150,7 @@ After editing `camila/lang/{lang}.lang.php`, delete `app/<app>/var/tmp/{lang}.la
 | File | Role |
 |---|---|
 | `camila/admin/app-users.js` | Full SPA — state, templates, API calls (~310 lines) |
-| `camila/admin/dashboard_users.inc.php` | PHP bootstrap: injects `APP_CONFIG`, `I18N`, loads module |
+| `camila/admin/dashboard_users.inc.php` | PHP bootstrap: injects `APP_CONFIG`, `I18N`, loads module with `?v=<filemtime>` so a changed `app-users.js` is not served from the browser cache |
 | `camila/lang/it.lang.php` | `camila.users.*` keys — Italian |
 | `camila/lang/en.lang.php` | `camila.users.*` keys — English |
 | `app/<app>/cf_api.php` | Thin wrapper → `camila/api/cf_api_controller.inc.php` |

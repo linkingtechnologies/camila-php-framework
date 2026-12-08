@@ -45,23 +45,71 @@
  */
 class CamilaMcpHandler
 {
+    // Tools that need the mcp:write scope (OAuth mode only).
+    const WRITE_TOOLS = ['create_record', 'update_record', 'delete_record'];
+
     private $api;
     private string $apiKey;
     private string $basePath;
+    // OAuth mode: ['user_id' => int, 'scopes' => string[], ...] from
+    // CamilaOAuth::validateAccessToken(); null for the legacy X-API-Key mode.
+    private ?array $oauth;
 
-    public function __construct($api, string $apiKey, string $basePath)
+    public function __construct($api, string $apiKey, string $basePath, ?array $oauth = null)
     {
         $this->api      = $api;
         $this->apiKey   = $apiKey;
         $this->basePath = $basePath;
+        $this->oauth    = $oauth;
+    }
+
+    /** In OAuth mode, whether the token's scopes allow this tool (§8.3). */
+    private function toolAllowed(string $name): bool
+    {
+        if ($this->oauth === null) {
+            return true;
+        }
+        $needed = in_array($name, self::WRITE_TOOLS, true) ? CamilaOAuth::SCOPE_WRITE : CamilaOAuth::SCOPE_READ;
+        return in_array($needed, $this->oauth['scopes'], true);
     }
 
     // -------------------------------------------------------------------------
     // JSON-RPC dispatch
     // -------------------------------------------------------------------------
 
+    // Newest first. The answer to initialize is the client's version when it is
+    // in this list, otherwise the newest one (MCP lifecycle, version negotiation).
+    const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+
+    // list_records page size: default and hard maximum. Claude truncates tool
+    // results at about 150,000 characters, and without a limit the API returns
+    // the whole table.
+    const LIST_DEFAULT_SIZE = 100;
+    const LIST_MAX_SIZE     = 200;
+
     public function handle(): void
     {
+        // Streamable HTTP: no server-initiated SSE stream (GET) and no sessions
+        // to terminate (DELETE), so only POST is served.
+        $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+        if ($method !== 'POST') {
+            http_response_code(405);
+            header('Allow: POST');
+            return;
+        }
+
+        // DNS rebinding guard (MCP transport spec): a browser page must not reach
+        // this endpoint from a foreign origin. Clients that are not browsers send
+        // no Origin and are not affected.
+        $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+        if ($origin !== '' && !self::isAllowedOrigin($origin)) {
+            http_response_code(403);
+            header('Content-Type: application/json');
+            echo json_encode(['jsonrpc' => '2.0', 'id' => null,
+                'error' => ['code' => -32600, 'message' => 'Origin not allowed']]);
+            return;
+        }
+
         header('Content-Type: application/json');
 
         $raw = (string) file_get_contents('php://input');
@@ -84,8 +132,10 @@ class CamilaMcpHandler
 
         switch ($method) {
             case 'initialize':
+                $requested = is_array($params) ? (string) ($params['protocolVersion'] ?? '') : '';
                 $this->respond($id, [
-                    'protocolVersion' => '2024-11-05',
+                    'protocolVersion' => in_array($requested, self::PROTOCOL_VERSIONS, true)
+                        ? $requested : self::PROTOCOL_VERSIONS[0],
                     'capabilities'    => ['tools' => (object) []],
                     'serverInfo'      => ['name' => 'camila-mcp', 'version' => '1.0.0'],
                 ]);
@@ -96,7 +146,9 @@ class CamilaMcpHandler
                 break;
 
             case 'tools/list':
-                $this->respond($id, ['tools' => $this->toolList()]);
+                // Only the tools the token can call.
+                $tools = array_values(array_filter($this->toolList(), fn($t) => $this->toolAllowed($t['name'])));
+                $this->respond($id, ['tools' => $tools]);
                 break;
 
             case 'tools/call':
@@ -126,14 +178,17 @@ class CamilaMcpHandler
             $this->tool('list_records',
                 'List records from a table with optional filters, sorting, and pagination. '
                 . 'Filter syntax: "column,op,value" — operators: eq, neq, lt, lte, gt, gte, cs (contains), sw, ew, is, in, bt. '
-                . 'Prefix n to negate (e.g. ncs).',
+                . 'Prefix n to negate (e.g. ncs). '
+                . 'Results are paginated: at most ' . self::LIST_MAX_SIZE . ' records per call (default '
+                . self::LIST_DEFAULT_SIZE . '); "results" in the answer is the total count, use page to read further. '
+                . 'Use include to return only the columns you need.',
                 [
                     'table'   => $str('Table name (kebab-case)'),
                     'filter'  => ['type' => 'array', 'items' => ['type' => 'string'],
                                   'description' => 'AND filters: ["column,op,value", ...]'],
                     'order'   => $str('Sort: "column,asc" or "column,desc"'),
-                    'size'    => $int('Page size'),
-                    'page'    => $int('Page number (1-based); requires size'),
+                    'size'    => $int('Page size, 1-' . self::LIST_MAX_SIZE . ' (default ' . self::LIST_DEFAULT_SIZE . ')'),
+                    'page'    => $int('Page number (1-based, default 1)'),
                     'include' => $str('Comma-separated column names to return'),
                 ],
                 ['table']),
@@ -178,6 +233,14 @@ class CamilaMcpHandler
 
     private function callTool($id, string $name, array $args): void
     {
+        // A known tool outside the token's scopes: 403 with the challenge Claude
+        // reads to ask for more scopes (§8.1). Unknown names fall through to
+        // the "Unknown tool" error below.
+        if (!$this->toolAllowed($name) && in_array($name, array_column($this->toolList(), 'name'), true)) {
+            CamilaOAuth::challenge(403, 'insufficient_scope', $id);
+            return;
+        }
+
         try {
             switch ($name) {
                 case 'app_status':
@@ -193,8 +256,13 @@ class CamilaMcpHandler
                     $q = [];
                     if (!empty($args['filter']))  $q['filter']  = (array) $args['filter'];
                     if (!empty($args['order']))   $q['order']   = $args['order'];
-                    if (!empty($args['size']))    $q['size']    = (int) $args['size'];
-                    if (!empty($args['page']))    $q['page']    = (int) $args['page'];
+                    // Always paginate: "page=N,S" sets both offset and limit and makes
+                    // the API return the total in "results". (page and size as two
+                    // separate parameters would page by the API's default of 20.)
+                    $size = (int) ($args['size'] ?? 0);
+                    $size = $size > 0 ? min($size, self::LIST_MAX_SIZE) : self::LIST_DEFAULT_SIZE;
+                    $page = max(1, (int) ($args['page'] ?? 1));
+                    $q['page'] = $page . ',' . $size;
                     if (!empty($args['include'])) $q['include'] = $args['include'];
                     $data = $this->apiCall('GET', '/records/' . rawurlencode($args['table'] ?? ''), null, $q);
                     break;
@@ -252,6 +320,16 @@ class CamilaMcpHandler
      */
     private function apiCall(string $method, string $path, ?array $body, array $query): array
     {
+        // The CRUD router consumes its middlewares (SimpleRouter::handle shifts
+        // them off), so an Api instance authenticates only its first request:
+        // a second handle() on it would run with no authentication and no
+        // authorization. One tool call per HTTP request keeps that true; refuse
+        // anything else instead of running it unauthenticated.
+        static $calls = 0;
+        if (++$calls > 1) {
+            throw new \RuntimeException('Only one API call per MCP request is supported');
+        }
+
         $uri = $this->basePath . $path;
         if (!empty($query)) {
             $uri .= '?' . http_build_query($query);
@@ -269,7 +347,18 @@ class CamilaMcpHandler
         $raw     = $method . ' ' . $uri . "\n" . $headerLines . "\n" . $bodyStr;
 
         $request  = \Tqdev\PhpCrudApi\RequestFactory::fromString($raw);
-        $response = $this->api->handle($request);
+        // OAuth mode: the synthetic request carries no credentials; the user is
+        // passed in-process to ApiKeyDbAuthMiddleware, and only for this call.
+        if ($this->oauth !== null) {
+            CamilaMcpPrincipal::set((int) $this->oauth['user_id']);
+        }
+        try {
+            $response = $this->api->handle($request);
+        } finally {
+            if ($this->oauth !== null) {
+                CamilaMcpPrincipal::clear();
+            }
+        }
 
         $status  = $response->getStatusCode();
         $resBody = (string) $response->getBody();
@@ -285,6 +374,32 @@ class CamilaMcpHandler
     }
 
     // -------------------------------------------------------------------------
+
+    /**
+     * Allowed browser origins: loopback hosts, the host of the public MCP URL
+     * (CAMILA_MCP_OAUTH_RESOURCE) and any listed in CAMILA_MCP_ALLOWED_ORIGINS
+     * (comma separated hosts). The request's own Host is deliberately not
+     * trusted: under DNS rebinding it is the attacker's name too.
+     */
+    private static function isAllowedOrigin(string $origin): bool
+    {
+        $host = strtolower((string) parse_url($origin, PHP_URL_HOST));
+        if ($host === '') {
+            return false;
+        }
+        $host = trim($host, '[]');
+        $allowed = ['localhost', '127.0.0.1', '::1'];
+        if (defined('CAMILA_MCP_OAUTH_RESOURCE')) {
+            $allowed[] = strtolower((string) parse_url(CAMILA_MCP_OAUTH_RESOURCE, PHP_URL_HOST));
+        }
+        if (defined('CAMILA_MCP_ALLOWED_ORIGINS')) {
+            foreach (explode(',', (string) CAMILA_MCP_ALLOWED_ORIGINS) as $h) {
+                $h = strtolower(trim($h));
+                if ($h !== '') $allowed[] = $h;
+            }
+        }
+        return in_array($host, $allowed, true);
+    }
 
     private function respond($id, $result, ?array $error = null): void
     {

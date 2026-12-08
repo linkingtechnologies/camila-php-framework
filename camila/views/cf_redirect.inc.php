@@ -21,9 +21,10 @@ camila_save_preferences();
 
 $text = new CHAW_text(camila_get_translation('camila.manualredirect'), HAW_TEXTFORMAT_ITALIC);
 $_CAMILA['page']->add_text($text);
-$myLink = new CHAW_link(camila_get_translation('camila.clickhere'), $_REQUEST['camila_redirect']);
+$camila_redirect_url = camila_safe_redirect_url($_REQUEST['camila_redirect'] ?? '');
+$myLink = new CHAW_link(camila_get_translation('camila.clickhere'), $camila_redirect_url);
 $_CAMILA['page']->add_link($myLink);
-$_CAMILA['page']->set_redirection(0.1, $_REQUEST['camila_redirect']);
+$_CAMILA['page']->set_redirection(0.1, $camila_redirect_url);
 $_CAMILA['page']->create_page();
 
 ?>

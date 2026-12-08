@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<schema version="0.3">
+	<table name="camila_oauth_tokens">
+		<!-- sha256 hex of the token: the token itself is never stored -->
+		<field name="token_hash" type="C" size="64">
+			<KEY/>
+		</field>
+		<field name="kind" type="C" size="10">
+		</field>
+		<field name="grant_id" type="C" size="36">
+		</field>
+		<field name="client_id" type="C" size="500">
+		</field>
+		<field name="redirect_uri" type="C" size="500">
+		</field>
+		<field name="code_challenge" type="C" size="128">
+		</field>
+		<field name="scope" type="C" size="100">
+		</field>
+		<field name="resource" type="C" size="500">
+		</field>
+		<field name="created" type="T">
+		</field>
+		<field name="expires_at" type="T">
+		</field>
+		<field name="used_at" type="T">
+		</field>
+		<field name="revoked_at" type="T">
+		</field>
+		<field name="replaced_by" type="C" size="64">
+		</field>
+		<index name="camila_oauth_tokens_grant">
+			<col>grant_id</col>
+		</index>
+	</table>
+</schema>

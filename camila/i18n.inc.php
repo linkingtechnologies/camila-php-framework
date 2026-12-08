@@ -31,7 +31,10 @@
       $stale = false;
       if (is_readable($tmpFile)) {
           $cachedAt = @filemtime($tmpFile);
-          foreach (camila_plugin_lang_files() as $pf) {
+          // The framework's and the app's own lang files count too: new framework keys
+          // would otherwise stay blank until var/tmp is cleared.
+          $sources = array_merge(Array(CAMILA_DIR.'lang/'.$_CAMILA['lang'].'.lang.php', CAMILA_LANG_DIR.$_CAMILA['lang'].'.lang.php'), camila_plugin_lang_files());
+          foreach ($sources as $pf) {
               if (@filemtime($pf) > $cachedAt) {
                   $stale = true;
                   break;

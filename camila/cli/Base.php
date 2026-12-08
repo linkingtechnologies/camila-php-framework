@@ -49,6 +49,19 @@ abstract class Base
      */
     public function __construct($autocatch = true)
     {
+        // Refuse web requests before anything is parsed or run. Allowed:
+        // the real command line, or the authenticated /cli API route,
+        // which passes the command through $_CAMILA['cli_args'].
+        global $_CAMILA;
+        $fromApi = isset($_CAMILA['cli_args']) && $_CAMILA['cli_args'] !== '';
+        if (PHP_SAPI !== 'cli' && !$fromApi) {
+            if (!headers_sent()) {
+                http_response_code(403);
+                header('Content-Type: text/plain; charset=UTF-8');
+            }
+            exit('This has to be run from the command line');
+        }
+
         if ($autocatch) {
             set_exception_handler(array($this, 'fatal'));
         }

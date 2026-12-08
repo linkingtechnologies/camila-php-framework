@@ -11,6 +11,7 @@ class CamilaAuth
     
     function __construct($domain = '')
     {
+		self::configureSessionCookie();
 		session_start();
         $this->domainName = $domain;
 		$this->userTable = CAMILA_TABLE_USERS;
@@ -19,6 +20,40 @@ class CamilaAuth
 		$this->db = $this->getAuthDatabaseConnection(CAMILA_AUTH_DSN);
     }
     
+    // Hardens the PHP session before it starts. Applies only if no session
+    // is active yet, since cookie parameters cannot change afterwards.
+    // - use_strict_mode: refuse session ids the server never issued, so a
+    //   planted cookie cannot fix the id a user will log in with;
+    // - httponly: page scripts (and any XSS) cannot read the cookie;
+    // - samesite=Lax: no cookie on cross-site POSTs (basic CSRF guard);
+    // - secure: only when the request arrived over HTTPS.
+    static function configureSessionCookie()
+    {
+        if (session_status() !== PHP_SESSION_NONE || headers_sent()) {
+            return;
+        }
+        ini_set('session.use_strict_mode', '1');
+        ini_set('session.use_only_cookies', '1');
+        $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+        session_set_cookie_params([
+            'lifetime' => 0,
+            'path'     => '/',
+            'secure'   => $https,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    }
+
+    // Called right after a successful login: issues a new session id so
+    // that an id known before login (planted or sniffed) is worthless.
+    function regenerateSessionId()
+    {
+        if (session_status() === PHP_SESSION_ACTIVE && !headers_sent()) {
+            session_regenerate_id(true);
+        }
+    }
+
     function getSessionId()
     {
         return session_id();
@@ -114,7 +149,7 @@ class CamilaAuth
     function getAuthUserInfoSqlFromUsername($username)
     {
         $attribs = 'attrib_01,attrib_02,attrib_03,attrib_04,attrib_05,attrib_06,attrib_07,attrib_08,attrib_09,attrib_10,attrib_11,attrib_12,attrib_13,attrib_14,attrib_15,';
-        $query   = 'SELECT id, ' . $attribs . ' visibility_type, level, ' . $this->authUserTable . '.grp, username, password, preferences, session_id FROM ' . $this->authUserTable . " WHERE UPPER(username)=UPPER('" . $username . "')";
+        $query   = 'SELECT id, ' . $attribs . ' visibility_type, level, ' . $this->authUserTable . '.grp, username, password, preferences, session_id FROM ' . $this->authUserTable . ' WHERE UPPER(username)=UPPER(' . $this->db->qstr((string) $username) . ')';
         return $query;
     }
 
@@ -124,10 +159,20 @@ class CamilaAuth
         if ($this->domainName != '')
             $sessionLogin = $this->domainName . '_logged_user';
         $_SESSION[$sessionLogin] = '';
-        
-        /*$result = $_CAMILA['db']->Execute('UPDATE '. CAMILA_TABLE_USERS . ' SET session_id=? WHERE id=?', Array('',$_CAMILA['user_id']));
-        if ($result === false)
-        camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $_CAMILA['db']->ErrorMsg());*/       
+
+        // Unbind this browser session from the user: the API authenticates
+        // browser calls by users.session_id, so without this the old
+        // cookie kept working on the API after logout.
+        $sid = session_id();
+        if ($sid !== '' && $this->db) {
+            $this->db->Execute('UPDATE ' . $this->userTable . ' SET session_id=? WHERE session_id=?', array('', $sid));
+        }
+
+        // Drop the "remember session" cookie and switch to a fresh id.
+        if (!headers_sent()) {
+            setcookie(camila_session_cookie_name(), '', array('expires' => time() - 3600, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax'));
+        }
+        $this->regenerateSessionId();
     }
 	
 	function checkPasswords($pass, $dbPass)

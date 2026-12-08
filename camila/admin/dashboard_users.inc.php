@@ -52,6 +52,9 @@ $usersI18N = [
     'users.token.hint'             => camila_get_translation('camila.users.token.hint'),
     'users.token.generate'         => camila_get_translation('camila.users.token.generate'),
     'users.token.placeholder'      => camila_get_translation('camila.users.token.placeholder'),
+    'users.mfa.on'                 => camila_get_translation('camila.users.mfa.on'),
+    'users.mfa.reset.button'       => camila_get_translation('camila.users.mfa.reset.button'),
+    'users.mfa.reset.confirm'      => camila_get_translation('camila.users.mfa.reset.confirm'),
 ];
 
 $refrCode  = "<script src='../../camila/js/worktable-client.js'></script>";
@@ -76,5 +79,6 @@ $html = <<<HTML
 HTML;
 
 $_CAMILA['page']->add_raw(new HAW_raw(HAW_HTML, $html));
-$_CAMILA['page']->camila_add_js("<script type='module' src='../../camila/admin/app-users.js'></script>");
+// Versioned by modification time: without it the browser keeps an old copy.
+$_CAMILA['page']->camila_add_js("<script type='module' src='../../camila/admin/app-users.js?v=" . (int) @filemtime(__DIR__ . '/app-users.js') . "'></script>");
 ?>

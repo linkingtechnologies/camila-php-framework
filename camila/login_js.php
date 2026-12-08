@@ -24,7 +24,7 @@ if ($_SERVER['QUERY_STRING'] != '')
     $hidden = $_SERVER['PHP_SELF']."?".$_SERVER['QUERY_STRING'];
 
 if (basename($_SERVER['PHP_SELF']) != CAMILA_LOGIN_HOME)
-    echo "<input type=\"hidden\" name=\"camila_redirect\" value=\"".$hidden."\"/>";
+    echo "<input type=\"hidden\" name=\"camila_redirect\" value=\"".htmlspecialchars($hidden, ENT_QUOTES, 'UTF-8')."\"/>";
 ?>
 <input type="hidden" name="camila_pwloginbox" value="yes" />
 <br />

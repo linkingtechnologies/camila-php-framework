@@ -6,6 +6,7 @@
 "cf_login.php","yes","no",0,41,"red","#FFFF80",100,,,1,0,
 "cf_logout.php","yes","no",100,41,"red","#FFFF80",10,,,1,0,
 "cf_changepwd.php","yes","no",100,41,"red","#FFFF80",10,,,1,0,
+"cf_mfa.php","yes","no",100,41,"red","#FFFF80",10,,,1,0,
 "cf_redirect.php","yes","no",100,41,"red","#FFFF80",10,,,0,0,
 "cf_worktable_admin.php","yes","no",0,41,"red","#FFFF80",1,"admin","cf_app.php?admin",1,0,
 "cf_worktable_admin_cat.php","yes","no",1,41,"red","#FFFF80",1,"admin","cf_app.php?admin",1,0,

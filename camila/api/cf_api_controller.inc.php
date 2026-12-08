@@ -126,9 +126,21 @@ if (basename($_SERVER['PHP_SELF']) == 'cf_api.php' || basename($_SERVER['SCRIPT_
 			}
 		//}
 	}
-	$conf['authorization.tableHandler'] = function ($operation, $tableName) {
+	// adm_user_group is set by the auth middlewares, which run before authorization.
+	$camilaApiIsAdmin = function () {
+		global $_CAMILA;
+		return ($_CAMILA['adm_user_group'] ?? '') === CAMILA_ADM_USER_GROUP;
+	};
+	// Framework tables (<prefix>camila_*) never reach this handler: the API only
+	// reflects tables starting with CAMILA_TABLE_WORKP (GenericReflection::getTables).
+	$conf['authorization.tableHandler'] = function ($operation, $tableName) use ($camilaApiIsAdmin) {
 		$ret = true;
 		if (str_ends_with($tableName,'_camila_users') || str_ends_with($tableName,'_camila_files'))
+			$ret = false;
+		// _sys / _replica are admin only. Refuse instead of silently ignoring the
+		// flag: a replica tool falling back to normal mode would get new ids and
+		// rewritten audit fields without noticing.
+		if ((isset($_GET['_sys']) || isset($_GET['_replica'])) && !$camilaApiIsAdmin())
 			$ret = false;
 		/*if (!str_starts_with($tableName,CAMILA_APP_DIR))
 			$ret = false;*/
@@ -148,8 +160,9 @@ if (basename($_SERVER['PHP_SELF']) == 'cf_api.php' || basename($_SERVER['SCRIPT_
 	
 	$conf['apiKeyDbAuth.apiKeyColumn']='token';
 
-	$conf['authorization.columnHandler'] = function ($operation, $tableName, $columnName) {
-		if (isset($_GET['_sys']) || isset($_GET['_replica'])) return true;
+	$conf['authorization.columnHandler'] = function ($operation, $tableName, $columnName) use ($camilaApiIsAdmin) {
+		// _sys / _replica expose and let callers write the audit columns: admins only.
+		if ((isset($_GET['_sys']) || isset($_GET['_replica'])) && $camilaApiIsAdmin()) return true;
 		$excluded = [
 			'created',
 			'created_by',
@@ -177,6 +190,18 @@ if (basename($_SERVER['PHP_SELF']) == 'cf_api.php' || basename($_SERVER['SCRIPT_
 
 	$request = RequestFactory::fromGlobals();
 	$api = new Api($config);
+
+	// OAuth-protected MCP endpoint: cf_api.php/mcp and cf_api.php/oauth/*
+	// (camila/specs/mcp/oauth/design.md). These do their own authentication and
+	// write their own response (status, WWW-Authenticate), so they bypass the
+	// CRUD router like the legacy ?mcp=1 entry point below.
+	$camilaRoutePath = (string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+	$camilaRoutePath = str_starts_with($camilaRoutePath, $apiBasePath) ? substr($camilaRoutePath, strlen($apiBasePath)) : '';
+	if ($camilaRoutePath === '/mcp' || str_starts_with($camilaRoutePath, '/oauth/')) {
+		require_once(__DIR__ . '/cf_oauth.inc.php');
+		CamilaOAuth::dispatch($camilaRoutePath, $api, $apiBasePath);
+		exit;
+	}
 
 	if (isset($_GET['mcp'])) {
 		$apiKey   = $request->getHeader('X-API-Key')[0] ?? '';

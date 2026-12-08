@@ -92,6 +92,19 @@ async function deleteUser(username) {
   }
 }
 
+// Removes the user's two-step verification and closes their session: a user of
+// a required group sets it up again at the next login.
+async function resetMfa(username) {
+  if (!confirm(t("users.mfa.reset.confirm", username))) return;
+  try {
+    await api.call("POST", `/users/${encodeURIComponent(username)}/reset-mfa`);
+    await loadUsers();
+  } catch (e) {
+    state.error = e?.payload?.message ?? e?.message ?? t("users.error.save");
+    mount();
+  }
+}
+
 function handleSubmit(e) {
   e.preventDefault();
   const data = Object.fromEntries(new FormData(e.target).entries());
@@ -260,11 +273,11 @@ function App() {
 
     <table class="table is-fullwidth is-striped is-hoverable">
       <thead><tr>
-        <th>Username</th><th>Nome</th><th>Cognome</th><th>Gruppo</th><th>Livello</th><th>Token</th><th></th>
+        <th>Username</th><th>Nome</th><th>Cognome</th><th>Gruppo</th><th>Livello</th><th>Token</th><th>MFA</th><th></th>
       </tr></thead>
       <tbody>
         ${state.users.length === 0 && !state.loading
-          ? html`<tr><td colspan="7" class="has-text-centered has-text-grey">${t("users.empty")}</td></tr>`
+          ? html`<tr><td colspan="8" class="has-text-centered has-text-grey">${t("users.empty")}</td></tr>`
           : state.users.map(u => html`
             <tr>
               <td><strong>${u.username}</strong></td>
@@ -273,11 +286,13 @@ function App() {
               <td>${u.grp ? html`<span class="tag">${u.grp}</span>` : ""}</td>
               <td>${u.level != null && u.level !== "" ? html`<span class="tag ${parseInt(u.level) === 1 ? "is-warning" : "is-light"}">${levelLabel(u.level)}</span>` : ""}</td>
               <td>${u.has_token == 1 ? html`<span class="tag is-info is-light"><span class="icon is-small"><i class="ri-key-line"></i></span></span>` : ""}</td>
+              <td>${u.has_mfa == 1 ? html`<span class="tag is-success is-light" title=${t("users.mfa.on")}><span class="icon is-small"><i class="ri-shield-keyhole-line"></i></span></span>` : ""}</td>
               <td class="has-text-right">
                 <div class="buttons is-right">
                   <button class="button is-small is-info is-light" @click=${() => openEdit(u)}>${t("edit")}</button>
                   <button class="button is-small is-warning is-light" @click=${() => openReset(u)}>${t("users.reset.button")}</button>
                   <button class="button is-small is-primary is-light" @click=${() => openToken(u)}>${t("users.token.button")}</button>
+                  ${u.has_mfa == 1 ? html`<button class="button is-small is-warning is-light" @click=${() => resetMfa(u.username)}>${t("users.mfa.reset.button")}</button>` : ""}
                   <button class="button is-small is-danger is-light" @click=${() => deleteUser(u.username)}>${t("delete")}</button>
                 </div>
               </td>

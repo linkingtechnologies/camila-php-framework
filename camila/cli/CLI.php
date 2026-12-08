@@ -199,6 +199,14 @@ abstract class CLI extends Base
 		
 		$options->registerCommand('generate-plugin-docs', 'Generate plugin docs');
         $options->registerArgument('name', 'Plugin name', true, 'generate-plugin-docs');
+
+		$options->registerCommand('mcp-oauth', 'OAuth for the MCP endpoint: enable, disable, status, revoke <username>');
+		$options->registerArgument('action', 'enable | disable | status | revoke', true, 'mcp-oauth');
+		$options->registerArgument('username', 'User whose MCP grants are revoked (revoke only)', false, 'mcp-oauth');
+
+		$options->registerCommand('mfa', 'Multi-factor authentication: init, enable, disable, status [username], reset <username>');
+		$options->registerArgument('action', 'init | enable | disable | status | reset', true, 'mfa');
+		$options->registerArgument('username', 'User (status: optional, reset: required)', false, 'mfa');
 	}
 	
 	public function handleAppCommands(Options $options) {
@@ -220,6 +228,12 @@ abstract class CLI extends Base
                 break;
 			case 'generate-plugin-docs':
 				$this->generatePluginDocs($options);
+                break;
+			case 'mcp-oauth':
+				$this->mcpOAuth($options);
+                break;
+			case 'mfa':
+				$this->mfa($options);
                 break;
 			case 'exe-remote-cmd':
 				$this->executeRemoteCommand($options);
@@ -405,6 +419,258 @@ abstract class CLI extends Base
 		}
 	}
 	
+	/**
+	 * OAuth for cf_api.php/mcp (camila/specs/mcp/oauth/design.md §4.1).
+	 * enable writes the discovery file of this app, which is also the switch;
+	 * disable removes it; status checks both; revoke ends a user's grants.
+	 */
+	protected function mcpOAuth(Options $options) {
+		require_once(__DIR__ . '/../api/cf_oauth.inc.php');
+		$args = $options->getArgs();
+		$action = $args[0] ?? '';
+		$file = \CamilaOAuth::discoveryFile();
+		$dir = dirname($file);
+		$htaccess = $dir . '/.htaccess';
+
+		switch ($action) {
+			case 'enable':
+				if (!\CamilaOAuth::isConfigured()) {
+					$this->error('CAMILA_MCP_OAUTH_RESOURCE is missing or invalid: it must be https://<host>/<path>/cf_api.php/mcp (http only on localhost).');
+					return;
+				}
+				if (!\CamilaOAuth::ensureTables()) {
+					$this->error('Cannot create the OAuth tables.');
+					return;
+				}
+				if (!is_dir($dir) && !mkdir($dir, 0755, true)) {
+					$this->error('Cannot create ' . $dir);
+					return;
+				}
+				// Atomic replace: a request never reads a half-written document.
+				$tmp = $file . '.tmp';
+				if (file_put_contents($tmp, \CamilaOAuth::discoveryDocument()) === false || !rename($tmp, $file)) {
+					@unlink($tmp);
+					$this->error('Cannot write ' . $file);
+					return;
+				}
+				// Apache only: the file has no extension. nginx needs its own
+				// location block (see the design document).
+				file_put_contents($htaccess, "<Files \"openid-configuration\">\n    ForceType application/json\n</Files>\n");
+				$this->success('OAuth enabled. Discovery: ' . \CamilaOAuth::issuer() . '/.well-known/openid-configuration');
+				$this->info('MCP server URL for Claude: ' . \CamilaOAuth::resource());
+				return;
+
+			case 'disable':
+				@unlink($file);
+				@unlink($htaccess);
+				$this->success('OAuth disabled: cf_api.php/mcp and cf_api.php/oauth/* now answer 404. Existing tokens are kept but unusable.');
+				return;
+
+			case 'status':
+				$this->info('CAMILA_MCP_OAUTH_RESOURCE: ' . (defined('CAMILA_MCP_OAUTH_RESOURCE') ? CAMILA_MCP_OAUTH_RESOURCE : '(not defined)'));
+				$this->info('Configured: ' . (\CamilaOAuth::isConfigured() ? 'yes' : 'no'));
+				$exists = is_file($file);
+				$this->info('Discovery file: ' . ($exists ? 'present' : 'absent') . ' (' . $file . ')');
+				if ($exists && \CamilaOAuth::isConfigured()) {
+					$this->info('Discovery file up to date: ' . (file_get_contents($file) === \CamilaOAuth::discoveryDocument() ? 'yes' : 'no, run mcp-oauth enable again'));
+				}
+				global $_CAMILA;
+				$tables = array_map('strtolower', $_CAMILA['db']->MetaTables('TABLES') ?: []);
+				foreach (\CamilaOAuth::TABLES as $t) {
+					$this->info('Table ' . $t . ': ' . (in_array(strtolower(\CamilaOAuth::table($t)), $tables, true) ? 'present' : 'absent'));
+				}
+				$this->info('Enabled: ' . (\CamilaOAuth::isEnabled() ? 'yes' : 'no'));
+				return;
+
+			case 'revoke':
+				$username = $args[1] ?? '';
+				if ($username === '' || !\CamilaOAuth::ensureTables()) {
+					$this->error('Usage: mcp-oauth revoke <username>');
+					return;
+				}
+				$u = \CamilaOAuth::fetchRow('SELECT id FROM ' . CAMILA_TABLE_USERS . ' WHERE lower(username) = ?', [strtolower($username)]);
+				if ($u === null) {
+					$this->error('User ' . $username . ' not found.');
+					return;
+				}
+				global $_CAMILA;
+				$db = $_CAMILA['db'];
+				$now = \CamilaOAuth::now();
+				$G = \CamilaOAuth::table('camila_oauth_grants');
+				$db->Execute('UPDATE ' . \CamilaOAuth::table('camila_oauth_tokens') . ' SET revoked_at = ? WHERE revoked_at IS NULL AND grant_id IN (SELECT id FROM ' . $G . ' WHERE user_id = ?)', [$now, (int) $u['id']]);
+				$db->Execute('UPDATE ' . $G . ' SET revoked_at = ? WHERE revoked_at IS NULL AND user_id = ?', [$now, (int) $u['id']]);
+				$this->success('Revoked ' . (int) $db->Affected_Rows() . ' grant(s) of ' . $username . '.');
+				return;
+
+			default:
+				$this->error('Usage: mcp-oauth enable | disable | status | revoke <username>');
+		}
+	}
+
+	/**
+	 * Multi-factor authentication (camila/specs/auth/mfa/design.md §7).
+	 */
+	protected function mfa(Options $options) {
+		require_once(__DIR__ . '/../mfa.class.inc.php');
+		$args = $options->getArgs();
+		$action = $args[0] ?? '';
+		$username = $args[1] ?? '';
+
+		switch ($action) {
+			case 'init':
+				if (!\CamilaMfa::initKey()) {
+					$this->error('Cannot create the key file ' . \CamilaMfa::keyFile());
+					return;
+				}
+				if (!\CamilaMfa::ensureTable()) {
+					$this->error('Cannot create the MFA table.');
+					return;
+				}
+				if (!\CamilaMfa::ensurePage()) {
+					$this->error('Cannot register the page ' . \CamilaMfa::PAGE . ' in the pages table.');
+					return;
+				}
+				$this->success('Key file, table and page ready (' . \CamilaMfa::keyFile() . ').');
+				$this->info('Back up the key file with the app: without it every user must enroll again.');
+				return;
+
+			case 'enable':
+			case 'disable':
+				$on = $action === 'enable';
+				if ($on && (!\CamilaMfa::initKey() || !\CamilaMfa::ensureTable() || !\CamilaMfa::ensurePage())) {
+					$this->error('Cannot create the key file, the MFA table or the page entry: MFA not enabled.');
+					return;
+				}
+				$err = $this->writeConfigDefine('CAMILA_MFA_ENABLED', $on);
+				if ($err !== null) {
+					$this->error($err);
+					return;
+				}
+				$this->success('CAMILA_MFA_ENABLED set to ' . ($on ? 'true' : 'false') . ' in ' . $this->appConfigFile() . '. Applies from the next request.');
+				if ($on) {
+					$this->info('Required groups: ' . implode(', ', \CamilaMfa::requiredGroups()) . ' (CAMILA_MFA_REQUIRED_GROUPS).');
+				}
+				return;
+
+			case 'status':
+				$this->mfaStatus($username);
+				return;
+
+			case 'reset':
+				if ($username === '') {
+					$this->error('Usage: mfa reset <username>');
+					return;
+				}
+				$u = \CamilaMfa::fetchRow('SELECT id, username FROM ' . CAMILA_TABLE_USERS . ' WHERE lower(username) = ?', [strtolower($username)]);
+				if ($u === null) {
+					$this->error('User ' . $username . ' not found.');
+					return;
+				}
+				\CamilaMfa::reset((int) $u['id']);
+				$this->success('MFA removed for ' . $u['username'] . ' and session closed. If MFA is required for their group, they enroll again at the next login.');
+				return;
+
+			default:
+				$this->error('Usage: mfa init | enable | disable | status [username] | reset <username>');
+		}
+	}
+
+	protected function mfaStatus(string $username) {
+		$cfg = @file_get_contents($this->appConfigFile());
+		$inFile = ($cfg !== false && preg_match("/^\\s*define\\(\\s*['\"]CAMILA_MFA_ENABLED['\"]\\s*,\\s*(true|false|1|0)\\s*\\)/mi", $cfg, $m))
+			? strtolower($m[1]) : '(not set)';
+		$this->info('CAMILA_MFA_ENABLED in config: ' . $inFile);
+		$this->info('Required groups: ' . implode(', ', \CamilaMfa::requiredGroups()));
+		$this->info('Window: ±' . \CamilaMfa::window() . ' step(s) of ' . \CamilaMfa::PERIOD . ' s');
+		$this->info('Key file: ' . (\CamilaMfa::hasKey() ? 'present' : 'absent') . ' (' . \CamilaMfa::keyFile() . ')');
+		$this->info('Server time: ' . gmdate('Y-m-d H:i:s') . ' UTC, ' . date('Y-m-d H:i:s T') . ' local');
+		if (!\CamilaMfa::ensureTable()) {
+			$this->error('MFA table missing and cannot be created.');
+			return;
+		}
+		global $_CAMILA;
+		$T = \CamilaMfa::table();
+		$U = CAMILA_TABLE_USERS;
+		if ($username !== '') {
+			$u = \CamilaMfa::fetchRow('SELECT id, username, grp FROM ' . $U . ' WHERE lower(username) = ?', [strtolower($username)]);
+			if ($u === null) {
+				$this->error('User ' . $username . ' not found.');
+				return;
+			}
+			$r = \CamilaMfa::getRow((int) $u['id']);
+			$this->info('User ' . $u['username'] . ' (group ' . ($u['grp'] === '' ? '(admin)' : $u['grp']) . '): MFA '
+				. (\CamilaMfa::isRequired($u) ? 'required' : 'optional') . ', '
+				. ($r && !\CamilaMfa::isEmpty($r['enabled_at']) ? 'enrolled since ' . $r['enabled_at'] . ' UTC' : 'not enrolled'));
+			if ($r) {
+				$this->info('  recovery codes left: ' . \CamilaMfa::recoveryLeft((int) $u['id'])
+					. ', failed attempts: ' . (int) $r['failed_count'] . ', locks so far: ' . (int) $r['lock_count']
+					. ', locked until: ' . (\CamilaMfa::isEmpty($r['locked_until']) ? '-' : $r['locked_until'] . ' UTC')
+					. ', last used: ' . (\CamilaMfa::isEmpty($r['last_used']) ? '-' : $r['last_used'] . ' UTC'));
+				if (\CamilaMfa::decryptSecret((string) $r['secret_enc'], (int) $u['id']) === null) {
+					$this->error('  the stored secret does not decrypt with the current key file');
+				}
+			}
+			return;
+		}
+		$rs = $_CAMILA['db']->Execute('SELECT u.username, m.enabled_at, m.locked_until, m.lock_count FROM ' . $T . ' m LEFT JOIN ' . $U . ' u ON u.id = m.user_id ORDER BY u.username');
+		$n = 0;
+		while ($rs && !$rs->EOF) {
+			$f = $rs->fields;
+			$n++;
+			$lock = \CamilaMfa::parseTime($f['locked_until']);
+			$this->info('  ' . ($f['username'] ?? '(deleted user)') . ': since ' . $f['enabled_at'] . ' UTC'
+				. ($lock !== false && $lock > time() ? ', LOCKED until ' . $f['locked_until'] . ' UTC' : '')
+				. ((int) $f['lock_count'] > 0 ? ', locks: ' . (int) $f['lock_count'] : ''));
+			$rs->MoveNext();
+		}
+		if ($rs) {
+			if (isset($rs->_queryID) && $rs->_queryID instanceof \SQLite3Result) $rs->_queryID->finalize();
+			$rs->Close();
+		}
+		$this->info('Enrolled users: ' . $n);
+	}
+
+	/** The active app config: var-<hash>/1270014001.inc.php after a vardir rotation. */
+	protected function appConfigFile(): string {
+		return rtrim(CAMILA_VAR_ROOTDIR, '/\\') . '/1270014001.inc.php';
+	}
+
+	/**
+	 * Sets define('NAME', true|false) in the app config: replaces the line that
+	 * defines exactly NAME, or adds one. Atomic (temp file + rename). Returns an
+	 * error message or null.
+	 */
+	protected function writeConfigDefine(string $name, bool $value) {
+		$file = $this->appConfigFile();
+		$src = @file_get_contents($file);
+		if ($src === false) {
+			return 'Cannot read ' . $file;
+		}
+		$nl = strpos($src, "\r\n") !== false ? "\r\n" : "\n";
+		$line = "define('" . $name . "', " . ($value ? 'true' : 'false') . ');';
+		$re = '/^[ \t]*define\(\s*[\'"]' . preg_quote($name, '/') . '[\'"]\s*,[^\r\n]*$/m';
+		$count = preg_match_all($re, $src);
+		if ($count > 1) {
+			return $name . ' is defined more than once in ' . $file . ': fix it by hand.';
+		}
+		if ($count === 1) {
+			$out = preg_replace($re, $line, $src, 1);
+		} elseif (preg_match('/\?>\s*$/', $src)) {
+			$out = preg_replace('/\?>\s*$/', $line . $nl . '?>' . $nl, $src, 1);
+		} else {
+			$out = rtrim($src) . $nl . $line . $nl;
+		}
+		$tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
+		if (file_put_contents($tmp, $out) === false) {
+			return 'Cannot write ' . $tmp;
+		}
+		if (!@rename($tmp, $file)) {
+			@unlink($tmp);
+			return 'Cannot replace ' . $file;
+		}
+		return null;
+	}
+
 	protected function executeSchema(Options $options) {
 		$dbPlatform = $options->getArgs()[0];
 		$dbHost = $options->getArgs()[1];

@@ -36,6 +36,9 @@ $camilaUI->insertSecondaryButton('./', camila_get_translation('camila.back'), 'c
 if (CAMILA_USER_CAN_CHANGE_PWD) {
 	$camilaUI->insertSecondaryButton('cf_changepwd.php', camila_get_translation('camila.login.changepwd'), 'lock');
 }
+if (CamilaMfa::isEnabled()) {
+	$camilaUI->insertSecondaryButton(CamilaMfa::PAGE, camila_get_translation('camila.mfa.title'), 'shield-keyhole');
+}
 $camilaUI->closeButtonBar();
 
 $myForm = new CHAW_form('cf_redirect.php');

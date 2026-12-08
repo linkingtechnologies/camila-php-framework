@@ -2799,7 +2799,9 @@ namespace Tqdev\PhpCrudApi\Database {
             $insertColumns = $this->columns->getInsert($table, $columnValues);
             $tableRealName = $table->getRealName();
             $pkName = $table->getPk()->getName();
-			if (str_contains($table->getRealName(),'_worktable') && !isset($_GET['_replica'])) {
+			// _replica keeps the caller's id and audit fields: admins only.
+			$camilaReplica = isset($_GET['_replica']) && ($_CAMILA['adm_user_group'] ?? '') === CAMILA_ADM_USER_GROUP;
+			if (str_contains($table->getRealName(),'_worktable') && !$camilaReplica) {
 				$id  = $_CAMILA['db']->GenID(CAMILA_APPLICATION_PREFIX.'worktableseq', 100000);
 				$now = $_CAMILA['db']->BindTimeStamp(date("Y-m-d H:i:s", time()));
 				$columnValues['id'] = $id;
@@ -4799,6 +4801,16 @@ namespace Tqdev\PhpCrudApi\Middleware {
             $users = null;
 			$browserSession = false;
 
+			// OAuth MCP tool call (cf_oauth.inc.php): the bearer token has already
+			// been validated and the user is set in-process. Takes precedence over
+			// any header, so the token itself is never accepted here.
+			$mcpPrincipal = (class_exists('\CamilaMcpPrincipal', false) && \CamilaMcpPrincipal::get() !== null);
+			if ($mcpPrincipal) {
+				$apiKeyColumnName = 'id';
+				$apiKey = (string) \CamilaMcpPrincipal::get();
+				$apiKey2 = '';
+			}
+
 			if ($apiKey2 != '') {
 				// Not when a session id exists already: the controller closes the
 				// session early to drop its lock, and session_id() still holds it.
@@ -4819,7 +4831,8 @@ namespace Tqdev\PhpCrudApi\Middleware {
 				
 				$tableName = $this->getProperty('loginTable', 'users');
 				// External Auth
-				if (!$browserSession && $this->getProperty('driver', '') != '') {
+				// (Not for the MCP principal: its id is the app users table's.)
+				if (!$browserSession && !$mcpPrincipal && $this->getProperty('driver', '') != '') {
 					$driver = $this->getProperty('driver', '');
 					if ($driver == 'mysqli')
 						$driver = 'mysql';
@@ -4860,7 +4873,19 @@ namespace Tqdev\PhpCrudApi\Middleware {
                 if (count($users) < 1) {
                     return $this->responder->error(ErrorCode::AUTHENTICATION_FAILED, $apiKey . '(1)');
                 }
-				
+
+				// A browser session is valid only until users.session_end, which
+				// the login sets (CAMILA_SESSION_DURATION). It was never checked
+				// here, so a session id kept working on the API indefinitely.
+				// Same error code as above (1012): the SPAs show "Esci e rientra".
+				if ($browserSession) {
+					$sessionEnd = $users[0]['session_end'] ?? null;
+					$sessionEndTs = ($sessionEnd !== null && $sessionEnd !== '') ? strtotime((string) $sessionEnd) : false;
+					if ($sessionEndTs === false || $sessionEndTs <= time()) {
+						return $this->responder->error(ErrorCode::AUTHENTICATION_FAILED, 'expired session');
+					}
+				}
+
 				global $_CAMILA;
 				$_CAMILA['user_group'] = $users[0]['grp'];
 				$_CAMILA['adm_user_group'] = ($_CAMILA['user_group'] == '' ? CAMILA_ADM_USER_GROUP : $_CAMILA['user_group']);
@@ -9440,6 +9465,7 @@ namespace Tqdev\PhpCrudApi {
 	use Tqdev\PhpCrudApi\Controller\Responder;
 	use Tqdev\PhpCrudApi\Database\GenericDB;
 	use Tqdev\PhpCrudApi\Middleware\Router\Router;
+	use Tqdev\PhpCrudApi\Record\ErrorCode;
 
 	class CamilaCliController {
 
@@ -9454,6 +9480,12 @@ namespace Tqdev\PhpCrudApi {
 		public function runCommand(ServerRequestInterface $request): ResponseInterface
 		{
 			global $_CAMILA;
+			// Admin group only: these commands rewrite tables, files and
+			// plugins. adm_user_group is set by the auth middleware, with
+			// the framework's usual rule (empty grp counts as admin).
+			if (($_CAMILA['adm_user_group'] ?? '') !== CAMILA_ADM_USER_GROUP) {
+				return $this->responder->error(ErrorCode::OPERATION_FORBIDDEN, 'cli');
+			}
 			$parsedBody = $request->getParsedBody();
 			$_CAMILA['cli_args'] = $parsedBody->command;
 			$cli = new \CamilaAppCli();

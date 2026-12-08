@@ -35,6 +35,13 @@ The following internal columns are excluded from all API responses and ignored o
 | `?_sys=1` | Include system/audit columns in responses and accept them on write |
 | `?_replica=1` | Full replica mode: implies `_sys=1` + skips auto-generation of `id` and audit fields on INSERT |
 
+**Both are admin only** (user group empty or `CAMILA_ADM_USER_GROUP`). For any
+other user a request carrying either flag is refused as `1001 Table not found`
+(the `authorization.tableHandler` hides the table), rather than served without
+the flag: a replica tool silently falling back to normal mode would get new ids
+and rewritten audit fields. Without the restriction any user could forge
+`created_by` / `last_upd_by` and choose record ids.
+
 **`?_sys=1`** — expose system columns for read and write:
 
 ```

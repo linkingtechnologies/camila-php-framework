@@ -629,6 +629,23 @@ function camila_worktable_get_table_id($name)
 	  return preg_replace('/[^a-zA-Z0-9]/', '', CAMILA_APPLICATION_NAME);
   }
   
+  // Returns $url only if it is a same-site path ("page.php?x", "/app/a/page.php"),
+  // otherwise $fallback. Rejects schemes (http:, javascript:), protocol-relative
+  // URLs ("//host"), backslashes ("/\host", which browsers treat as "//host") and
+  // control characters. Used for camila_redirect, which comes from the request.
+  function camila_safe_redirect_url($url, $fallback = 'index.php') {
+      if (!is_string($url) || $url === '')
+          return $fallback;
+      // Browsers strip leading spaces, so " javascript:" would still run.
+      if (preg_match('/[\x00-\x1f\x7f\\\\]/', $url) || $url !== trim($url))
+          return $fallback;
+      if (preg_match('/^[a-z][a-z0-9+.\-]*:/i', $url))
+          return $fallback;
+      if (substr($url, 0, 2) === '//')
+          return $fallback;
+      return $url;
+  }
+
   function camila_generate_uuid() {
 	  $data = random_bytes(16);
 	  // Set version to 0100 (UUIDv4)

@@ -134,11 +134,18 @@ return [
             return ['__status' => 403, 'message' => 'Forbidden'];
         }
         $auth = new CamilaAuth();
-        return $auth->getUsers(
+        $res = $auth->getUsers(
             cfParam($params, 'username', ''),
             (int) cfParam($params, 'page', 1),
             (int) cfParam($params, 'size', 50)
         );
+        // Whether the user has turned on two-step verification; never the secret.
+        require_once(dirname(__DIR__) . '/mfa.class.inc.php');
+        $enrolled = CamilaMfa::enrolledUserIds();
+        foreach ($res['records'] as $i => $u) {
+            $res['records'][$i]['has_mfa'] = isset($enrolled[(int) $u['id']]) ? 1 : 0;
+        }
+        return $res;
     },
 
     'POST /users' => function(array $params, ?array $body, array $path): array {
@@ -210,6 +217,9 @@ return [
         if (!$existing || $existing->RecordCount() === 0) {
             return ['__status' => 404, 'message' => 'User not found'];
         }
+        // An id can be given again to a new user: its MFA row must not survive.
+        require_once(dirname(__DIR__) . '/mfa.class.inc.php');
+        CamilaMfa::disable((int) ($existing->fields['id'] ?? reset($existing->fields)));
         $result = $auth->db->Execute(
             'DELETE FROM ' . CAMILA_TABLE_USERS . ' WHERE UPPER(username) = UPPER(?)', [$username]
         );
@@ -235,6 +245,34 @@ return [
         if (!$auth->updatePassword($username, $password)) {
             return ['__status' => 404, 'message' => 'User not found'];
         }
+        // Close the user's open session, in PHP pages and API alike: whoever
+        // knew the old password may be logged in with it. Not the caller's own
+        // session, when an admin resets their own password.
+        $_CAMILA['db']->Execute(
+            'UPDATE ' . CAMILA_TABLE_USERS . " SET session_id = '' WHERE UPPER(username) = UPPER(?) AND session_id <> ?",
+            [$username, (string) session_id()]
+        );
         return ['status' => 'ok', 'username' => $username];
+    },
+
+    // Removes the user's two-step verification and closes their session, like
+    // `cli.php mfa reset` (camila/specs/auth/mfa/design.md §7). A user of a
+    // required group sets it up again at the next login.
+    'POST /users/*/reset-mfa' => function(array $params, ?array $body, array $path): array {
+        if (!(new CamilaAuth())->isAdmin()) {
+            return ['__status' => 403, 'message' => 'Forbidden'];
+        }
+        $idx = array_search('reset-mfa', $path);
+        $username = $idx !== false ? ($path[$idx - 1] ?? '') : '';
+        if ($username === '') {
+            return ['__status' => 400, 'message' => 'username is required'];
+        }
+        require_once(dirname(__DIR__) . '/mfa.class.inc.php');
+        $u = CamilaMfa::fetchRow('SELECT id, username FROM ' . CAMILA_TABLE_USERS . ' WHERE UPPER(username) = UPPER(?)', [$username]);
+        if ($u === null) {
+            return ['__status' => 404, 'message' => 'User not found'];
+        }
+        CamilaMfa::reset((int) $u['id']);
+        return ['status' => 'ok', 'username' => $u['username']];
     },
 ];

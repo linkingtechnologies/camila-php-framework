@@ -488,14 +488,12 @@ class Options
         global $argv;
 		global $_CAMILA;
 		
+		// Commands come only from the real command line or from the
+		// authenticated /cli API route ($_CAMILA['cli_args']). The former
+		// branch that read the command from a POST body let anyone run
+		// commands anonymously through the web server: removed.
 		if (isset($_CAMILA['cli_args']) && $_CAMILA['cli_args'] != '') {
 			$argv = explode(' ', 'cmd ' . $_CAMILA['cli_args']);
-		} 
-		else if (getenv('REQUEST_METHOD') == 'POST' || (array_key_exists('REQUEST_METHOD',$_SERVER) && $_SERVER['REQUEST_METHOD']==='POST')) {
-			$p = json_decode(file_get_contents('php://input'), true);
-			$argv = explode(' ', 'php ' . $p['cmd']);
-			//print_r($argv);
-			$_CAMILA['cli'] = true;
 		} else {
 			if (!is_array($argv)) {
 				if (!@is_array($_SERVER['argv'])) {

@@ -56,7 +56,7 @@ Base path: `/<app>/cf_api.php`
 ```json
 {
   "records": [
-    { "id": 1, "username": "mario", "name": "Mario", "surname": "Rossi", "grp": "default", "level": 5, "has_token": 0 }
+    { "id": 1, "username": "mario", "name": "Mario", "surname": "Rossi", "grp": "default", "level": 5, "has_token": 0, "has_mfa": 0 }
   ],
   "total": 1,
   "page": 1,
@@ -65,6 +65,8 @@ Base path: `/<app>/cf_api.php`
 ```
 
 `has_token` is `1` if an API token is set on the user, `0` otherwise. The actual token value is never returned.
+
+`has_mfa` is `1` if the user has turned on two-step verification (`camila_mfa`, [MFA design](../../auth/mfa/design.md)), `0` otherwise; added by the handler from `CamilaMfa::enrolledUserIds()`, which does not create the table when it is missing. Secret and recovery codes are never returned.
 
 > **Note:** the raw `token` column is excluded from `SELECT` in `getUsers()` by design. The token is write-only: it can be set via `PATCH /users/{username}` but never read back through the API.
 
@@ -123,7 +125,7 @@ Base path: `/<app>/cf_api.php`
 
 **Auth:** private — admins only
 
-Deletes the user from `CAMILA_TABLE_USERS` only. When `authUserTable !== userTable` the auth table record is left in place (orphan). The user cannot log in anyway because the session lookup uses `userTable`, but the orphan is not cleaned up.
+Deletes the user from `CAMILA_TABLE_USERS` and their two-step verification row, if any (a user id can be given again to a new user). When `authUserTable !== userTable` the auth table record is left in place (orphan). The user cannot log in anyway because the session lookup uses `userTable`, but the orphan is not cleaned up.
 
 **Response (200):**
 ```json
@@ -153,8 +155,30 @@ Updates the password in `authUserTable` only (via a dedicated auth DB connection
 { "status": "ok", "username": "mario" }
 ```
 
+It also clears `users.session_id` for that user, unless the binding is the caller's own session (an admin resetting their own password stays logged in). Whoever was logged in with the old password is logged out: the API refuses the session (1012) and PHP pages show the login form (`header.php` checks the binding, see `specs/auth/mfa/design.md` §7).
+
 **Errors:**
 - `400` — username or password missing
+- `404` — user not found
+
+---
+
+### POST /users/{username}/reset-mfa
+
+**Auth:** private — admins only
+
+Removes the user's two-step verification (secret, recovery codes, lock) and clears `users.session_id`, like `cli.php mfa reset`. A user of a required group (`CAMILA_MFA_REQUIRED_GROUPS`) sets it up again at the next login. No body.
+
+Clearing `session_id` closes that session everywhere: the API refuses it (SPAs, MCP, 1012) and PHP pages show the login form, since `header.php` accepts the session username only while `users.session_id` matches. Unlike `reset-password`, this also closes the caller's own session when admins reset their own MFA.
+
+**Response (200):**
+```json
+{ "status": "ok", "username": "mario" }
+```
+
+**Errors:**
+- `400` — username missing in path
+- `403` — not an administrator
 - `404` — user not found
 
 ---
@@ -169,5 +193,6 @@ The management SPA (`camila/admin/app-users.js`) is documented separately: [admi
 
 | File | Role |
 |---|---|
-| `camila/api/cf_handlers.inc.php` | Handler implementation: GET, POST, PATCH, DELETE, reset-password |
+| `camila/api/cf_handlers.inc.php` | Handler implementation: GET, POST, PATCH, DELETE, reset-password, reset-mfa |
+| `camila/mfa.class.inc.php` | `CamilaMfa`: `enrolledUserIds()`, `reset()`, `disable()` for `has_mfa`, reset-mfa and delete |
 | `camila/auth.class.inc.php` | `CamilaAuth`: createUser, updateUser, updatePassword, getUsers — two-table logic lives here |
