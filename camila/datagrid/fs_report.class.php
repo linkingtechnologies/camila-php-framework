@@ -121,7 +121,7 @@
       var $condappurl;
       var $additional_links;
       var $filternum = 0;
-      var $keys;
+      var $keys = array();   // icon.php calls in_array() on it: must be an array, not null
       var $caninsert;
       var $canupdate;
       var $candelete;
@@ -501,8 +501,11 @@
 
       function load_row(&$row, $line)
       {
-          //if ((list($item, ) = each($this->file_list))) {
-		  foreach ($this->file_list as $item => $val) {
+          // One row per call, like the removed each(): read the current key and
+          // advance the internal pointer (a foreach would always return the first
+          // entry and left a dangling "else" below, a parse error).
+          if (is_array($this->file_list) && ($item = key($this->file_list)) !== null) {
+              next($this->file_list);
               if ($item == '..') {
                   $this->fields['name']->title = 'Cartella sup.';
                   $this->fields['name']->value = 'up';
@@ -768,6 +771,14 @@
 
       function _download($filename)
       {
+          // Only a plain file name inside the listed directory: no separators, no "..".
+          // (camila_download comes straight from the request.)
+          $filename = (string) $filename;
+          if ($filename === '' || $filename === '.' || $filename === '..'
+              || $filename !== basename(str_replace('\\', '/', $filename))
+              || strpos($filename, "\0") !== false)
+              camila_error_page(camila_get_translation('camila.pageforbidden'));
+
           $abs_item = $this->dir . '/' . $filename;
 
           header('Content-type: application/octet-stream');

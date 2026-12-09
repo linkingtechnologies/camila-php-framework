@@ -136,7 +136,7 @@ The cached dictionary in `var/tmp/{lang}.lang.php` is rebuilt by itself when `ca
 | `camila.users.field.new_password_for` | Nuova password per | New password for |
 | `camila.users.modal.token` | Imposta token API | Set API token |
 | `camila.users.token.button` | Token | Token |
-| `camila.users.token.label` | Token MCP | MCP token |
+| `camila.users.token.label` | Token API | API token |
 | `camila.users.token.hint` | Questo token verra' mostrato una sola volta. Copialo prima di salvare. | This token will be shown only once. Copy it before saving. |
 | `camila.users.token.generate` | Genera | Generate |
 | `camila.users.token.placeholder` | Incolla o genera un UUID... | Paste or generate a UUID... |
