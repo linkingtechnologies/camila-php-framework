@@ -63,6 +63,7 @@ Four modes share the same outer `Modal()` shell (title bar, form, footer with Sa
 Shows a warning box ("token shown only once — copy before saving") and a monospace text field. The **Genera** button calls `crypto.randomUUID()` and updates `state.modal.user.token`, triggering a re-render so the generated value appears in the field. The field is `required`: an empty token cannot be saved.
 
 On submit, `PATCH /users/{username}` is called with `{ token: data.token }`. After the modal closes the token is no longer visible anywhere in the UI — only `has_token` (0/1) is shown in the table.
+With `CAMILA_AUTH_TOKEN_HASHING` the stored value is the SHA-256 of the token (`PATCH` writes the hash, into the application table as before): the one-time copy is then the only place the token exists. See [../auth/token-hashing.md](../auth/token-hashing.md).
 
 The username field in `edit` mode is a disabled `<input>` for display only; the actual value is carried by a hidden `<input name="username">`.
 
@@ -154,3 +155,7 @@ The cached dictionary in `var/tmp/{lang}.lang.php` is rebuilt by itself when `ca
 | `camila/lang/it.lang.php` | `camila.users.*` keys — Italian |
 | `camila/lang/en.lang.php` | `camila.users.*` keys — English |
 | `app/<app>/cf_api.php` | Thin wrapper → `camila/api/cf_api_controller.inc.php` |
+
+## Login log (tab "Accessi")
+
+Second tab of the users page, read-only, `GET /login-audit`. Off by default; see `specs/auth/login-audit.md`.

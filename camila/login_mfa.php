@@ -84,6 +84,9 @@ function camila_mfa_begin(array $row, array $opts): void
     $camilaAuth->putUsernameIntoSession('');
     $camilaAuth->regenerateSessionId();
 
+    // Audit: the password was right, the second factor is next.
+    CamilaLoginAudit::record(CamilaLoginAudit::MFA_REQUIRED, 'web', (string) $opts['username'], $uid, $enrolled ? 'verify' : 'enroll');
+
     $_SESSION[CAMILA_MFA_PENDING_KEY] = [
         'user_id'  => $uid,
         'username' => (string) $opts['username'],
@@ -140,6 +143,7 @@ function camila_mfa_handle_post(): void
             return;
         }
         if ($r['reason'] === 'locked') {
+            CamilaLoginAudit::record(CamilaLoginAudit::MFA_LOCKED, 'web', (string) $p['username'], $uid, 'locked');
             $_CAMILA['mfa_message'] = sprintf(camila_get_translation('camila.mfa.locked'), date('H:i', (int) $r['locked_until']));
             return;
         }
@@ -189,6 +193,8 @@ function camila_mfa_failed(array $p, ?int $lockedUntil): void
 {
     global $_CAMILA;
     $p['attempts'] = (int) $p['attempts'] + 1;
+    CamilaLoginAudit::record(CamilaLoginAudit::MFA_FAIL, 'web', (string) $p['username'], (int) $p['user_id'],
+        $lockedUntil !== null ? 'wrong_code_locked' : ($p['attempts'] >= CAMILA_MFA_PENDING_TRIES ? 'too_many' : 'wrong_code'));
     if ($lockedUntil !== null) {
         camila_mfa_clear();
         $_CAMILA['mfa_message'] = sprintf(camila_get_translation('camila.mfa.locked'), date('H:i', $lockedUntil));
@@ -217,6 +223,8 @@ function camila_mfa_finish(array $p): void
         'lang'     => $p['lang'],
         'remember' => $p['remember'],
         'redirect' => $p['redirect'],
+        'channel'  => 'web',
+        'method'   => ($p['stage'] ?? '') === 'recovered' ? 'recovery' : 'mfa',
     ]);
 }
 

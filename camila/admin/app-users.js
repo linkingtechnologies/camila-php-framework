@@ -28,6 +28,12 @@ const state = {
   modal:     null,   // null | { mode: 'create'|'edit'|'reset'|'token', user?: {} }
   saving:    false,
   saveError: null,
+  view:      "users",   // "users" | "audit" (login log, read-only)
+  audit: {
+    rows: [], total: 0, page: 1, size: 25,
+    enabled: true, loading: false, error: null,
+    f: { username: "", event: "", result: "", from: "", to: "" },
+  },
 };
 
 // ── API ────────────────────────────────────────────────────────────────────
@@ -46,6 +52,38 @@ async function loadUsers() {
   }
   state.loading = false;
   mount();
+}
+
+// Login log (specs/auth/login-audit.md): administrators only, read-only.
+async function loadAudit() {
+  const a = state.audit;
+  a.loading = true;
+  a.error   = null;
+  mount();
+  try {
+    const params = { page: a.page, size: a.size };
+    for (const k of ["username", "event", "result", "from", "to"]) {
+      if (a.f[k]) params[k] = a.f[k];
+    }
+    const res = await api.call("GET", "/login-audit", null, params);
+    a.rows    = res.records ?? [];
+    a.total   = parseInt(res.results ?? 0, 10) || 0;
+    a.enabled = res.enabled !== false;
+  } catch (e) {
+    a.error = e?.payload?.message ?? e?.message ?? t("users.audit.error.load");
+  }
+  a.loading = false;
+  mount();
+}
+
+function showView(v) {
+  state.view = v;
+  if (v === "audit") { state.audit.page = 1; loadAudit(); } else { mount(); }
+}
+
+function openAuditFor(username) {
+  state.audit.f = { username, event: "", result: "", from: "", to: "" };
+  showView("audit");
 }
 
 async function saveUser(data) {
@@ -237,17 +275,8 @@ function Modal() {
     </div>`;
 }
 
-function App() {
+function UsersView() {
   return html`
-    ${Modal()}
-    <div class="box mb-4">
-      <h3 class="title is-4 mb-0">
-        <span class="icon is-medium" style="vertical-align: middle; margin-right: 0.4rem;">
-          <i class="ri-user-settings-line ri-lg"></i>
-        </span>
-        ${t("users.title")}
-      </h3>
-    </div>
     <div class="level mb-3">
       <div class="level-left">
         <div class="level-item">
@@ -292,6 +321,7 @@ function App() {
                   <button class="button is-small is-info is-light" @click=${() => openEdit(u)}>${t("edit")}</button>
                   <button class="button is-small is-warning is-light" @click=${() => openReset(u)}>${t("users.reset.button")}</button>
                   <button class="button is-small is-primary is-light" @click=${() => openToken(u)}>${t("users.token.button")}</button>
+                  <button class="button is-small is-light" @click=${() => openAuditFor(u.username)}>${t("users.audit.button")}</button>
                   ${u.has_mfa == 1 ? html`<button class="button is-small is-warning is-light" @click=${() => resetMfa(u.username)}>${t("users.mfa.reset.button")}</button>` : ""}
                   <button class="button is-small is-danger is-light" @click=${() => deleteUser(u.username)}>${t("delete")}</button>
                 </div>
@@ -309,6 +339,116 @@ function App() {
         <li><span class="pagination-link is-current">${t("users.page")} ${state.page}</span></li>
       </ul>
     </nav>`;
+}
+
+// ── Login log ─────────────────────────────────────────────────────────────
+
+const AUDIT_EVENTS = ["login_ok", "login_fail", "mfa_required", "mfa_fail", "mfa_locked",
+  "api_login_ok", "api_login_fail", "apikey_fail", "oauth_allow", "oauth_deny", "logout"];
+
+function eventTag(ev) {
+  const cls = ["login_ok", "api_login_ok", "oauth_allow"].includes(ev) ? "is-success is-light"
+    : ["login_fail", "mfa_fail", "mfa_locked", "api_login_fail", "apikey_fail", "oauth_deny"].includes(ev) ? "is-danger is-light"
+    : ev === "mfa_required" ? "is-info is-light" : "is-light";
+  return html`<span class="tag ${cls}">${t("users.audit.ev." + ev)}</span>`;
+}
+
+// Stored in UTC ("YYYY-MM-DD HH:MM:SS"); shown in the browser's time zone.
+function auditTime(ts) {
+  if (!ts) return "";
+  const d = new Date(String(ts).replace(" ", "T") + "Z");
+  return isNaN(d) ? String(ts) : d.toLocaleString();
+}
+
+function setAuditFilter(k, v) {
+  state.audit.f[k] = v;
+  state.audit.page = 1;
+  loadAudit();
+}
+
+function AuditView() {
+  const a = state.audit;
+  const pages = Math.max(1, Math.ceil(a.total / a.size));
+  return html`
+    ${!a.enabled && a.rows.length === 0 && !a.loading && !a.error ? html`
+      <article class="message is-warning"><div class="message-body">${t("users.audit.off")}</div></article>` : ""}
+    ${!a.enabled && a.rows.length > 0 ? html`
+      <article class="message is-warning is-small"><div class="message-body">${t("users.audit.off.rows")}</div></article>` : ""}
+
+    <div class="columns is-multiline is-variable is-2 mb-2">
+      <div class="column is-3"><div class="field"><label class="label is-small">${t("users.audit.filter.user")}</label>
+        <input class="input is-small" type="text" .value=${a.f.username} @change=${e => setAuditFilter("username", e.target.value.trim())}></div></div>
+      <div class="column is-3"><div class="field"><label class="label is-small">${t("users.audit.filter.event")}</label>
+        <div class="select is-small is-fullwidth"><select @change=${e => setAuditFilter("event", e.target.value)}>
+          <option value="" ?selected=${a.f.event === ""}>${t("users.audit.filter.all")}</option>
+          ${AUDIT_EVENTS.map(ev => html`<option value=${ev} ?selected=${a.f.event === ev}>${t("users.audit.ev." + ev)}</option>`)}
+        </select></div></div></div>
+      <div class="column is-2"><div class="field"><label class="label is-small">${t("users.audit.filter.result")}</label>
+        <div class="select is-small is-fullwidth"><select @change=${e => setAuditFilter("result", e.target.value)}>
+          <option value="" ?selected=${a.f.result === ""}>${t("users.audit.filter.all")}</option>
+          <option value="ok" ?selected=${a.f.result === "ok"}>${t("users.audit.filter.ok")}</option>
+          <option value="fail" ?selected=${a.f.result === "fail"}>${t("users.audit.filter.fail")}</option>
+        </select></div></div></div>
+      <div class="column is-2"><div class="field"><label class="label is-small">${t("users.audit.filter.from")}</label>
+        <input class="input is-small" type="date" .value=${a.f.from} @change=${e => setAuditFilter("from", e.target.value)}></div></div>
+      <div class="column is-2"><div class="field"><label class="label is-small">${t("users.audit.filter.to")}</label>
+        <input class="input is-small" type="date" .value=${a.f.to} @change=${e => setAuditFilter("to", e.target.value)}></div></div>
+    </div>
+
+    ${a.error ? html`<article class="message is-danger"><div class="message-body">${a.error}</div></article>` : ""}
+    ${a.loading ? html`<progress class="progress is-small is-primary"></progress>` : ""}
+
+    <table class="table is-fullwidth is-striped is-hoverable is-narrow" style="font-size:0.85rem">
+      <thead><tr>
+        <th>${t("users.audit.col.time")}</th><th>${t("users.audit.col.event")}</th><th>${t("users.audit.col.user")}</th>
+        <th>${t("users.audit.col.channel")}</th><th>${t("users.audit.col.ip")}</th><th>${t("users.audit.col.reason")}</th>
+      </tr></thead>
+      <tbody>
+        ${a.rows.length === 0 && !a.loading
+          ? html`<tr><td colspan="6" class="has-text-centered has-text-grey">${t("users.audit.empty")}</td></tr>`
+          : a.rows.map(r => html`
+            <tr>
+              <td style="white-space:nowrap">${auditTime(r.ts)}</td>
+              <td>${eventTag(r.event)}</td>
+              <td style="word-break:break-all">${r.username ? html`<strong>${r.username}</strong>` : html`<span class="has-text-grey">—</span>`}</td>
+              <td>${r.channel}</td>
+              <td class="is-family-monospace">${r.ip}</td>
+              <td class="is-family-monospace has-text-grey" title=${r.user_agent ?? ""}>${r.reason ?? ""}</td>
+            </tr>`)}
+      </tbody>
+    </table>
+    <p class="help mb-2">${t("users.audit.time.utc")}</p>
+
+    <nav class="pagination is-small" role="navigation">
+      <button class="pagination-previous button" ?disabled=${a.page <= 1}
+        @click=${() => { a.page--; loadAudit(); }}>${t("users.prev")}</button>
+      <button class="pagination-next button" ?disabled=${a.page >= pages}
+        @click=${() => { a.page++; loadAudit(); }}>${t("users.next")}</button>
+      <ul class="pagination-list">
+        <li><span class="pagination-link is-current">${t("users.page")} ${a.page} / ${pages} (${a.total})</span></li>
+      </ul>
+    </nav>`;
+}
+
+function App() {
+  return html`
+    ${Modal()}
+    <div class="box mb-4">
+      <h3 class="title is-4 mb-0">
+        <span class="icon is-medium" style="vertical-align: middle; margin-right: 0.4rem;">
+          <i class="ri-user-settings-line ri-lg"></i>
+        </span>
+        ${t("users.title")}
+      </h3>
+    </div>
+    <div class="tabs is-boxed mb-3">
+      <ul>
+        <li class=${state.view === "users" ? "is-active" : ""}><a @click=${() => showView("users")}>${t("users.audit.back")}</a></li>
+        <li class=${state.view === "audit" ? "is-active" : ""}><a @click=${() => showView("audit")}>
+          <span class="icon is-small"><i class="ri-history-line"></i></span><span>${t("users.audit.tab")}</span></a></li>
+      </ul>
+    </div>
+    ${state.view === "audit" ? AuditView() : UsersView()}`;
 }
 
 function mount() { render(App(), root); }

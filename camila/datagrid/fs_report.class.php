@@ -262,17 +262,18 @@
 
           if (isset($_REQUEST['camila_update']) || isset($_REQUEST['camila_delete']) || isset($_REQUEST['camila_move'])) {
               if (isset($_REQUEST['camila_update'])) {
-                  $this->keyvalue = unserialize(stripslashes($_REQUEST['camila_update']));
-                  $check = camila_token($_REQUEST['camila_update']);
+                  $this->keyvalue = unserialize(stripslashes($_REQUEST['camila_update']), ['allowed_classes' => false]);
+                  $signed = $_REQUEST['camila_update'];
               } elseif (isset($_REQUEST['camila_move'])) {
-                  $this->keyvalue = unserialize(stripslashes($_REQUEST['camila_move']));
-                  $check = camila_token($_REQUEST['camila_move']);
+                  $this->keyvalue = unserialize(stripslashes($_REQUEST['camila_move']), ['allowed_classes' => false]);
+                  $signed = $_REQUEST['camila_move'];
               } else {
-                  $this->keyvalue = unserialize(stripslashes($_REQUEST['camila_delete']));
-                  $check = camila_token($_REQUEST['camila_delete']);
+                  $this->keyvalue = unserialize(stripslashes($_REQUEST['camila_delete']), ['allowed_classes' => false]);
+                  $signed = $_REQUEST['camila_delete'];
               }
               
-              if ($check != $_REQUEST['camila_token'] && $_REQUEST['camila_update'] != 'new' && $_REQUEST['camila_update'] != 'newdir')
+              $upd = $_REQUEST['camila_update'] ?? null;
+              if ($upd !== 'new' && $upd !== 'newdir' && !camila_token_valid($signed, $_REQUEST['camila_token'] ?? null))
                   camila_error_page(camila_get_translation('camila.pageforbidden'));
           }
 

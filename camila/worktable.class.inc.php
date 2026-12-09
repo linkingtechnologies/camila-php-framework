@@ -164,26 +164,65 @@ function removeSpaces($str) {
 	}
 
 
+	// Key under which a ${SHEET.COLUMN} reference is looked up: spaces
+	// normalized as replaceVars() does, upper case as MiniTemplator does.
+	private function filterColumnKey(string $ref): string {
+		$ref = str_replace("\xC2\xA0", ' ', $ref);
+		return strtoupper(preg_replace('/\s+/u', ' ', trim($ref)));
+	}
+
+	// Reads the additional filters a request may pass to a worktable query
+	// (camila_worktable_add_filter, camila_worktable_add_child_filter_1..3).
+	// They used to be pasted into the SQL as they came, which let any caller run
+	// arbitrary SQL. Now each one must be exactly
+	//     AND ${SHEET.COLUMN} = 'value'      (a quote inside value doubled)
+	// and only the column reference and the value are kept: the SQL is rebuilt in
+	// parseWorktableSqlStatement() from the column's physical name and the quoted
+	// value. Anything else ends on the error page rather than being ignored, so a
+	// report never comes out unfiltered when a filter was asked for.
+	// Returns [placeholder => [column reference, value]].
+	private function requestFilters(): array {
+		$params = [
+			'camila_worktable_add_filter' => camila_get_translation('camila.worktable.additional.filter'),
+			'camila_worktable_add_child_filter_1' => camila_get_translation('camila.worktable.additional.child.filter').' 1',
+			'camila_worktable_add_child_filter_2' => camila_get_translation('camila.worktable.additional.child.filter').' 2',
+			'camila_worktable_add_child_filter_3' => camila_get_translation('camila.worktable.additional.child.filter').' 3',
+		];
+		$filters = [];
+		foreach ($params as $param => $placeholder) {
+			if (!isset($_REQUEST[$param]))
+				continue;
+			$raw = $_REQUEST[$param];
+			if (is_string($raw) && trim($raw) === '')
+				continue;
+			if (!is_string($raw)
+				|| !preg_match("/^\\s*AND\\s+\\$\\{([^{}]+)\\}\\s*=\\s*'((?:[^']|'')*)'\\s*$/iu", $raw, $m))
+				camila_error_page(camila_get_translation('camila.pageforbidden'));
+			$filters[$placeholder] = [$m[1], str_replace("''", "'", $m[2])];
+		}
+		return $filters;
+	}
+
 	function parseWorktableSqlStatement($sql, $prefix = true) {
 		require_once (CAMILA_LIB_DIR . 'minitemplator/MiniTemplator.class.php');
-		if (isset($_REQUEST['camila_worktable_add_filter']) || isset($_REQUEST['camila_worktable_add_child_filter_1'])) {
-		
-			$vars = Array();
 
-			if (isset($_REQUEST['camila_worktable_add_filter'])) {
-				$vars[camila_get_translation('camila.worktable.additional.filter')] = $_REQUEST['camila_worktable_add_filter'];
-			}
-			if (isset($_REQUEST['camila_worktable_add_child_filter_1'])) {
-				$vars[camila_get_translation('camila.worktable.additional.child.filter').' 1'] = $_REQUEST['camila_worktable_add_child_filter_1'];
-			}
-			if (isset($_REQUEST['camila_worktable_add_child_filter_2'])) {
-				$vars[camila_get_translation('camila.worktable.additional.child.filter').' 2'] = $_REQUEST['camila_worktable_add_child_filter_2'];
-			}
-			if (isset($_REQUEST['camila_worktable_add_child_filter_3'])) {
-				$vars[camila_get_translation('camila.worktable.additional.child.filter').' 3'] = $_REQUEST['camila_worktable_add_child_filter_3'];
+		// Each requested filter's placeholder becomes a private template
+		// variable, set below once the column is known to exist. replaceVars()
+		// keeps its tolerant matching of the placeholder (spaces, NBSP); the value
+		// is then inserted by MiniTemplator in a single pass, never re-parsed.
+		$filters = $this->requestFilters();
+		$filterVars = [];
+		if ($filters) {
+			$vars = [];
+			$i = 0;
+			foreach ($filters as $placeholder => $filter) {
+				$i++;
+				$vars[$placeholder] = '${camila filter ' . $i . '}';
+				$filterVars['camila filter ' . $i] = $filter;
 			}
 			$sql = $this->replaceVars($sql, $vars);
-		}		
+		}
+		$knownColumns = [];
 
 		$old = $this->db->SetFetchMode(ADODB_FETCH_ASSOC);
 
@@ -207,13 +246,22 @@ function removeSpaces($str) {
 			$result2 = $this->getWorktableColumnsById($a['id']);
 			while (!$result2->EOF) {
 				$b = $result2->fields;
-				$ttemp->setVariable($a['short_title'].'.'.$b['name'], $prefix ? $tablename.'.'.$b['col_name'] : $b['col_name'], true);
+				$physical = $prefix ? $tablename.'.'.$b['col_name'] : $b['col_name'];
+				$ttemp->setVariable($a['short_title'].'.'.$b['name'], $physical, true);
+				$knownColumns[$this->filterColumnKey($a['short_title'].'.'.$b['name'])] = $physical;
 				$result2->MoveNext();
 			}
 			$result->MoveNext();
 		}
 		$this->db->SetFetchMode($old);
-		
+
+		foreach ($filterVars as $var => [$columnRef, $value]) {
+			$key = $this->filterColumnKey($columnRef);
+			if (!isset($knownColumns[$key]))
+				camila_error_page(camila_get_translation('camila.pageforbidden'));
+			$ttemp->setVariable($var, ' AND ' . $knownColumns[$key] . ' = ' . $this->db->qstr($value), true);
+		}
+
 		/*foreach ($myArray as $k => $v) {
 			require(CAMILA_WORKTABLES_DIR . '/' . CAMILA_TABLE_WORKP . $k . '.hierarchy.inc.php');			
 		}
@@ -228,13 +276,14 @@ function removeSpaces($str) {
 
 		}*/
 			
-		if (isset($_REQUEST['camila_update']) || isset ($_REQUEST[$rid])) {
-			$u = unserialize(stripslashes($_REQUEST['camila_update']));
-			$id = $u['camilakey_id'];
-			if ($id == '') {
-				$id = $_REQUEST[$rid];
-			}
-			if ($id != '') {
+		// The record being edited supplies the default parent id. It goes into
+		// the SQL text verbatim, so it is taken only from a signed camila_update
+		// link and only when it is a plain integer id. ($rid was never defined
+		// here, so the old fallback on $_REQUEST[$rid] could not apply.)
+		if (isset($_REQUEST['camila_update']) && camila_token_valid($_REQUEST['camila_update'], $_REQUEST['camila_token'] ?? null)) {
+			$u = unserialize(stripslashes($_REQUEST['camila_update']), ['allowed_classes' => false]);
+			$id = is_array($u) ? (string) ($u['camilakey_id'] ?? '') : '';
+			if ($id !== '' && ctype_digit($id)) {
 				$ttemp->setVariable(camila_get_translation('camila.worktable.field.default.parentid'), $id, true);
 			}
 		}

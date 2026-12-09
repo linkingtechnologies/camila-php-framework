@@ -111,14 +111,14 @@ class selectform {
             return false;
 
         if( isset( $_REQUEST['camila_update']) ) {
-            $this->value = unserialize( stripslashes($_REQUEST['camila_update']) );
-            $check = camila_token($_REQUEST['camila_update']);
+            $this->value = unserialize( stripslashes($_REQUEST['camila_update']), ['allowed_classes' => false]);
+            $signed = $_REQUEST['camila_update'];
         } else {
-            $this->value = unserialize( stripslashes($_REQUEST['camila_delete']) );
-            $check = camila_token($_REQUEST['camila_delete']);
+            $this->value = unserialize( stripslashes($_REQUEST['camila_delete']), ['allowed_classes' => false]);
+            $signed = $_REQUEST['camila_delete'];
         }
 
-        if ($check != $_REQUEST['camila_token'] && $_REQUEST['camila_update'] != 'new')
+        if (($_REQUEST['camila_update'] ?? null) !== 'new' && !camila_token_valid($signed, $_REQUEST['camila_token'] ?? null))
             camila_error_page('Accesso non consentito a questa pagina');
         return true;
     }

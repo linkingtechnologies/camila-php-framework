@@ -207,6 +207,13 @@ abstract class CLI extends Base
 		$options->registerCommand('mfa', 'Multi-factor authentication: init, enable, disable, status [username], reset <username>');
 		$options->registerArgument('action', 'init | enable | disable | status | reset', true, 'mfa');
 		$options->registerArgument('username', 'User (status: optional, reset: required)', false, 'mfa');
+
+		$options->registerCommand('api-tokens', 'API tokens (users.token) kept as hashes: status, hash, enable, disable');
+		$options->registerArgument('action', 'status | hash | enable | disable', true, 'api-tokens');
+
+		$options->registerCommand('login-audit', 'Login audit table: status, enable, disable, purge [days]');
+		$options->registerArgument('action', 'status | enable | disable | purge', true, 'login-audit');
+		$options->registerArgument('days', 'Keep this many days (purge only; default CAMILA_LOGIN_AUDIT_DAYS or 365)', false, 'login-audit');
 	}
 	
 	public function handleAppCommands(Options $options) {
@@ -234,6 +241,12 @@ abstract class CLI extends Base
                 break;
 			case 'mfa':
 				$this->mfa($options);
+                break;
+			case 'api-tokens':
+				$this->apiTokens($options);
+                break;
+			case 'login-audit':
+				$this->loginAudit($options);
                 break;
 			case 'exe-remote-cmd':
 				$this->executeRemoteCommand($options);
@@ -505,6 +518,148 @@ abstract class CLI extends Base
 			default:
 				$this->error('Usage: mcp-oauth enable | disable | status | revoke <username>');
 		}
+	}
+
+	/**
+	 * Login audit (camila/specs/auth/login-audit.md): who logged in, who failed.
+	 */
+	protected function loginAudit(Options $options) {
+		require_once(__DIR__ . '/../login_audit.class.inc.php');
+		$args = $options->getArgs();
+		$action = $args[0] ?? '';
+
+		switch ($action) {
+			case 'enable':
+			case 'disable':
+				$on = $action === 'enable';
+				if ($on && !\CamilaLoginAudit::ensureTable()) {
+					$this->error('Cannot create the table ' . \CamilaLoginAudit::table() . ': audit not enabled.');
+					return;
+				}
+				$err = $this->writeConfigDefine('CAMILA_LOGIN_AUDIT', $on);
+				if ($err !== null) {
+					$this->error($err);
+					return;
+				}
+				$this->success('CAMILA_LOGIN_AUDIT set to ' . ($on ? 'true' : 'false') . ' in ' . $this->appConfigFile() . '. Applies from the next request.');
+				if ($on) {
+					$this->info('Rows are kept ' . \CamilaLoginAudit::retentionDays() . ' days (CAMILA_LOGIN_AUDIT_DAYS). Read them in the users page, "Accessi".');
+				} else {
+					$this->info('Existing rows stay in ' . \CamilaLoginAudit::table() . '; "login-audit purge 1" removes all but the last day.');
+				}
+				return;
+
+			case 'status':
+				$this->info('CAMILA_LOGIN_AUDIT is ' . (\CamilaLoginAudit::isEnabled() ? 'on' : 'off') . '; retention ' . \CamilaLoginAudit::retentionDays() . ' days.');
+				global $_CAMILA;
+				$has = in_array(strtolower(\CamilaLoginAudit::table()), array_map('strtolower', (array) $_CAMILA['db']->MetaTables('TABLES')), true);
+				if (!$has) {
+					$this->info('Table ' . \CamilaLoginAudit::table() . ' does not exist yet.');
+					return;
+				}
+				\CamilaLoginAudit::ensureTable();
+				$n = \CamilaLoginAudit::count();
+				$this->info($n . ' rows in ' . \CamilaLoginAudit::table() . '.');
+				if ($n > 0) {
+					$rs = $_CAMILA['db']->Execute('SELECT MIN(ts), MAX(ts) FROM ' . \CamilaLoginAudit::table());
+					if ($rs && !$rs->EOF) {
+						$v = array_values($rs->fields);
+						$this->info('From ' . $v[0] . ' to ' . $v[1] . ' (UTC).');
+					}
+				}
+				return;
+
+			case 'purge':
+				$days = isset($args[1]) ? (int) $args[1] : \CamilaLoginAudit::retentionDays();
+				if ($days < 1) {
+					$this->error('Usage: login-audit purge [days], days >= 1');
+					return;
+				}
+				$n = \CamilaLoginAudit::purge($days);
+				if ($n === null) {
+					$this->error('Cannot purge ' . \CamilaLoginAudit::table() . '.');
+					return;
+				}
+				$this->success($n . ' rows older than ' . $days . ' days removed.');
+				return;
+
+			default:
+				$this->error('Usage: login-audit status | enable | disable | purge [days]');
+		}
+	}
+
+	/**
+	 * API tokens kept as hashes (camila/specs/auth/token-hashing.md).
+	 * enable/disable only set CAMILA_AUTH_TOKEN_HASHING; tokens in clear keep
+	 * working and are hashed when first used. "hash" does all of them now.
+	 */
+	protected function apiTokens(Options $options) {
+		global $_CAMILA;
+		require_once(__DIR__ . '/../api_token.inc.php');
+		$action = $options->getArgs()[0] ?? '';
+
+		switch ($action) {
+			case 'enable':
+			case 'disable':
+				$on = $action === 'enable';
+				$err = $this->writeConfigDefine('CAMILA_AUTH_TOKEN_HASHING', $on);
+				if ($err !== null) {
+					$this->error($err);
+					return;
+				}
+				$this->success('CAMILA_AUTH_TOKEN_HASHING set to ' . ($on ? 'true' : 'false') . ' in ' . $this->appConfigFile() . '. Applies from the next request.');
+				if ($on) {
+					$this->info('Tokens in clear keep working and are hashed when first used; run "api-tokens hash" to hash them all now.');
+					$this->info('Every application that shares this authentication database must run this version first: older ones compare the token in clear.');
+				} else {
+					$this->info('Tokens already hashed cannot be turned back: those users need a new token.');
+				}
+				return;
+
+			case 'status':
+			case 'hash':
+				break;
+
+			default:
+				$this->error('Usage: api-tokens status | hash | enable | disable');
+				return;
+		}
+
+		// Only the application's users table. With a separate authentication store
+		// (CAMILA_AUTH_DSN) its own copy is not touched: tokens there migrate when used.
+		$stores = [['application', $_CAMILA['db'], CAMILA_TABLE_USERS]];
+
+		$this->info('CAMILA_AUTH_TOKEN_HASHING is ' . (camila_api_token_hashing() ? 'on' : 'off') . '.');
+		foreach ($stores as [$label, $db, $tableName]) {
+			$db->SetFetchMode(ADODB_FETCH_ASSOC);
+			$rs = $db->Execute('SELECT id, token FROM ' . $tableName . " WHERE token IS NOT NULL AND token <> ''");
+			if ($rs === false) {
+				$this->error('Cannot read ' . $tableName . ' (' . $label . '): ' . $db->ErrorMsg());
+				continue;
+			}
+			$hashed = 0;
+			$plain = [];
+			while (!$rs->EOF) {
+				if (camila_api_token_is_hashed($rs->fields['token']))
+					$hashed++;
+				else
+					$plain[] = [$rs->fields['id'], $rs->fields['token']];
+				$rs->MoveNext();
+			}
+			$line = $label . ' store (' . $tableName . '): ' . $hashed . ' hashed, ' . count($plain) . ' in clear.';
+			if ($action === 'status') {
+				$this->info($line);
+				continue;
+			}
+			$done = 0;
+			foreach ($plain as [$id, $token]) {
+				if ($db->Execute('UPDATE ' . $tableName . ' SET token = ? WHERE id = ?', [camila_api_token_hash($token), $id]) !== false)
+					$done++;
+			}
+			$this->success($label . ' store (' . $tableName . '): ' . $done . ' of ' . count($plain) . ' tokens hashed.');
+		}
+		if ($action === 'hash' && !camila_api_token_hashing())
+			$this->info('Hashing is off: new tokens are still stored in clear, and a hashed token is not accepted. Run "api-tokens enable".');
 	}
 
 	/**

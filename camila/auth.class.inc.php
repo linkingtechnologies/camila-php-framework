@@ -155,6 +155,11 @@ class CamilaAuth
 
     function logout($username)
     {
+        // Audit (only when there was somebody logged in).
+        if ((string) $username !== '' && class_exists('CamilaLoginAudit', false)) {
+            global $_CAMILA;
+            CamilaLoginAudit::record(CamilaLoginAudit::LOGOUT, 'web', (string) $username, isset($_CAMILA['user_id']) ? (int) $_CAMILA['user_id'] : null);
+        }
         $sessionLogin = $this->applicationName . '_logged_user';
         if ($this->domainName != '')
             $sessionLogin = $this->domainName . '_logged_user';
@@ -290,7 +295,7 @@ class CamilaAuth
         foreach ($allowed as $field) {
             if (array_key_exists($field, $fields)) {
                 $set[]    = $field . ' = ?';
-                $values[] = $field === 'level' ? (int)$fields[$field] : $fields[$field];
+                $values[] = $field === 'level' ? (int)$fields[$field] : ($field === 'token' ? camila_api_token_store_value($fields[$field]) : $fields[$field]);
             }
         }
         if (empty($set)) {

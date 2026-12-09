@@ -32,6 +32,7 @@ cf_api_controller.inc.php
    ```sql
    UPDATE <app>_camila_users SET token = '<uuid>' WHERE username = 'admin';
    ```
+   With `CAMILA_AUTH_TOKEN_HASHING` on, the table keeps only the SHA-256 of the token: a value written by hand in clear still works and is replaced by its hash the first time it is used, and the `.mcp.json` entry keeps the clear value ([../auth/token-hashing.md](../auth/token-hashing.md)).
 3. Add an MCP server entry to `.mcp.json` in the Claude Code project root:
    ```json
    {

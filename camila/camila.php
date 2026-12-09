@@ -270,9 +270,46 @@ require_once('i18n.inc.php');
       return substr(md5(microtime()), 0, $n);
   }
 
+  // Ties a link (edit, delete, move) to the session that generated it, so that
+  // a link forged by another site does nothing. It used to be the session id in
+  // clear followed by md5($n): every such link put the session id in the URL,
+  // hence in web server logs and browser history. An HMAC keyed with the session
+  // id gives the same binding without revealing it.
   function camila_token($n)
   {
-      return session_id().md5($n);
+      return hash_hmac('sha256', (string) $n, (string) session_id());
+  }
+
+  // True when $token is the camila_token() of $n. Constant-time comparison;
+  // anything that is not a non-empty string (missing parameter, array) fails.
+  function camila_token_valid($n, $token)
+  {
+      return is_string($n) && is_string($token) && $token !== ''
+          && hash_equals(camila_token($n), $token);
+  }
+
+  // API tokens (users.token), optionally stored as hashes. Own file so the CLI can load it
+  // without the whole of camila.php. Specification: specs/auth/token-hashing.md.
+  require_once(dirname(__FILE__) . '/api_token.inc.php');
+
+  // Login audit (CAMILA_LOGIN_AUDIT, off by default). Specification: specs/auth/login-audit.md.
+  require_once(dirname(__FILE__) . '/login_audit.class.inc.php');
+
+  // Resolves a server-side import file named by a request ("/plugins/<id>/...",
+  // relative to the application folder) and returns its real path, or false.
+  // Only files under the application's plugins folder are accepted: the path
+  // used to be appended as given, so "../" read any spreadsheet on the disk.
+  function camila_import_example_path($relative)
+  {
+      $base = realpath(CAMILA_APP_PATH . '/plugins');
+      if ($base === false || !is_string($relative) || $relative === '' || strpos($relative, "\0") !== false)
+          return false;
+      $path = realpath(CAMILA_APP_PATH . '/' . ltrim($relative, '/\\'));
+      if ($path === false || !is_file($path))
+          return false;
+      if (strpos($path, $base . DIRECTORY_SEPARATOR) !== 0)
+          return false;
+      return $path;
   }
 
   function camila_var_export_string($var)

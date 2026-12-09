@@ -281,7 +281,7 @@ class report
             $this->stmtfields[$a] = str_replace('___CAMILA_COMMA___', ',', $this->stmtfields[$a]);
 
             if (isset($_REQUEST['camila_xml2pdf']) || ($_CAMILA['page']->camila_exporting() && $_REQUEST['camila_visible_cols_only'] != 'y') || (((!isset($_REQUEST['count']) && !isset($_REQUEST['camila_count'])) && $this->defaultfields != '' && strpos(',' . $this->defaultfields . ',', ',' . $this->stmtfields[$a] . ',') !== false) || ((isset($_REQUEST['f' . $b]) && $_REQUEST['f' . $b] == 'y')) || ($_REQUEST['camila_f'] != null && in_array('f' . $b, $_REQUEST['camila_f'])) || ((isset($_REQUEST['camila_f' . $b]) && $_REQUEST['camila_f' . $b] == 'y')))) {
-                $arr = unserialize($_COOKIE[$this->editcolumscookiename]);
+                $arr = unserialize($_COOKIE[$this->editcolumscookiename], ['allowed_classes' => false]);
                 //print_r($arr);
  
                 if ((($_CAMILA['page']->camila_exporting() && ($_REQUEST['camila_visible_cols_only'] != 'y')) || $_COOKIE[$this->editcolumscookiename] == '' || $_REQUEST['camila_save'] == 'Ok') || (count($arr) > 0 && ($arr[$b] == 'f' . $b))) {
@@ -1640,7 +1640,7 @@ class report
         $select_all = new CHAW_js('<div class="camilacheckall" id="camilacheckall"><a id="CheckAll_' . $this->key . '" href="">' . camila_get_translation('camila.form.checkall') . '</a> ' . camila_get_translation('camila.form.checkallseparator') . ' <a id="UncheckAll_' . $this->key . '" href="">' . camila_get_translation('camila.form.uncheckall') . '</a></div>');
         $form->add_userdefined($select_all);
         
-        $arr = unserialize($_COOKIE[$this->editcolumscookiename]);
+        $arr = unserialize($_COOKIE[$this->editcolumscookiename], ['allowed_classes' => false]);
         
         if (($_COOKIE[$this->editcolumscookiename] == '') || (count($arr) > 0 && ($arr[$b] == 'f' . $b))) {
             $new_stmt .= $this->stmtfields[$a] . ',';
@@ -1660,7 +1660,7 @@ class report
                 
                 $myCheckbox->cols = 2;
             } else {
-                $arr = unserialize($_COOKIE[$this->editcolumscookiename]);
+                $arr = unserialize($_COOKIE[$this->editcolumscookiename], ['allowed_classes' => false]);
                 
                 if ($arr[$b] == 'f' . $b)
                     $myCheckbox = new CHAW_checkbox('camila_f' . '[' . $b . ']', 'f' . $b, $this->map($this->stmtfields[$a]), HAW_SELECTED);

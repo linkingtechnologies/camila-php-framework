@@ -399,12 +399,12 @@ Every way into a Camila session, and what MFA does to it:
 | username + password (`camila_pwloginbox`) | full login | second step |
 | challenge login (`CAMILA_CHALLENGE_LOGIN`, 3 characters of the password) | full login | second step |
 | name + surname + password (`!CAMILA_USERNAME_LOGIN`) | full login | second step |
-| `camila_login_token` (token in the URL) | full login, no password | **refused** for a user who needs MFA (the login fails as for a wrong token): the token is a single static factor and travels in URLs. §12 decision 2 |
+| `camila_login_token` (token in the URL) | **disabled 2026-12-09** (commented out in `header.php`: nothing used it, and a token in a URL leaks into logs and history). When it was active: full login, no password | **refused** for a user who needs MFA (the login fails as for a wrong token): the token is a single static factor and travels in URLs. §12 decision 2 |
 | OpenID (`openid_mode`) | full login on the provider's word | second step (the provider's own MFA is unknown to Camila) |
 | "remember session" cookie (`camila_session_cookie_name()`) | written at login, **never read** anywhere in the framework | no effect; noted so nobody wires it up later without the second factor |
 | SPA requests (`Authorization: <session id>`) | valid after login | unchanged: the session exists only after the second step |
 | OAuth MCP connector (`cf_api.php/oauth/authorize`) | goes through `cf_login.php` | inherits MFA, nothing to change; the pending OAuth request survives the extra step (both live in the session, which is regenerated with its data) |
-| API key (`X-API-Key`, `?mcp=1`) | static token per user | **not covered**: a machine credential. Keep tokens for service users; documented in §11 |
+| API key (`X-API-Key`, `?mcp=1`) | static token per user | **not covered**: a machine credential. Keep tokens for service users; documented in §11. Can be stored as hashes: [../token-hashing.md](../token-hashing.md) |
 | `cli.php` | not reachable from the web (fixed 2026-12-07) | not covered (local shell) |
 
 The rule for future code: **a session may only be created by
@@ -468,12 +468,13 @@ Phones sync automatically; an offline field laptop may drift by minutes.
 | # | Question | Proposal |
 |---|---|---|
 | 1 | Which groups are required? | `admin` (default of `CAMILA_MFA_REQUIRED_GROUPS`) |
-| 2 | `camila_login_token` for users who need MFA | **Refused** (implemented in phase 2). Alternative: treat it as the first factor and ask the code after it |
+| 2 | `camila_login_token` for users who need MFA | Moot since 2026-12-09: the whole login is disabled. It was **refused** (implemented in phase 2). Alternative: treat it as the first factor and ask the code after it |
 | 3 | Trust this device for N days (skip the code on a known browser)? | **No** in the first version: it needs a second long-lived cookie with its own theft model. Field laptops are shared, which is the case where it hurts most |
 | 4 | Window | ±1 step (`CAMILA_MFA_WINDOW = 1`) |
 | 5 | Remove the "remember session" cookie, which is written but never read? | Yes, in a separate change: dead code that carries a session id |
 | 6 | Where to show "MFA" in the menu | next to change password, in **Preferenze** (done) |
 | 7 | Should PHP pages check `users.session_id` like the API, so that an admin reset (MFA or password) logs the user out everywhere? | **Yes, done 2026-12-08** (§7): check in `header.php`, message on the login form, `reset-password` clears the binding. It extends the one-session-per-user rule to PHP pages |
+| 8 | `POST cf_api.php/login` (middleware `dbAuth`) checks the password, then generates a new API token, overwrites `users.token` and returns it. A user who needs MFA gets a working API credential from the password alone, and every call replaces the token an administrator had set (for example in `.mcp.json`). Refuse it for users who need MFA? | **Open, 2026-12-09.** Kept as it is for everyone for now: clients outside this repository may fetch their token this way. Proposal: refuse it for a user who needs MFA (the same rule as `camila_login_token`), which needs the app-database row of the user when `CAMILA_AUTH_DSN` points elsewhere. API keys stay outside MFA (§8); this is the one path that creates one from a password. With `CAMILA_AUTH_TOKEN_HASHING` the table keeps only the hash, but this response still carries the token in clear ([../token-hashing.md](../token-hashing.md) §2) |
 
 ---
 

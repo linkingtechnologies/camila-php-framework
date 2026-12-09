@@ -4788,6 +4788,41 @@ namespace Tqdev\PhpCrudApi\Middleware {
             $this->ordering = new OrderingInfo();
         }
 
+
+        // The condition that finds the user an API key belongs to. For a token
+        // lookup the values come from camila_api_token_lookup_values(); null
+        // means the presented value can never be a token.
+        private function apiKeyCondition($column, string $apiKey, bool $tokenLookup)
+        {
+            $values = $tokenLookup ? camila_api_token_lookup_values($apiKey) : [$apiKey];
+            if (!$values) {
+                return null;
+            }
+            $condition = new ColumnCondition($column, 'eq', $values[0]);
+            foreach (array_slice($values, 1) as $value) {
+                $condition = new \Tqdev\PhpCrudApi\Record\Condition\OrCondition($condition, new ColumnCondition($column, 'eq', $value));
+            }
+            return $condition;
+        }
+
+        // $store is [connection, table] of the store the user was found in: the
+        // authentication store when it is external, otherwise the application's.
+        // Failing to migrate must never fail the request.
+        private function upgradeLegacyToken(array $store, string $columnName, string $apiKey, array $user): void
+        {
+            if (!$store || !camila_api_token_hashing() || camila_api_token_is_hashed($user[$columnName] ?? '')) {
+                return;
+            }
+            try {
+                [$db, $table] = $store;
+                $pk = $table->getPk();
+                if ($pk !== null && isset($user[$pk->getName()])) {
+                    $db->updateSingle($table, [$columnName => camila_api_token_hash($apiKey)], (string) $user[$pk->getName()]);
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+
         public function process(ServerRequestInterface $request, RequestHandlerInterface $next): ResponseInterface
         {
             $user = false;
@@ -4800,6 +4835,7 @@ namespace Tqdev\PhpCrudApi\Middleware {
             $apiKeyColumnName = $this->getProperty('apiKeyColumn', 'api_key');
             $users = null;
 			$browserSession = false;
+			$tokenStore = [];
 
 			// OAuth MCP tool call (cf_oauth.inc.php): the bearer token has already
 			// been validated and the user is set in-process. Takes precedence over
@@ -4822,6 +4858,7 @@ namespace Tqdev\PhpCrudApi\Middleware {
 				$browserSession = true;
 			}
 
+            $tokenLookup = (!$browserSession && !$mcpPrincipal);
             if ($apiKey /*|| (session_status() === PHP_SESSION_ACTIVE)*/) {
 				/*if (session_status() === PHP_SESSION_ACTIVE) {
 					if (!isset($_SESSION['apiUser'])) {
@@ -4855,24 +4892,35 @@ namespace Tqdev\PhpCrudApi\Middleware {
 					$table = $reflection->getTable($tableName);
 					$apiKeyColumn = $table->getColumn($apiKeyColumnName);
 					
-					$condition = new ColumnCondition($apiKeyColumn, 'eq', $apiKey);
+					$condition = $this->apiKeyCondition($apiKeyColumn, (string) $apiKey, $tokenLookup);
 					$columnNames = $table->getColumnNames();
 					$columnOrdering = $this->ordering->getDefaultColumnOrdering($table);
-					$users = $db->selectAll($table, $columnNames, $condition, $columnOrdering, 0, 1);
+					if ($tokenLookup) $tokenStore = [$db, $table];
+					$users = $condition === null ? [] : $db->selectAll($table, $columnNames, $condition, $columnOrdering, 0, 1);
 	
 				} else {
 					$tableName = $this->getProperty('usersTable', 'users');
 					$table = $this->reflection->getTable($tableName);
 					$apiKeyColumn = $table->getColumn($apiKeyColumnName);
-					$condition = new ColumnCondition($apiKeyColumn, 'eq', $apiKey);
+					$condition = $this->apiKeyCondition($apiKeyColumn, (string) $apiKey, $tokenLookup);
 					$columnNames = $table->getColumnNames();
 					$columnOrdering = $this->ordering->getDefaultColumnOrdering($table);
-					$users = $this->db->selectAll($table, $columnNames, $condition, $columnOrdering, 0, 1);
+					if ($tokenLookup) $tokenStore = [$this->db, $table];
+					$users = $condition === null ? [] : $this->db->selectAll($table, $columnNames, $condition, $columnOrdering, 0, 1);
 				}
                 
                 if (count($users) < 1) {
+                    // Audit a key that matched nobody (not a stale browser session, which is routine).
+                    if ($tokenLookup) {
+                        \CamilaLoginAudit::record(\CamilaLoginAudit::APIKEY_FAIL, 'api', '', null, 'unknown_key');
+                    }
                     return $this->responder->error(ErrorCode::AUTHENTICATION_FAILED, $apiKey . '(1)');
                 }
+
+				// A token that matched in clear is stored as its hash from now on.
+				if ($tokenLookup) {
+					$this->upgradeLegacyToken($tokenStore, $apiKeyColumnName, (string) $apiKey, $users[0]);
+				}
 
 				// A browser session is valid only until users.session_end, which
 				// the login sets (CAMILA_SESSION_DURATION). It was never checked
@@ -4911,7 +4959,7 @@ namespace Tqdev\PhpCrudApi\Middleware {
 					$_CAMILA['adm_user_group'] = ($_CAMILA['user_group'] == '' ? CAMILA_ADM_USER_GROUP : $_CAMILA['user_group']);
 					$_CAMILA['user_surname'] = $u2[0]['surname'];
 					$_CAMILA['user_name'] = $u2[0]['name'];
-					$_CAMILA['user_preferences'] = unserialize($u2[0]['preferences']);
+					$_CAMILA['user_preferences'] = unserialize($u2[0]['preferences'], ['allowed_classes' => false]);
 					$_CAMILA['user_loggedin'] = 1;
 					$_CAMILA['skin'] = CAMILA_DEFAULT_JS_SKIN;
 					if ($_CAMILA['user_preferences']['c_sk'] != '')
@@ -5642,17 +5690,19 @@ namespace Tqdev\PhpCrudApi\Middleware {
 							
 							$data = Array();
 							$token = bin2hex(random_bytes(40));
-                            $data['token'] = $token;
+                            $data['token'] = camila_api_token_store_value($token);
                             if ($this->getProperty('driver', '') != '') {
 								$db->updateSingle($table, $data, $user['id']);
 							} else {
 								$this->db->updateSingle($table, $data, $user['id']);
 							}
-                            return $this->responder->success($data);
+                            \CamilaLoginAudit::record(\CamilaLoginAudit::API_LOGIN_OK, 'api', (string) $username, isset($user['id']) ? (int) $user['id'] : null);
+                            return $this->responder->success(['token' => $token]);
 						} else {
 							$this->responder->error(ErrorCode::AUTHENTICATION_FAILED, $username);
 						}
                     }
+                    \CamilaLoginAudit::record(\CamilaLoginAudit::API_LOGIN_FAIL, 'api', (string) $username, null, count($users ?? []) > 0 ? 'bad_password' : 'unknown_user');
                     return $this->responder->error(ErrorCode::AUTHENTICATION_FAILED, $username);
                 }
                 /*if ($path == 'password') {
@@ -9609,6 +9659,15 @@ namespace Tqdev\PhpCrudApi {
 			$this->storageDir = rtrim(CAMILA_FM_ROOTDIR, '/\\') . DIRECTORY_SEPARATOR . 'attachments';
 		}
 
+		// The table is a folder name under the attachments directory. It comes
+		// from the URL, decoded, so "..%2F" used to reach any folder on the disk.
+		// Table API names are letters, digits, "-", "_" and "." (from spaces in
+		// titles such as "Com. Digitali"), never ".." or a separator.
+		private function validateTable(string $table): bool
+		{
+			return (bool) preg_match('/^[A-Za-z0-9_-][A-Za-z0-9._-]*$/', $table) && strpos($table, '..') === false;
+		}
+
 		private function validateId(string $id): bool
 		{
 			if (defined('CAMILA_APPLICATION_UUID_ENABLED') && CAMILA_APPLICATION_UUID_ENABLED) {
@@ -9620,6 +9679,9 @@ namespace Tqdev\PhpCrudApi {
 		public function upload(ServerRequestInterface $request): ResponseInterface
 		{
 			$table = RequestUtils::getPathSegment($request, 2);
+			if (!$this->validateTable($table)) {
+				return ResponseFactory::fromObject(404, ['message' => 'Attachment not found'], JSON_UNESCAPED_UNICODE);
+			}
 			$id    = RequestUtils::getPathSegment($request, 3);
 			if (!$this->validateId($id)) {
 				return ResponseFactory::fromObject(400, ['message' => 'Invalid record id'], JSON_UNESCAPED_UNICODE);
@@ -9667,6 +9729,9 @@ namespace Tqdev\PhpCrudApi {
 		public function serve(ServerRequestInterface $request): ResponseInterface
 		{
 			$table = RequestUtils::getPathSegment($request, 2);
+			if (!$this->validateTable($table)) {
+				return ResponseFactory::fromObject(404, ['message' => 'Attachment not found'], JSON_UNESCAPED_UNICODE);
+			}
 			$id    = RequestUtils::getPathSegment($request, 3);
 			if (!$this->validateId($id)) {
 				return ResponseFactory::fromObject(400, ['message' => 'Invalid record id'], JSON_UNESCAPED_UNICODE);
@@ -9716,6 +9781,9 @@ namespace Tqdev\PhpCrudApi {
 		public function exists(ServerRequestInterface $request): ResponseInterface
 		{
 			$table    = RequestUtils::getPathSegment($request, 2);
+			if (!$this->validateTable($table)) {
+				return ResponseFactory::fromObject(404, ['message' => 'Attachment not found'], JSON_UNESCAPED_UNICODE);
+			}
 			$id       = RequestUtils::getPathSegment($request, 3);
 			if (!$this->validateId($id)) {
 				return ResponseFactory::fromStatus(404);
@@ -9736,6 +9804,9 @@ namespace Tqdev\PhpCrudApi {
 		public function listIds(ServerRequestInterface $request): ResponseInterface
 		{
 			$table = RequestUtils::getPathSegment($request, 2);
+			if (!$this->validateTable($table)) {
+				return ResponseFactory::fromObject(404, ['message' => 'Attachment not found'], JSON_UNESCAPED_UNICODE);
+			}
 			$dir   = $this->storageDir . DIRECTORY_SEPARATOR . $table;
 
 			if (!is_dir($dir)) {
@@ -9759,6 +9830,9 @@ namespace Tqdev\PhpCrudApi {
 		public function remove(ServerRequestInterface $request): ResponseInterface
 		{
 			$table = RequestUtils::getPathSegment($request, 2);
+			if (!$this->validateTable($table)) {
+				return ResponseFactory::fromObject(404, ['message' => 'Attachment not found'], JSON_UNESCAPED_UNICODE);
+			}
 			$id    = RequestUtils::getPathSegment($request, 3);
 			if (!$this->validateId($id)) {
 				return ResponseFactory::fromObject(404, ['message' => 'Attachment not found'], JSON_UNESCAPED_UNICODE);

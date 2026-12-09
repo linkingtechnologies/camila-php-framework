@@ -53,6 +53,8 @@ api.importTableUpload('materiali', file, 1);
 
 To import from a file already on the server (e.g. a plugin example), send a JSON body with `filepath` — a path relative to `CAMILA_APP_PATH`.
 
+The file must resolve (`realpath`) **inside `CAMILA_APP_PATH/plugins/`**: that is where the example files live. Anything else, `../` included, answers `404` as if the file did not exist. Before 2026-12-08 the path was appended as given, so any logged-in user could import any `.xls`/`.xlsx` on the disk. The worktable wizard (`camila_iwfilepath`) applies the same rule (`camila_import_example_path()` in `camila.php`).
+
 ```
 POST /tables/materiali/import
 Content-Type: application/json
@@ -95,7 +97,7 @@ api.importTable('materiali', filepath, 1);
 | Code | Condition |
 |---|---|
 | `400` | No file provided, unsupported format (not `.xlsx`/`.xls`) |
-| `404` | Worktable not found, or `filepath` file does not exist |
+| `404` | Worktable not found, or `filepath` file does not exist or is outside `plugins/` |
 | `500` | Failed to load column definitions |
 
 ---

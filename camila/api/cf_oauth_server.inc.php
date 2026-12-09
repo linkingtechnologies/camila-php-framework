@@ -209,6 +209,7 @@ class CamilaOAuthServer
         self::clearPending();
 
         if (($_POST['decision'] ?? '') !== 'allow') {
+            CamilaLoginAudit::record(CamilaLoginAudit::OAUTH_DENY, 'oauth', (string) $user['username'], (int) $user['id']);
             self::redirectError($pending['redirect_uri'], 'access_denied', $pending['state']);
             return;
         }
@@ -235,6 +236,8 @@ class CamilaOAuthServer
             . ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [hash('sha256', $code), 'code', $grantId, $pending['client_id'], $pending['redirect_uri'],
              $pending['code_challenge'], $scope, CamilaOAuth::resource(), $now, CamilaOAuth::now(self::CODE_TTL)]);
+
+        CamilaLoginAudit::record(CamilaLoginAudit::OAUTH_ALLOW, 'oauth', (string) $user['username'], (int) $user['id'], $scope);
 
         $params = ['code' => $code];
         if ($pending['state'] !== null) {

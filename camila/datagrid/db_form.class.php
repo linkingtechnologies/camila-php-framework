@@ -542,6 +542,8 @@ $(document).ready(function(){
           parent::draw_header();
           parent::add_hidden($this->table . '_sess_key', serialize($this->keyvalue));
           parent::add_hidden($this->table . '_sess_mode', $this->mode);
+          // Checked in process(): binds the key and the mode to this session.
+          parent::add_hidden($this->table . '_sess_token', camila_token($this->mode . '|' . serialize($this->keyvalue)));
           if (isset($_REQUEST['camila_returl']) && ($_REQUEST['camila_returl'] != ''))
               parent::add_hidden('camila_returl', $_REQUEST['camila_returl']);
           if (isset($_REQUEST['camila_preferences']) )
@@ -659,15 +661,27 @@ $(document).ready(function(){
               $selformprocessed = $this->selform->process();
           elseif (isset($_REQUEST['camila_update']) || isset ($_REQUEST['camila_delete'])) {
 	          if( isset($_REQUEST['camila_update']) ) {
-                  $this->keyvalue = unserialize(stripslashes($_REQUEST['camila_update']));
-                  $check = camila_token($_REQUEST['camila_update']);
+                  $this->keyvalue = unserialize(stripslashes($_REQUEST['camila_update']), ['allowed_classes' => false]);
+                  $signed = $_REQUEST['camila_update'];
               } else {
-                  $this->keyvalue = unserialize(stripslashes($_REQUEST['camila_delete']));
-                  $check = camila_token($_REQUEST['camila_delete']);
+                  $this->keyvalue = unserialize(stripslashes($_REQUEST['camila_delete']), ['allowed_classes' => false]);
+                  $signed = $_REQUEST['camila_delete'];
               }
-             if ($check != $_REQUEST['camila_token'] && $_REQUEST['camila_update'] != 'new')
+             if (($_REQUEST['camila_update'] ?? null) !== 'new' && !camila_token_valid($signed, $_REQUEST['camila_token'] ?? null))
                  camila_error_page(camila_get_translation('camila.pageforbidden'));
 
+          }
+
+          // A submitted form names its record and mode in hidden fields
+          // (<table>_sess_key, <table>_sess_mode), which decide what update_data()
+          // and delete_data() touch. draw_header() signs them, so a forged or
+          // tampered POST cannot point the form at another record or mode.
+          if (isset($_REQUEST[$this->table.'_sess_mode'])) {
+              $sessMode = $_REQUEST[$this->table.'_sess_mode'];
+              $sessKey = $_REQUEST[$this->table.'_sess_key'] ?? '';
+              if (!is_string($sessMode) || !is_string($sessKey)
+                  || !camila_token_valid($sessMode . '|' . $sessKey, $_REQUEST[$this->table.'_sess_token'] ?? null))
+                  camila_error_page(camila_get_translation('camila.pageforbidden'));
           }
 
           //if (!($this->selform == 0 || isset($_GET['camila_update']) ))
@@ -734,7 +748,7 @@ $(document).ready(function(){
 
               $temp = $_REQUEST[$this->table.'_sess_key'];
 
-              $this->keyvalue = unserialize($temp);
+              $this->keyvalue = unserialize($temp, ['allowed_classes' => false]);
           }
 
           if (!$this->noproc) {

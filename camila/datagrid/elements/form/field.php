@@ -217,7 +217,7 @@ class form_field
                 $stmt = '';
                 
                 if ($sess != 'new') {
-                    $ar = unserialize($sess);
+                    $ar = unserialize($sess, ['allowed_classes' => false]);
                     reset($this->form->keys);
                     
                     $i = 0;

@@ -2041,7 +2041,10 @@ class configurator
 			} else {
 				$filename = $form3->fields['filename']->value[0];
 			}
-			$filenamePath = $exampleFilename ? (CAMILA_APP_PATH . $filename) : (CAMILA_TMP_DIR . '/' .$filename);
+			$filenamePath = $exampleFilename ? camila_import_example_path($filename) : (CAMILA_TMP_DIR . '/' .$filename);
+			// An example file outside the plugins folder ("../") is refused.
+			if ($filenamePath === false)
+				camila_error_page(camila_get_translation('camila.pageforbidden'));
 
 			if (!file_exists($filenamePath)) {				
 				echo "File does not exist: ". $filename;

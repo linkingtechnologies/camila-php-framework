@@ -27,7 +27,7 @@ $fp = @fopen( $accessfile , "r" ) ;
 if( $fp !== false ) {
 	$expire = intval( fgets( $fp , 65536 ) ) ;
 	if( $expire >= $now ) {
-		$accesses = unserialize( fgets( $fp , 65536 ) ) ;
+		$accesses = unserialize( fgets( $fp , 65536 ), ['allowed_classes' => false]) ;
 		if( ! is_array( $accesses ) ) $accesses = array() ;
 	} else {
 		$expire = $now ;

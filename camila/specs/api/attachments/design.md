@@ -17,6 +17,8 @@ Each record can have at most one attachment. Attachments are stored as binary fi
 
 **Constraint:** only `image/*` files are accepted. Uploads of other MIME types are rejected with `400`.
 
+**Table name:** `{table}` becomes a folder name, so it must match `^[A-Za-z0-9_-][A-Za-z0-9._-]*$` and must not contain `..`; otherwise every method answers `404 Attachment not found`. The path segment is URL-decoded, so before this check `..%2F` reached folders outside `attachments/` (2026-12-08).
+
 ---
 
 ## POST /attachments/{table}/{id}

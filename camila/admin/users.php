@@ -75,6 +75,28 @@ new form_static_listbox($form, 'level', camila_get_translation('camila.login.lev
 
 new form_generate_password($form, 'token', camila_get_translation('camila.login.token'), 100, false, 'alpha', 75);
 
+// With CAMILA_AUTH_TOKEN_HASHING the token is stored as its hash. A value that
+// already is a hash (the form shows what is stored) is kept as it is.
+// Unlike the users page of the SPA and PATCH /users/*, this form writes only the
+// application's users table.
+function camila_users_store_token($form)
+{
+    if (isset($form->fields['token']) && is_object($form->fields['token']))
+        $form->fields['token']->value = camila_api_token_store_value($form->fields['token']->value);
+}
+function camila_users_oninsert($form)
+{
+    camila_users_store_token($form);
+    return camila_db_oninsert_message($form);
+}
+function camila_users_onupdate($form)
+{
+    camila_users_store_token($form);
+    return camila_db_onupdate_message($form);
+}
+$form->oninsert = 'camila_users_oninsert';
+$form->onupdate = 'camila_users_onupdate';
+
 
 
 $form->process();

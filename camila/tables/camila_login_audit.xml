@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<schema version="0.3">
+	<table name="camila_login_audit">
+		<field name="id" type="I">
+			<KEY/>
+			<AUTOINCREMENT/>
+		</field>
+		<field name="ts" type="T">
+		</field>
+		<field name="event" type="C" size="24">
+		</field>
+		<field name="channel" type="C" size="12">
+		</field>
+		<field name="username" type="C" size="64">
+		</field>
+		<field name="user_id" type="I">
+		</field>
+		<field name="ip" type="C" size="45">
+		</field>
+		<field name="user_agent" type="C" size="200">
+		</field>
+		<field name="reason" type="C" size="48">
+		</field>
+		<index name="camila_login_audit_ts">
+			<col>ts</col>
+		</index>
+	</table>
+</schema>

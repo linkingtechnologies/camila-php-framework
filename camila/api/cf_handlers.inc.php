@@ -101,8 +101,13 @@ return [
             $filenamePath = $_FILES['file']['tmp_name'];
             $originalName = $_FILES['file']['name'];
         } elseif (!empty($body['filepath'])) {
-            $filenamePath = CAMILA_APP_PATH . $body['filepath'];
-            $originalName = basename($body['filepath']);
+            // Only files under the application's plugins folder (the example
+            // files): the path used to be appended as given, "../" included.
+            $filenamePath = camila_import_example_path((string) $body['filepath']);
+            if ($filenamePath === false) {
+                return ['__status' => 404, 'message' => 'file not found'];
+            }
+            $originalName = basename($filenamePath);
         } else {
             return ['__status' => 400, 'message' => 'provide a file upload (multipart field "file") or a filepath in the body'];
         }
@@ -145,6 +150,29 @@ return [
         foreach ($res['records'] as $i => $u) {
             $res['records'][$i]['has_mfa'] = isset($enrolled[(int) $u['id']]) ? 1 : 0;
         }
+        return $res;
+    },
+
+    // Login audit (specs/auth/login-audit.md): read-only, administrators only.
+    // Reading never creates the table: with the audit off and no table, it is empty.
+    'GET /login-audit' => function(array $params, ?array $body, array $path): array {
+        if (!(new CamilaAuth())->isAdmin()) {
+            return ['__status' => 403, 'message' => 'Forbidden'];
+        }
+        require_once(dirname(__DIR__) . '/login_audit.class.inc.php');
+        $enabled = CamilaLoginAudit::isEnabled();
+        if (!CamilaLoginAudit::tableExists()) {
+            return ['enabled' => $enabled, 'records' => [], 'results' => 0];
+        }
+        $res = CamilaLoginAudit::search([
+            'username' => (string) cfParam($params, 'username', ''),
+            'event'    => (string) cfParam($params, 'event', ''),
+            'result'   => (string) cfParam($params, 'result', ''),
+            'from'     => (string) cfParam($params, 'from', ''),
+            'to'       => (string) cfParam($params, 'to', ''),
+            'ip'       => (string) cfParam($params, 'ip', ''),
+        ], (int) cfParam($params, 'page', 1), (int) cfParam($params, 'size', 50));
+        $res['enabled'] = $enabled;
         return $res;
     },
 

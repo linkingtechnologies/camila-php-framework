@@ -60,13 +60,16 @@ function worktable_get_parentid($wtId, $lookupParentColumn, $lookupParentTable, 
 		} else {
 			$rid = CAMILA_TABLE_WORKP . $wtId. '_id';
 			if (isset($_REQUEST['camila_update']) || isset ($_REQUEST[$rid])) {
-				$u = unserialize(stripslashes($_REQUEST['camila_update']));
-				$id = $u['camilakey_id'];
+				$id = '';
+				// Only a signed edit link names the record; otherwise fall back on <table>_id.
+				if (isset($_REQUEST['camila_update']) && camila_token_valid($_REQUEST['camila_update'], $_REQUEST['camila_token'] ?? null)) {
+					$u = unserialize(stripslashes($_REQUEST['camila_update']), ['allowed_classes' => false]);
+					$id = is_array($u) ? (string) ($u['camilakey_id'] ?? '') : '';
+				}
 				if ($id == '') {
-					$id = $_REQUEST[$rid];
+					$id = $_REQUEST[$rid] ?? '';
 				}
 				$table = CAMILA_TABLE_WORKP . $wtId;
-				//$check = camila_token($_REQUEST['camila_update']);
 				$rr = $_CAMILA['db']->Execute("select $lookupChildColumn from $table WHERE id =".$_CAMILA['db']->qstr($id));
 				if ($rr === false) {
 					camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $_CAMILA['db']->ErrorMsg()); 
@@ -81,7 +84,10 @@ function worktable_get_parentid($wtId, $lookupParentColumn, $lookupParentTable, 
 			}							
 		}
 	}
-	return $pid;
+	// The caller pastes the parent id verbatim into the SQL of a list of values,
+	// and pid can come straight from the request: accept a plain integer id only.
+	$pid = is_scalar($pid) ? (string) $pid : '';
+	return ctype_digit($pid) ? $pid : '';
 }
 
 if (camila_form_in_update_mode('${table}')) {

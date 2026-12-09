@@ -51,7 +51,7 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
       $_CAMILA['adm_user_group'] = ($_CAMILA['user_group'] == '' ? CAMILA_ADM_USER_GROUP : $_CAMILA['user_group']);
       $_CAMILA['user_surname'] = $table['surname'];
       $_CAMILA['user_name'] = $table['name'];
-      $_CAMILA['user_preferences'] = unserialize($table['preferences']);
+      $_CAMILA['user_preferences'] = unserialize($table['preferences'], ['allowed_classes' => false]);
       $_CAMILA['user_loggedin'] = 1;
       $_CAMILA['skin'] = CAMILA_DEFAULT_JS_SKIN;
       if ($_CAMILA['user_preferences']['c_sk'] != '')
@@ -102,6 +102,9 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
           setcookie(camila_session_cookie_name() . '_username', $opts['username'], time() + CAMILA_SESSION_DURATION, "/", false);
 
       $camilaAuth->putUsernameIntoSession($opts['username'], $opts['lang']);
+
+      // Audit: every session is created here (specs/auth/login-audit.md).
+      CamilaLoginAudit::record(CamilaLoginAudit::LOGIN_OK, $opts['channel'] ?? 'web', (string) $table['username'], (int) $table['id'], (string) ($opts['method'] ?? 'password'));
 
       if ($opts['redirect'] !== null) {
           $_CAMILA['page'] = new CHAW_deck(camila_get_translation('camila.pleasewait'), HAW_ALIGN_CENTER);
@@ -197,7 +200,13 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
       camila_mfa_handle_post();
 
   // tentativo di accesso
-  if (isset($_REQUEST['camila_login_token']) || isset($_REQUEST['openid_mode']) || (((isset($_REQUEST['camila_s'])) && (isset($_REQUEST['camila_n'])) && (isset($_REQUEST['camila_1'])) && (isset($_REQUEST['camila_2'])) && (isset($_REQUEST['camila_3']))) || (isset($_REQUEST['submit'])) && (isset($_REQUEST['camila_pwloginbox'])) && ($_REQUEST['camila_pwloginbox'] == 'yes'))) {
+  // Login with a token in the URL (?camila_login_token=) is DISABLED (2026-12-09): the token
+  // is a single static factor that ends up in server logs, browser history and Referer
+  // headers, and nothing in the framework or the plugins uses it. Every use of the
+  // parameter below is commented out, not just the entry point: left active, an extra
+  // camila_login_token on a normal login attempt would skip the password check.
+  // To re-enable, restore the five commented spots (search "camila_login_token").
+  if (/* isset($_REQUEST['camila_login_token']) || */ isset($_REQUEST['openid_mode']) || (((isset($_REQUEST['camila_s'])) && (isset($_REQUEST['camila_n'])) && (isset($_REQUEST['camila_1'])) && (isset($_REQUEST['camila_2'])) && (isset($_REQUEST['camila_3']))) || (isset($_REQUEST['submit'])) && (isset($_REQUEST['camila_pwloginbox'])) && ($_REQUEST['camila_pwloginbox'] == 'yes'))) {
 
       $openid_username = '';
 
@@ -269,9 +278,15 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
       // concatenate it, which allowed SQL injection before login. username
       // is selected in every branch because the session identity is taken
       // from the matched row, never from the request.
-      if ($_REQUEST['camila_login_token'] != '')
-          $query = 'SELECT id, '.$attribs.'visibility_type, level, ' . CAMILA_TABLE_USERS . '.grp, username, surname, name, password, preferences, session_id FROM ' . CAMILA_TABLE_USERS . ' WHERE token=' . $dbAuth->qstr($_REQUEST['camila_login_token']);
-      elseif ($openid_username != '')
+      // if ($_REQUEST['camila_login_token'] != '')
+      // {
+      //     // users.token holds the token or, with CAMILA_AUTH_TOKEN_HASHING, its
+      //     // hash: compare with both values.
+      //     $camila_token_in = implode(',', array_map(function ($v) use ($dbAuth) { return $dbAuth->qstr($v); },
+      //         camila_api_token_lookup_values((string) $_REQUEST['camila_login_token'])));
+      //     $query = 'SELECT id, '.$attribs.'visibility_type, level, ' . CAMILA_TABLE_USERS . '.grp, username, surname, name, password, preferences, session_id, token FROM ' . CAMILA_TABLE_USERS . ' WHERE ' . ($camila_token_in === '' ? '1=0' : 'token IN (' . $camila_token_in . ')');
+      // }
+      if ($openid_username != '')
           $query = 'SELECT id, '.$attribs.'visibility_type, level, ' . CAMILA_TABLE_USERS . '.grp, username, surname, name, password, preferences, session_id FROM ' . CAMILA_TABLE_USERS . ' WHERE UPPER(username)=UPPER(' . $dbAuth->qstr($openid_username) . ')';
       elseif (CAMILA_CHALLENGE_LOGIN)
           $query = 'SELECT id, '.$attribs.'visibility_type, level, ' . CAMILA_TABLE_USERS . '.grp, username, surname, name, password, preferences, session_id FROM ' . CAMILA_TABLE_USERS . ' WHERE UPPER(name)=UPPER(' . $dbAuth->qstr($name) . ') AND UPPER(surname)=UPPER(' . $dbAuth->qstr($surname) . ')';
@@ -296,7 +311,12 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
       $c3 = '';
       camila_challenge_numbers($c1, $c2, $c3);
 
-      $camila_login_ok = ( ($_REQUEST['camila_login_token'] != '' && $result->RecordCount() == 1 ) || ($openid_username!= '' && $result->RecordCount() == 1 ) || ((CAMILA_CHALLENGE_LOGIN && (substr($table['password'], $c1 - 1, 1) == $p1) && (substr($table['password'], $c2 - 1, 1) == $p2) && (substr($table['password'], $c3 - 1, 1) == $p3) || (CAMILA_USERNAME_LOGIN && !CAMILA_CHALLENGE_LOGIN && $camilaAuth->checkPasswords($_REQUEST['pwd'], $table['password']) && (strtoupper($table['username']) == strtoupper($_REQUEST['username']))) || (!CAMILA_USERNAME_LOGIN && !CAMILA_CHALLENGE_LOGIN && ($camilaAuth->checkPasswords($_REQUEST['pwd'], $table['password'])) && (strtoupper($table['name']) == strtoupper($_REQUEST['name'])) && (strtoupper($table['surname']) == strtoupper($_REQUEST['surname'])))  ) && $table['password'] != ''));
+      $camila_login_ok = ( /* ($_REQUEST['camila_login_token'] != '' && $result->RecordCount() == 1 ) || */ ($openid_username!= '' && $result->RecordCount() == 1 ) || ((CAMILA_CHALLENGE_LOGIN && (substr($table['password'], $c1 - 1, 1) == $p1) && (substr($table['password'], $c2 - 1, 1) == $p2) && (substr($table['password'], $c3 - 1, 1) == $p3) || (CAMILA_USERNAME_LOGIN && !CAMILA_CHALLENGE_LOGIN && $camilaAuth->checkPasswords($_REQUEST['pwd'], $table['password']) && (strtoupper($table['username']) == strtoupper($_REQUEST['username']))) || (!CAMILA_USERNAME_LOGIN && !CAMILA_CHALLENGE_LOGIN && ($camilaAuth->checkPasswords($_REQUEST['pwd'], $table['password'])) && (strtoupper($table['name']) == strtoupper($_REQUEST['name'])) && (strtoupper($table['surname']) == strtoupper($_REQUEST['surname'])))  ) && $table['password'] != ''));
+
+      // // A token that matched in clear is stored as its hash from now on.
+      // if ($camila_login_ok && $_REQUEST['camila_login_token'] != '' && camila_api_token_hashing()
+      // && !camila_api_token_is_hashed($table['token'] ?? '') && isset($table['id']))
+      // $dbAuth->Execute('UPDATE ' . CAMILA_TABLE_USERS . ' SET token=? WHERE id=?', Array(camila_api_token_hash($_REQUEST['camila_login_token']), $table['id']));
 
       // The identity is the row that passed the check. It used to be read
       // from $_REQUEST['username'], so a token (or an injected query) that
@@ -318,14 +338,16 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
               'lang'     => $_REQUEST['lang'] ?? '',
               'remember' => (isset($_REQUEST['remembersession']) && $_REQUEST['remembersession'] == 'yes'),
               'redirect' => isset($_REQUEST['camila_redirect']) ? camila_safe_redirect_url($_REQUEST['camila_redirect']) : null,
+              'channel'  => isset($_REQUEST['openid_mode']) ? 'openid' : 'web',
+              'method'   => isset($_REQUEST['openid_mode']) ? 'openid' : 'password',
           );
 
           if (camila_mfa_needed($camila_login_row)) {
               // A token in the URL is a single static factor: never enough
               // for a user who needs MFA (specs/auth/mfa/design.md §8).
-              if ($_REQUEST['camila_login_token'] != '')
-                  $camila_auth_fail = true;
-              else
+              // if ($_REQUEST['camila_login_token'] != '')
+              //     $camila_auth_fail = true;
+              // else
                   camila_mfa_begin($camila_login_row, $camila_login_opts);
           } else {
               camila_login_complete($camila_login_row, $camila_login_opts);
@@ -334,6 +356,19 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
 
       else {
           $camila_auth_fail = true;
+
+          // Audit: what was typed (never the password) and why it was refused.
+          $camila_fail_user = isset($_REQUEST['username']) ? (string) $_REQUEST['username']
+              : trim((string) $name . ' ' . (string) $surname);
+          if ($openid_username != '')
+              $camila_fail_user = (string) $openid_username;
+          if (isset($_REQUEST['openid_mode']) && $openid_username == '')
+              $camila_fail_reason = 'openid_failed';
+          elseif (!$camila_login_ok)
+              $camila_fail_reason = ($result !== false && $result->RecordCount() > 0) ? 'bad_password' : 'unknown_user';
+          else
+              $camila_fail_reason = 'no_app_user';
+          CamilaLoginAudit::record(CamilaLoginAudit::LOGIN_FAIL, isset($_REQUEST['openid_mode']) ? 'openid' : 'web', $camila_fail_user, null, $camila_fail_reason);
       }
   }
 
@@ -406,7 +441,7 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
       $_CAMILA['adm_user_group'] = ($_CAMILA['user_group'] == '' ? CAMILA_ADM_USER_GROUP : $_CAMILA['user_group']);
       $_CAMILA['user_surname'] = $utable['surname'];
       $_CAMILA['user_name'] = $utable['name'];
-      $_CAMILA['user_preferences'] = unserialize($utable['preferences']);
+      $_CAMILA['user_preferences'] = unserialize($utable['preferences'], ['allowed_classes' => false]);
       //$_CAMILA['session_countdown'] = ceil($utable['seconds'] / 60);
       $_CAMILA['user_loggedin'] = 1;
       $_CAMILA['skin'] = CAMILA_DEFAULT_JS_SKIN;
