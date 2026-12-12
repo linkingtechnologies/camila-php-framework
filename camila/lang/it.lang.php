@@ -631,7 +631,6 @@ camila.users.audit.off = Il registro degli accessi non e' attivo. Si attiva da r
 camila.users.audit.off.rows = Il registro e' spento: le righe qui sotto sono quelle registrate finche' era attivo.
 camila.users.audit.empty = Nessun evento registrato.
 camila.users.audit.error.load = Impossibile caricare il registro accessi.
-camila.users.audit.time.utc = Orari nel tuo fuso; salvati in UTC.
 camila.users.audit.col.time = Data e ora
 camila.users.audit.col.event = Evento
 camila.users.audit.col.channel = Canale

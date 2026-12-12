@@ -610,7 +610,6 @@ camila.users.audit.off = The login log is off. Turn it on from the command line:
 camila.users.audit.off.rows = The log is off: the rows below were recorded while it was on.
 camila.users.audit.empty = No events recorded.
 camila.users.audit.error.load = Cannot load the login log.
-camila.users.audit.time.utc = Times in your time zone; stored in UTC.
 camila.users.audit.col.time = Date and time
 camila.users.audit.col.event = Event
 camila.users.audit.col.channel = Channel

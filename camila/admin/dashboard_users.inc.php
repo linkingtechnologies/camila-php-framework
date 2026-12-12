@@ -63,7 +63,6 @@ $usersI18N = [
     'users.audit.off.rows' => camila_get_translation('camila.users.audit.off.rows'),
     'users.audit.empty' => camila_get_translation('camila.users.audit.empty'),
     'users.audit.error.load' => camila_get_translation('camila.users.audit.error.load'),
-    'users.audit.time.utc' => camila_get_translation('camila.users.audit.time.utc'),
     'users.audit.col.time' => camila_get_translation('camila.users.audit.col.time'),
     'users.audit.col.event' => camila_get_translation('camila.users.audit.col.event'),
     'users.audit.col.channel' => camila_get_translation('camila.users.audit.col.channel'),

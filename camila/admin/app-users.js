@@ -65,6 +65,8 @@ async function loadAudit() {
     for (const k of ["username", "event", "result", "from", "to"]) {
       if (a.f[k]) params[k] = a.f[k];
     }
+    if (params.from) params.from = utcBound(params.from, "00:00:00");
+    if (params.to)   params.to   = utcBound(params.to, "23:59:59");
     const res = await api.call("GET", "/login-audit", null, params);
     a.rows    = res.records ?? [];
     a.total   = parseInt(res.results ?? 0, 10) || 0;
@@ -360,6 +362,13 @@ function auditTime(ts) {
   return isNaN(d) ? String(ts) : d.toLocaleString();
 }
 
+// The date filters are days in the browser's time zone, like the times shown:
+// each day's first or last second is sent as the UTC time the server compares.
+function utcBound(day, time) {
+  const d = new Date(day + "T" + time);
+  return isNaN(d) ? day : d.toISOString().slice(0, 19).replace("T", " ");
+}
+
 function setAuditFilter(k, v) {
   state.audit.f[k] = v;
   state.audit.page = 1;
@@ -417,7 +426,6 @@ function AuditView() {
             </tr>`)}
       </tbody>
     </table>
-    <p class="help mb-2">${t("users.audit.time.utc")}</p>
 
     <nav class="pagination is-small" role="navigation">
       <button class="pagination-previous button" ?disabled=${a.page <= 1}
