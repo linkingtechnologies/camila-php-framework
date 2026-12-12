@@ -133,6 +133,9 @@ class CamilaAuth
         $error = strip_tags(ob_get_contents());
         //echo $error;
         ob_end_clean();
+        // same wait on a busy SQLite database as in database.inc.php
+        if (is_object($db2) && $db2->_connectionID instanceof SQLite3)
+            $db2->_connectionID->busyTimeout(10000);
         return $db2;
     }
 	
@@ -143,6 +146,9 @@ class CamilaAuth
         $error = strip_tags(ob_get_contents());
         //echo $error;
         ob_end_clean();
+        // same wait on a busy SQLite database as in database.inc.php
+        if (is_object($db2) && $db2->_connectionID instanceof SQLite3)
+            $db2->_connectionID->busyTimeout(10000);
         return $db2;
     }
 

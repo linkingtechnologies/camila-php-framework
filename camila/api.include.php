@@ -2593,6 +2593,7 @@ namespace Tqdev\PhpCrudApi\Database {
 
     class GenericDB
     {
+        private $camilaAdodb;
         private $driver;
         private $address;
         private $port;
@@ -2683,7 +2684,12 @@ namespace Tqdev\PhpCrudApi\Database {
             if ($this->pdo) {
                 $result = $this->pdo->reconstruct($this->getDsn(), $this->username, $this->password, $this->getOptions());
             } else {
-                $this->pdo = new LazyPdo($this->getDsn(), $this->username, $this->password, $this->getOptions());
+                if ($this->camilaAdodb) {
+                    require_once __DIR__ . '/api_adodb.inc.php';
+                    $this->pdo = new \CamilaApiAdodbPdo($this->getDsn(), $this->username, $this->password, $this->getOptions());
+                } else {
+                    $this->pdo = new LazyPdo($this->getDsn(), $this->username, $this->password, $this->getOptions());
+                }
                 $result = true;
             }
             $commands = $this->getCommands();
@@ -2699,8 +2705,10 @@ namespace Tqdev\PhpCrudApi\Database {
             return $result;
         }
 
-        public function __construct(string $driver, string $address, int $port, string $database, string $command, array $tables, array $mapping, string $username, string $password, int $geometrySrid)
+        public function __construct(string $driver, string $address, int $port, string $database, string $command, array $tables, array $mapping, string $username, string $password, int $geometrySrid, bool $camilaAdodb = false)
         {
+            // Camila: reach the database through ADOdb (camila/specs/api/adodb.md)
+            $this->camilaAdodb = $camilaAdodb;
             $this->driver = $driver;
             $this->address = $address;
             $this->port = $port;
@@ -2792,6 +2800,44 @@ namespace Tqdev\PhpCrudApi\Database {
             return $condition;
         }
 
+        // Camila: the id of a new worktable record. On SQLite it has to come from
+        // the API's own connection: inside a batch transaction the application's
+        // connection finds the database locked and GenID() returns false.
+        private function camilaNextWorktableId()
+        {
+            global $_CAMILA;
+            $sequence = CAMILA_APPLICATION_PREFIX . 'worktableseq';
+            if (!in_array($_CAMILA['db']->databaseType, ['sqlite', 'sqlite3'])) {
+                return $_CAMILA['db']->GenID($sequence, 100000);
+            }
+            // A savepoint works both inside the batch transaction and on its own.
+            $this->pdo->exec('SAVEPOINT camila_genid');
+            try {
+                // Write first. A transaction that has already read the database
+                // gets "locked" at once instead of waiting for another writer.
+                try {
+                    $found = $this->query("UPDATE $sequence SET id = id + 1", [])->rowCount();
+                } catch (\PDOException $e) {
+                    if (strpos($e->getMessage(), 'no such table') === false) {
+                        throw $e;
+                    }
+                    $this->query("CREATE TABLE $sequence (id integer)", []);
+                    $found = 0;
+                }
+                // same table and first value (100000) as ADOdb's GenID()
+                if (!$found) {
+                    $this->query("INSERT INTO $sequence VALUES(100000)", []);
+                }
+                $id = (int) $this->query("SELECT id FROM $sequence", [])->fetchColumn(0);
+                $this->pdo->exec('RELEASE camila_genid');
+            } catch (\Exception $e) {
+                $this->pdo->exec('ROLLBACK TO camila_genid');
+                $this->pdo->exec('RELEASE camila_genid');
+                throw $e;
+            }
+            return $id;
+        }
+
         public function createSingle(ReflectedTable $table, array $columnValues) /*: ?String*/
         {
 			global $_CAMILA;
@@ -2802,7 +2848,7 @@ namespace Tqdev\PhpCrudApi\Database {
 			// _replica keeps the caller's id and audit fields: admins only.
 			$camilaReplica = isset($_GET['_replica']) && ($_CAMILA['adm_user_group'] ?? '') === CAMILA_ADM_USER_GROUP;
 			if (str_contains($table->getRealName(),'_worktable') && !$camilaReplica) {
-				$id  = $_CAMILA['db']->GenID(CAMILA_APPLICATION_PREFIX.'worktableseq', 100000);
+				$id  = $this->camilaNextWorktableId();
 				$now = $_CAMILA['db']->BindTimeStamp(date("Y-m-d H:i:s", time()));
 				$columnValues['id'] = $id;
 
@@ -10013,7 +10059,8 @@ namespace Tqdev\PhpCrudApi {
                 $config->getMapping(),
                 $config->getUsername(),
                 $config->getPassword(),
-                $config->getGeometrySrid()
+                $config->getGeometrySrid(),
+                defined('CAMILA_API_DB_ADODB') && CAMILA_API_DB_ADODB
             );
             $prefix = sprintf('phpcrudapi-%s-', substr(md5(__FILE__), 0, 8));
             $cache = CacheFactory::create($config->getCacheType(), $prefix, $config->getCachePath());

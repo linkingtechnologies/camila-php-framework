@@ -12,6 +12,10 @@ $_CAMILA['db_error'] = strip_tags(ob_get_contents());
 
 ob_end_clean();
 
+// SQLite refuses at once while another connection is writing: wait up to 10 s.
+if (is_object($_CAMILA['db']) && $_CAMILA['db']->_connectionID instanceof SQLite3)
+	$_CAMILA['db']->_connectionID->busyTimeout(10000);
+
 if (is_object($_CAMILA['db']))
 	$_CAMILA['db']->Execute("set names 'utf8'");
 

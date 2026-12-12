@@ -67,7 +67,7 @@ if (basename($_SERVER['PHP_SELF']) == 'cf_api.php' || basename($_SERVER['SCRIPT_
 	$apiBasePath = $_SERVER['SCRIPT_NAME'];
 
 	$conf = [];
-	if ($_CAMILA['db']->databaseType == 'sqlite' || $_CAMILA['db']->databaseType == 'sqlite3') {
+	if (in_array($_CAMILA['db']->databaseType, ['sqlite', 'sqlite3', 'grugletdb'])) {
 		$conf = [
 			 'driver' => $_CAMILA['db']->dataProvider,
 			 'address' => $_CAMILA['db']->host,
