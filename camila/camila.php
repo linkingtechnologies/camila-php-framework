@@ -374,14 +374,18 @@ require_once('i18n.inc.php');
       $t_file = array();
       $t_line = array();
       $t_func = array();
+      $t_name = array();   // function names alone, for the log
       $count = 0;
       $func = '';
+      $name = '';
       $msg = '';
 
       foreach ($trace as $val) {
           $t_file[$count] = str_replace(CAMILA_HOMEDIR, '', $val['file']);
           $t_line[$count] = $val['line'];
           $t_func[$count] = $func;
+          $t_name[$count] = $name;
+          $name = in_array($val['function'], array('include', 'require', 'include_once', 'require_once')) ? '' : $val['function'] . '()';
 
           if ($val['function'] == 'include' || $val['function'] == 'require' || $val['function'] == 'include_once' || $val['function'] == 'require_once')
               $func = '';
@@ -410,6 +414,11 @@ require_once('i18n.inc.php');
           $count++;
       }
 
+      // The call trace names folders on the server and shows the arguments of
+      // each call, and this page is also seen without a login: it is printed
+      // only with CAMILA_SHOW_ERRORS on.
+      $camila_show_trace = defined('CAMILA_SHOW_ERRORS') && CAMILA_SHOW_ERRORS;
+
       $_CAMILA['page'] = new CHAW_deck('Errore');
       $_CAMILA['page']->use_simulator('css/skin0.css');
       include(CAMILA_DIR . 'deck_settings.php');
@@ -433,11 +442,21 @@ require_once('i18n.inc.php');
 
       $_CAMILA['page']->add_text($text);
 
-      $text = new CHAW_text($msg, HAW_TEXTFORMAT_NORMAL | HAW_TEXTFORMAT_BOXED);
-      $text->set_color("white", "red");
-      $text->set_br(2);
-      
-      $_CAMILA['page']->add_text($text);
+      // Always in the log, without the arguments: they may hold passwords.
+      if (defined('CAMILA_LOG_DIR')) {
+          $log = date('Y-m-d H:i:s') . ' ' . ($_SERVER['PHP_SELF'] ?? '-') . "\n  " . $err_msg . "\n";
+          foreach ($t_file as $i => $val)
+              $log .= '  ' . $val . ' (' . $t_line[$i] . ') ' . $t_name[$i] . "\n";
+          @file_put_contents(CAMILA_LOG_DIR . '/camila-errors.log', $log, FILE_APPEND | LOCK_EX);
+      }
+
+      if ($camila_show_trace) {
+          $text = new CHAW_text($msg, HAW_TEXTFORMAT_NORMAL | HAW_TEXTFORMAT_BOXED);
+          $text->set_color("white", "red");
+          $text->set_br(2);
+
+          $_CAMILA['page']->add_text($text);
+      }
 
       $text = new CHAW_text(camila_get_translation('camila.erroroccurred.adminf'), HAW_TEXTFORMAT_ITALIC);
       $text->set_br(2);

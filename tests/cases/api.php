@@ -1,0 +1,122 @@
+<?php
+PHP_SAPI === 'cli' || exit;
+
+// The CRUD API: records, protected data, batch and parallel writes.
+
+const ADMIN = 'token-admin1';
+const OPERATOR = 'token-oper1';
+
+test('api: create, read, update, delete', function (TestApp $app) {
+    $v = $app->visitor();
+    $table = $app->table('worktable1');
+
+    $created = $v->api('POST', 'records/rubrica', array('nominativo' => "Rossi d'Ambrà", 'titolo' => 'a'), ADMIN);
+    same(200, $created->status, 'create: ' . $created->body);
+    $id = $created->json();
+
+    $read = $v->api('GET', "records/rubrica/$id?include=nominativo,titolo", null, ADMIN);
+    same(array('nominativo' => "Rossi d'Ambrà", 'titolo' => 'a'), $read->json(), 'read');
+
+    $list = $v->api('GET', 'records/rubrica?filter=titolo,eq,a&include=nominativo', null, ADMIN);
+    same(1, count($list->json()['records']), 'filter: ' . $list->body);
+    $list = $v->api('GET', 'records/rubrica?filter=nominativo,eq,' . rawurlencode("x' OR '1'='1"), null, ADMIN);
+    same(array(), $list->json()['records'], 'a quote in a filter changed the query');
+
+    same('1', trim($v->api('PUT', "records/rubrica/$id", array('titolo' => 'b'), ADMIN)->body), 'update');
+    same('b', $app->value("SELECT titolo FROM $table WHERE id=$id"), 'the update was not saved');
+
+    same('1', trim($v->api('DELETE', "records/rubrica/$id", null, ADMIN)->body), 'delete');
+    $list = $v->api('GET', 'records/rubrica', null, ADMIN);
+    same(array(), $list->json()['records'], 'a deleted record is still listed');
+}, array('quick' => true, 'adodb' => true));
+
+test('api: framework tables cannot be reached', function (TestApp $app) {
+    $v = $app->visitor();
+    foreach (array($app->table('camila_users'), 'camila_users', $app->table('camila_login_audit')) as $name) {
+        $response = $v->api('GET', "records/$name", null, ADMIN);
+        check($response->status >= 400, "records/$name answered {$response->status}");
+    }
+    $openapi = $v->api('GET', 'openapi', null, ADMIN)->body;
+    check(str_contains($openapi, 'rubrica'), 'openapi does not list the worktable');
+    check(!str_contains($openapi, 'camila_users'), 'openapi lists the users table');
+}, array('quick' => true, 'adodb' => true));
+
+test('api: _sys and _replica are for administrators', function (TestApp $app) {
+    $v = $app->visitor();
+    foreach (array('_sys', '_replica') as $flag) {
+        // the table is hidden from whoever asks for the flag without the right
+        $refused = $v->api('GET', "records/rubrica?$flag=1", null, OPERATOR)->status;
+        check($refused === 403 || $refused === 404, "$flag as ordinary user answered $refused");
+        same(200, $v->api('GET', "records/rubrica?$flag=1", null, ADMIN)->status, "$flag as administrator");
+    }
+    $v->api('POST', 'records/rubrica', array('nominativo' => 'x'), OPERATOR);
+    check(!str_contains($v->api('GET', 'records/rubrica', null, OPERATOR)->body, 'created_by'),
+        'the audit columns are visible without _sys');
+}, array('adodb' => true));
+
+test('api: a batch is saved whole or not at all', function (TestApp $app) {
+    $v = $app->visitor();
+    $table = $app->table('worktable1');
+    $count = "SELECT COUNT(*) FROM $table";
+
+    $batch = $v->api('POST', 'records/rubrica', array(
+        array('nominativo' => 'b1', 'titolo' => 'x1'),
+        array('nominativo' => 'b2', 'titolo' => 'x2'),
+        array('nominativo' => 'b3', 'titolo' => 'x3'),
+    ), ADMIN);
+    same(200, $batch->status, 'batch create: ' . $batch->body);
+    $ids = $batch->json();
+    same(3, count(array_unique($ids)), 'batch ids: ' . $batch->body);
+    same(3, $app->value($count), 'rows after the batch');
+
+    $app->sql("CREATE UNIQUE INDEX test_titolo ON $table(titolo)");
+    $refused = $v->api('POST', 'records/rubrica', array(
+        array('nominativo' => 'r1', 'titolo' => 'new'),
+        array('nominativo' => 'r2', 'titolo' => 'x1'),
+    ), ADMIN);
+    same(424, $refused->status, 'a batch with a duplicate: ' . $refused->body);
+    same(3, $app->value($count), 'part of the refused batch was saved');
+
+    $next = $v->api('POST', 'records/rubrica', array('nominativo' => 'after'), ADMIN);
+    same(max($ids) + 1, $next->json(), 'the refused batch kept its id numbers');
+}, array('quick' => true, 'adodb' => true));
+
+test('api: first record when the sequence table is missing', function (TestApp $app) {
+    $app->sql('DROP TABLE IF EXISTS ' . $app->table('worktableseq'));
+    $response = $app->visitor()->api('POST', 'records/rubrica', array('nominativo' => 'first'), ADMIN);
+    same(200, $response->status, $response->body);
+    same(100000, $response->json(), 'first id');
+});
+
+test('api: parallel writes on a new database', function (TestApp $app) {
+    $table = $app->table('worktable1');
+    // the sequence table does not exist until the first record
+    for ($round = 0; $round < 5; $round++) {
+        $app->reset($app->flags);
+        $app->sql('DROP TABLE IF EXISTS ' . $app->table('worktableseq'));
+        $requests = array_fill(0, 8, array('POST', 'records/rubrica', array('nominativo' => 'first')));
+        foreach ($app->parallel($requests, ADMIN) as $answer) {
+            same(200, $answer[0], "round $round: {$answer[1]}");
+        }
+        same(8, $app->value("SELECT COUNT(DISTINCT id) FROM $table"), "round $round: ids");
+        same(1, $app->value('SELECT COUNT(*) FROM ' . $app->table('worktableseq')), "round $round: counter rows");
+    }
+}, array('adodb' => true));
+
+test('api: parallel writes', function (TestApp $app) {
+    $table = $app->table('worktable1');
+    $rounds = 3;
+    for ($round = 0; $round < $rounds; $round++) {
+        $requests = array();
+        for ($i = 0; $i < 8; $i++) {
+            $requests[] = $i % 2
+                ? array('POST', 'records/rubrica', array('nominativo' => "single$i"))
+                : array('POST', 'records/rubrica', array_fill(0, 5, array('nominativo' => "batch$i")));
+        }
+        foreach ($app->parallel($requests, ADMIN) as $answer) {
+            same(200, $answer[0], "round $round: a parallel create failed: {$answer[1]}");
+        }
+    }
+    same($rounds * 24, $app->value("SELECT COUNT(*) FROM $table"), 'rows saved');
+    same($rounds * 24, $app->value("SELECT COUNT(DISTINCT id) FROM $table"), 'ids used twice');
+}, array('adodb' => true));

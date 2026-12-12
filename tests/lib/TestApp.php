@@ -1,0 +1,303 @@
+<?php
+// A throw-away application under app/apptest<random>/, with its own SQLite
+// database and a few PHP built-in servers in front of it.
+
+class TestApp
+{
+    const PASSWORD = 'Test-only-password-1';
+
+    public $root;       // framework folder
+    public $name;       // apptest<random>
+    public $dir;        // application folder
+    public $flags = array();   // switches of the current test
+    private $servers = array();   // port => process
+
+    public function __construct(string $root, int $servers)
+    {
+        $this->root = $root;
+        $this->name = 'apptest' . bin2hex(random_bytes(3));
+        $this->dir = "$root/app/{$this->name}";
+        $this->build();
+        for ($i = 0; $i < $servers; $i++) {
+            $this->startServer();
+        }
+    }
+
+    private function build(): void
+    {
+        foreach (array('lang', 'plugins', 'defs/xls/it', 'var/db', 'var/files', 'var/log', 'var/tmp',
+            'var/worktables', 'var/templates', 'var/plugins', 'var/counters', 'var/sessions', 'var/systmp') as $d) {
+            mkdir("{$this->dir}/$d", 0700, true);
+        }
+        $fixture = "{$this->root}/tests/fixture";
+        copy("$fixture/config.php", "{$this->dir}/var/config.php");
+        copy("$fixture/1270014001.inc.php", "{$this->dir}/var/1270014001.inc.php");
+        copy("$fixture/01_Rubrica.xlsx", "{$this->dir}/defs/xls/it/01_Rubrica.xlsx");
+        file_put_contents("{$this->dir}/lang/it.lang.php", "<?php\n");
+
+        // the same entry files an application template has
+        foreach (array('index' => 'index', 'cf_login' => 'cf_login', 'cf_logout' => 'cf_logout',
+            'cf_docs' => 'cf_docs', 'cf_admin' => 'cf_admin', 'cf_app' => 'cf_app') as $file => $view) {
+            file_put_contents("{$this->dir}/$file.php", "<?php\nrequire '../../camila/header.php';\n"
+                . "require '../../camila/views/$view.inc.php';\nrequire '../../camila/footer.php';\n");
+        }
+        file_put_contents("{$this->dir}/cf_worktable1.php", "<?php\nrequire '../../camila/header.php';\n"
+            . "require CAMILA_WORKTABLES_DIR . '/' . CAMILA_TABLE_WORKP . substr(\$_SERVER['PHP_SELF'], 12, -4) . '.inc.php';\n"
+            . "require '../../camila/footer.php';\n");
+        foreach (array('cf_api', 'cf_api_controller') as $file) {
+            file_put_contents("{$this->dir}/$file.php", "<?php\nrequire_once '../../camila/api/cf_api_controller.inc.php';\n");
+        }
+
+        list($code, $output) = run_command(
+            array(PHP_BINARY, "{$this->root}/tests/setup.php", 'defs', self::PASSWORD), $this->dir);
+        if ($code !== 0 || !str_contains($output, 'setup done')) {
+            throw new RuntimeException("The test application could not be created:\n$output");
+        }
+        copy($this->dbFile(), "{$this->dir}/var/db/pristine.db");
+    }
+
+    private function startServer(): void
+    {
+        $probe = stream_socket_server('tcp://127.0.0.1:0');
+        $port = (int) substr(strrchr(stream_socket_get_name($probe, false), ':'), 1);
+        fclose($probe);
+
+        $log = "{$this->dir}/var/log/server-$port.log";
+        $process = proc_open(
+            array(PHP_BINARY, '-d', 'opcache.enable=0',
+                '-d', "session.save_path={$this->dir}/var/sessions",
+                '-d', "sys_temp_dir={$this->dir}/var/systmp",
+                '-S', "127.0.0.1:$port", '-t', $this->root),
+            array(0 => array('pipe', 'r'), 1 => array('file', $log, 'a'), 2 => array('file', $log, 'a')),
+            $pipes,
+            $this->root
+        );
+        for ($i = 0; $i < 100; $i++) {
+            $socket = @fsockopen('127.0.0.1', $port, $errno, $error, 0.1);
+            if ($socket) {
+                fclose($socket);
+                $this->servers[$port] = $process;
+                return;
+            }
+            usleep(50000);
+        }
+        throw new RuntimeException("The test server did not start on port $port");
+    }
+
+    public function url(string $path, int $server = 0): string
+    {
+        $ports = array_keys($this->servers);
+        return 'http://127.0.0.1:' . $ports[$server % count($ports)] . "/app/{$this->name}/$path";
+    }
+
+    public function dbFile(): string
+    {
+        return "{$this->dir}/var/db/camila.db";
+    }
+
+    public function table(string $suffix): string
+    {
+        return "{$this->name}_$suffix";
+    }
+
+    /* Back to the state right after setup, with the given switches on. */
+    public function reset(array $flags = array()): void
+    {
+        copy("{$this->dir}/var/db/pristine.db", $this->dbFile());
+        $this->flags = $flags;
+        $php = "<?php\n";
+        foreach ($flags as $constant) {
+            $php .= "define('$constant', true);\n";
+        }
+        file_put_contents("{$this->dir}/var/flags.php", $php);
+        // the API keeps the table structure in a cache there
+        remove_tree("{$this->dir}/var/systmp", false);
+    }
+
+    /* Runs SQL directly on the database: rows as arrays. */
+    public function sql(string $query): array
+    {
+        $db = new SQLite3($this->dbFile());
+        $db->busyTimeout(5000);
+        $db->enableExceptions(true);
+        $result = $db->query($query);
+        $rows = array();
+        while ($result->numColumns() > 0 && ($row = $result->fetchArray(SQLITE3_ASSOC))) {
+            $rows[] = $row;
+        }
+        $db->close();
+        return $rows;
+    }
+
+    public function value(string $query)
+    {
+        $rows = $this->sql($query);
+        return $rows ? reset($rows[0]) : null;
+    }
+
+    /* A visitor: keeps its cookies between requests. */
+    public function visitor(): TestVisitor
+    {
+        return new TestVisitor($this);
+    }
+
+    public function login(string $user, string $password = self::PASSWORD): TestVisitor
+    {
+        $visitor = $this->visitor();
+        $visitor->post('cf_login.php', array('username' => $user, 'pwd' => $password,
+            'submit' => 'Login', 'camila_pwloginbox' => 'yes', 'lang' => 'it'));
+        return $visitor;
+    }
+
+    /* Sends the API requests at the same time, spread over the servers.
+       Each request: array(method, path, body). Returns array(status, body) pairs. */
+    public function parallel(array $requests, string $token): array
+    {
+        $multi = curl_multi_init();
+        $handles = array();
+        foreach (array_values($requests) as $i => $request) {
+            list($method, $path, $body) = $request;
+            $handle = curl_init($this->url("cf_api.php/$path", $i));
+            curl_setopt_array($handle, array(
+                CURLOPT_CUSTOMREQUEST => $method,
+                CURLOPT_POSTFIELDS => json_encode($body),
+                CURLOPT_HTTPHEADER => array('X-API-Key: ' . $token, 'Content-Type: application/json'),
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT => 60,
+            ));
+            curl_multi_add_handle($multi, $handle);
+            $handles[] = $handle;
+        }
+        do {
+            curl_multi_exec($multi, $running);
+            curl_multi_select($multi, 0.1);
+        } while ($running);
+
+        $answers = array();
+        foreach ($handles as $handle) {
+            $answers[] = array(curl_getinfo($handle, CURLINFO_HTTP_CODE), (string) curl_multi_getcontent($handle));
+            curl_multi_remove_handle($multi, $handle);
+        }
+        return $answers;
+    }
+
+    public function destroy(bool $keep): void
+    {
+        foreach ($this->servers as $process) {
+            proc_terminate($process);
+            proc_close($process);
+        }
+        $this->servers = array();
+        if (!$keep) {
+            remove_tree($this->dir, true);
+        }
+    }
+}
+
+class TestResponse
+{
+    public $status;
+    public $body;
+    public $headers;
+
+    public function __construct(int $status, string $body, string $headers)
+    {
+        $this->status = $status;
+        $this->body = $body;
+        $this->headers = $headers;
+    }
+
+    public function json()
+    {
+        return json_decode($this->body, true);
+    }
+
+    /* The page asks for a password, so nobody is logged in. */
+    public function isLoginForm(): bool
+    {
+        return (bool) preg_match('/name=["\']pwd["\']/', $this->body);
+    }
+}
+
+class TestVisitor
+{
+    private $app;
+    private $handle;
+
+    public function __construct(TestApp $app)
+    {
+        $this->app = $app;
+        $this->handle = curl_init();
+        curl_setopt($this->handle, CURLOPT_COOKIEFILE, '');
+    }
+
+    public function request(string $method, string $path, $body = null, array $headers = array()): TestResponse
+    {
+        curl_setopt_array($this->handle, array(
+            CURLOPT_URL => $this->app->url($path),
+            CURLOPT_CUSTOMREQUEST => $method,
+            CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HEADER => true,
+            CURLOPT_TIMEOUT => 60,
+        ));
+        curl_setopt($this->handle, CURLOPT_POSTFIELDS, $body === null ? '' : $body);
+        $raw = curl_exec($this->handle);
+        if ($raw === false) {
+            throw new RuntimeException("$method $path: " . curl_error($this->handle));
+        }
+        $size = curl_getinfo($this->handle, CURLINFO_HEADER_SIZE);
+        $response = new TestResponse(curl_getinfo($this->handle, CURLINFO_HTTP_CODE),
+            substr($raw, $size), substr($raw, 0, $size));
+        if (preg_match('/<b>(Fatal error|Parse error)<\/b>/', $response->body)) {
+            throw new RuntimeException("$method $path: PHP error\n" . trim(strip_tags(substr($response->body, 0, 600))));
+        }
+        return $response;
+    }
+
+    public function get(string $path): TestResponse
+    {
+        return $this->request('GET', $path);
+    }
+
+    public function post(string $path, array $fields): TestResponse
+    {
+        return $this->request('POST', $path, http_build_query($fields));
+    }
+
+    /* An API call. With a token it is a script, without it the browser session. */
+    public function api(string $method, string $path, $body = null, ?string $token = null): TestResponse
+    {
+        $headers = array('Content-Type: application/json',
+            $token !== null ? "X-API-Key: $token" : 'Authorization: Basic eDp4');
+        return $this->request($method, "cf_api.php/$path", $body === null ? null : json_encode($body), $headers);
+    }
+}
+
+/* array(exit code, stdout and stderr) */
+function run_command(array $command, ?string $cwd = null): array
+{
+    $out = tempnam(sys_get_temp_dir(), 'cmd');
+    $process = proc_open($command, array(1 => array('file', $out, 'w'), 2 => array('file', $out, 'a')), $pipes, $cwd);
+    $code = proc_close($process);
+    $text = (string) file_get_contents($out);
+    unlink($out);
+    return array($code, $text);
+}
+
+function remove_tree(string $dir, bool $removeRoot): void
+{
+    if (!is_dir($dir)) {
+        return;
+    }
+    $items = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::CHILD_FIRST
+    );
+    foreach ($items as $item) {
+        $item->isDir() && !$item->isLink() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
+    }
+    if ($removeRoot) {
+        @rmdir($dir);
+    }
+}

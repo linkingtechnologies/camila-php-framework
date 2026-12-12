@@ -2821,8 +2821,10 @@ namespace Tqdev\PhpCrudApi\Database {
                     if (strpos($e->getMessage(), 'no such table') === false) {
                         throw $e;
                     }
-                    $this->query("CREATE TABLE $sequence (id integer)", []);
-                    $found = 0;
+                    // On a new database another request may be creating it right
+                    // now: then its row is there and must be the one counted.
+                    $this->query("CREATE TABLE IF NOT EXISTS $sequence (id integer)", []);
+                    $found = $this->query("UPDATE $sequence SET id = id + 1", [])->rowCount();
                 }
                 // same table and first value (100000) as ADOdb's GenID()
                 if (!$found) {

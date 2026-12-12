@@ -1,2 +1,8 @@
 .vscode/
 .github/
+# the workflows are part of the project, the rest of .github stays local
+!/.github/
+/.github/*
+!/.github/workflows/
+# left behind by an interrupted test run
+/app/apptest*/
