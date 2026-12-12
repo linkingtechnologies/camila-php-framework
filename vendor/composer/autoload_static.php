@@ -28,10 +28,6 @@ class ComposerStaticInitb05ec368514a31f084854d6eb430adfc
         array (
             'ZipStream\\' => 10,
         ),
-        'W' => 
-        array (
-            'Wizaplace\\Etl\\' => 14,
-        ),
         'P' => 
         array (
             'Psr\\SimpleCache\\' => 16,
@@ -53,10 +49,6 @@ class ComposerStaticInitb05ec368514a31f084854d6eb430adfc
             'Mpdf\\PsrHttpMessageShim\\' => 24,
             'Mpdf\\' => 5,
             'Matrix\\' => 7,
-        ),
-        'F' => 
-        array (
-            'Flow\\JSONPath\\' => 14,
         ),
         'D' => 
         array (
@@ -105,10 +97,6 @@ class ComposerStaticInitb05ec368514a31f084854d6eb430adfc
         'ZipStream\\' => 
         array (
             0 => __DIR__ . '/..' . '/maennchen/zipstream-php/src',
-        ),
-        'Wizaplace\\Etl\\' => 
-        array (
-            0 => __DIR__ . '/..' . '/wizaplace/php-etl/src',
         ),
         'Psr\\SimpleCache\\' => 
         array (
@@ -163,10 +151,6 @@ class ComposerStaticInitb05ec368514a31f084854d6eb430adfc
         'Matrix\\' => 
         array (
             0 => __DIR__ . '/..' . '/markbaker/matrix/classes/src',
-        ),
-        'Flow\\JSONPath\\' => 
-        array (
-            0 => __DIR__ . '/..' . '/softcreatr/jsonpath/src',
         ),
         'DeepCopy\\' => 
         array (
@@ -469,18 +453,6 @@ class ComposerStaticInitb05ec368514a31f084854d6eb430adfc
         'DeepCopy\\TypeFilter\\Spl\\SplDoublyLinkedListFilter' => __DIR__ . '/..' . '/myclabs/deep-copy/src/DeepCopy/TypeFilter/Spl/SplDoublyLinkedListFilter.php',
         'DeepCopy\\TypeFilter\\TypeFilter' => __DIR__ . '/..' . '/myclabs/deep-copy/src/DeepCopy/TypeFilter/TypeFilter.php',
         'DeepCopy\\TypeMatcher\\TypeMatcher' => __DIR__ . '/..' . '/myclabs/deep-copy/src/DeepCopy/TypeMatcher/TypeMatcher.php',
-        'Flow\\JSONPath\\AccessHelper' => __DIR__ . '/..' . '/softcreatr/jsonpath/src/AccessHelper.php',
-        'Flow\\JSONPath\\Filters\\AbstractFilter' => __DIR__ . '/..' . '/softcreatr/jsonpath/src/Filters/AbstractFilter.php',
-        'Flow\\JSONPath\\Filters\\IndexFilter' => __DIR__ . '/..' . '/softcreatr/jsonpath/src/Filters/IndexFilter.php',
-        'Flow\\JSONPath\\Filters\\IndexesFilter' => __DIR__ . '/..' . '/softcreatr/jsonpath/src/Filters/IndexesFilter.php',
-        'Flow\\JSONPath\\Filters\\QueryMatchFilter' => __DIR__ . '/..' . '/softcreatr/jsonpath/src/Filters/QueryMatchFilter.php',
-        'Flow\\JSONPath\\Filters\\QueryResultFilter' => __DIR__ . '/..' . '/softcreatr/jsonpath/src/Filters/QueryResultFilter.php',
-        'Flow\\JSONPath\\Filters\\RecursiveFilter' => __DIR__ . '/..' . '/softcreatr/jsonpath/src/Filters/RecursiveFilter.php',
-        'Flow\\JSONPath\\Filters\\SliceFilter' => __DIR__ . '/..' . '/softcreatr/jsonpath/src/Filters/SliceFilter.php',
-        'Flow\\JSONPath\\JSONPath' => __DIR__ . '/..' . '/softcreatr/jsonpath/src/JSONPath.php',
-        'Flow\\JSONPath\\JSONPathException' => __DIR__ . '/..' . '/softcreatr/jsonpath/src/JSONPathException.php',
-        'Flow\\JSONPath\\JSONPathLexer' => __DIR__ . '/..' . '/softcreatr/jsonpath/src/JSONPathLexer.php',
-        'Flow\\JSONPath\\JSONPathToken' => __DIR__ . '/..' . '/softcreatr/jsonpath/src/JSONPathToken.php',
         'ForceUTF8\\Encoding' => __DIR__ . '/..' . '/neitanod/forceutf8/src/ForceUTF8/Encoding.php',
         'Matrix\\Builder' => __DIR__ . '/..' . '/markbaker/matrix/classes/src/Builder.php',
         'Matrix\\Decomposition\\Decomposition' => __DIR__ . '/..' . '/markbaker/matrix/classes/src/Decomposition/Decomposition.php',
@@ -1669,57 +1641,6 @@ class ComposerStaticInitb05ec368514a31f084854d6eb430adfc
         'Psr\\SimpleCache\\CacheException' => __DIR__ . '/..' . '/psr/simple-cache/src/CacheException.php',
         'Psr\\SimpleCache\\CacheInterface' => __DIR__ . '/..' . '/psr/simple-cache/src/CacheInterface.php',
         'Psr\\SimpleCache\\InvalidArgumentException' => __DIR__ . '/..' . '/psr/simple-cache/src/InvalidArgumentException.php',
-        'Wizaplace\\Etl\\Database\\ConnectionFactory' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Database/ConnectionFactory.php',
-        'Wizaplace\\Etl\\Database\\Connectors\\Connector' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Database/Connectors/Connector.php',
-        'Wizaplace\\Etl\\Database\\Connectors\\MySqlConnector' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Database/Connectors/MySqlConnector.php',
-        'Wizaplace\\Etl\\Database\\Connectors\\PostgresConnector' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Database/Connectors/PostgresConnector.php',
-        'Wizaplace\\Etl\\Database\\Connectors\\SqlServerConnector' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Database/Connectors/SqlServerConnector.php',
-        'Wizaplace\\Etl\\Database\\Connectors\\SqliteConnector' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Database/Connectors/SqliteConnector.php',
-        'Wizaplace\\Etl\\Database\\Manager' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Database/Manager.php',
-        'Wizaplace\\Etl\\Database\\Query' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Database/Query.php',
-        'Wizaplace\\Etl\\Database\\Statement' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Database/Statement.php',
-        'Wizaplace\\Etl\\Database\\Transaction' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Database/Transaction.php',
-        'Wizaplace\\Etl\\Etl' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Etl.php',
-        'Wizaplace\\Etl\\Exception\\IncompleteDataException' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Exception/IncompleteDataException.php',
-        'Wizaplace\\Etl\\Exception\\InvalidInputException' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Exception/InvalidInputException.php',
-        'Wizaplace\\Etl\\Exception\\InvalidOptionException' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Exception/InvalidOptionException.php',
-        'Wizaplace\\Etl\\Exception\\IoException' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Exception/IoException.php',
-        'Wizaplace\\Etl\\Exception\\UndefinedIndexException' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Exception/UndefinedIndexException.php',
-        'Wizaplace\\Etl\\Extractors\\Aggregator' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Extractors/Aggregator.php',
-        'Wizaplace\\Etl\\Extractors\\Collection' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Extractors/Collection.php',
-        'Wizaplace\\Etl\\Extractors\\Csv' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Extractors/Csv.php',
-        'Wizaplace\\Etl\\Extractors\\DateDimension' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Extractors/DateDimension.php',
-        'Wizaplace\\Etl\\Extractors\\Extractor' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Extractors/Extractor.php',
-        'Wizaplace\\Etl\\Extractors\\FixedWidth' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Extractors/FixedWidth.php',
-        'Wizaplace\\Etl\\Extractors\\GeneratorCallback' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Extractors/GeneratorCallback.php',
-        'Wizaplace\\Etl\\Extractors\\Json' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Extractors/Json.php',
-        'Wizaplace\\Etl\\Extractors\\Query' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Extractors/Query.php',
-        'Wizaplace\\Etl\\Extractors\\Table' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Extractors/Table.php',
-        'Wizaplace\\Etl\\Extractors\\Xml' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Extractors/Xml.php',
-        'Wizaplace\\Etl\\Loaders\\AbstractDbLoader' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Loaders/AbstractDbLoader.php',
-        'Wizaplace\\Etl\\Loaders\\CsvLoader' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Loaders/CsvLoader.php',
-        'Wizaplace\\Etl\\Loaders\\Insert' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Loaders/Insert.php',
-        'Wizaplace\\Etl\\Loaders\\InsertUpdate' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Loaders/InsertUpdate.php',
-        'Wizaplace\\Etl\\Loaders\\Loader' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Loaders/Loader.php',
-        'Wizaplace\\Etl\\Loaders\\MemoryLoader' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Loaders/MemoryLoader.php',
-        'Wizaplace\\Etl\\Loaders\\Update' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Loaders/Update.php',
-        'Wizaplace\\Etl\\Pipeline' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Pipeline.php',
-        'Wizaplace\\Etl\\Row' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Row.php',
-        'Wizaplace\\Etl\\Step' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Step.php',
-        'Wizaplace\\Etl\\Traits\\FilePathTrait' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Traits/FilePathTrait.php',
-        'Wizaplace\\Etl\\Transformers\\Callback' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Transformers/Callback.php',
-        'Wizaplace\\Etl\\Transformers\\ColumnFilterTransformer' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Transformers/ColumnFilterTransformer.php',
-        'Wizaplace\\Etl\\Transformers\\ConvertCase' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Transformers/ConvertCase.php',
-        'Wizaplace\\Etl\\Transformers\\CopyColumns' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Transformers/CopyColumns.php',
-        'Wizaplace\\Etl\\Transformers\\FormatUnixTime' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Transformers/FormatUnixTime.php',
-        'Wizaplace\\Etl\\Transformers\\JsonDecode' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Transformers/JsonDecode.php',
-        'Wizaplace\\Etl\\Transformers\\JsonEncode' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Transformers/JsonEncode.php',
-        'Wizaplace\\Etl\\Transformers\\RenameColumns' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Transformers/RenameColumns.php',
-        'Wizaplace\\Etl\\Transformers\\Replace' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Transformers/Replace.php',
-        'Wizaplace\\Etl\\Transformers\\RowCallback' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Transformers/RowCallback.php',
-        'Wizaplace\\Etl\\Transformers\\Transformer' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Transformers/Transformer.php',
-        'Wizaplace\\Etl\\Transformers\\Trim' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Transformers/Trim.php',
-        'Wizaplace\\Etl\\Transformers\\UniqueRows' => __DIR__ . '/..' . '/wizaplace/php-etl/src/Transformers/UniqueRows.php',
         'ZipStream\\CentralDirectoryFileHeader' => __DIR__ . '/..' . '/maennchen/zipstream-php/src/CentralDirectoryFileHeader.php',
         'ZipStream\\CompressionMethod' => __DIR__ . '/..' . '/maennchen/zipstream-php/src/CompressionMethod.php',
         'ZipStream\\DataDescriptor' => __DIR__ . '/..' . '/maennchen/zipstream-php/src/DataDescriptor.php',

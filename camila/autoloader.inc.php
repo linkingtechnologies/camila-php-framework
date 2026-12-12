@@ -79,10 +79,6 @@ function camila_autoloader($class) {
 			include(CAMILA_DIR . 'cli.runner.inc.php');
 			break;
 		
-		case 'CamilaEtlPipeline':
-			include(CAMILA_DIR . 'etl.pipeline.inc.php');
-			break;
-
 		default:
 			if (substr($class, 0, 5) === 'form_') {
 				include(CAMILA_DIR . 'datagrid/elements/form/'.substr($class,5).'.php');

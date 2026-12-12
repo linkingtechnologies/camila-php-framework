@@ -29,8 +29,7 @@
         "psr/http-server-handler": "*",
         "psr/http-server-middleware": "*",
         "rospdf/pdf-php": "0.12.67",
-        "tinybutstrong/tinybutstrong": "3.15.2",
-        "wizaplace/php-etl": "2.3.0"
+        "tinybutstrong/tinybutstrong": "3.15.2"
     },
 	"config": {
         "platform": {
