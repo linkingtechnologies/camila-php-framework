@@ -25,18 +25,8 @@ class CAMILA_CSV_deck extends CHAW_deck
 	{
 	      global $_CAMILA;
 
-		if ($_REQUEST['camila_export_action'] == '' || $_REQUEST['camila_export_action'] == 'download')
-		{
-			header("Content-type: application/csv");
-			header("Content-Disposition: filename=\"".$this->camila_export_safe_filename().".csv\"");
-		}
-		else
-		{
-			$_CAMILA['ob_filename'] = $this->camila_export_safe_filename() . '.' . $this->camila_export_get_ext();
-                        if (!$this->camila_export_file_exists || $_REQUEST['camila_export_overwrite'] == 'y')
-			    $_CAMILA['ob_file'] = fopen($this->camila_export_get_dir() . $this->camila_export_filename(),'w');
-			ob_start('camila_ob_file_callback');
-		}
+		header("Content-type: application/csv");
+		header("Content-Disposition: filename=\"".$this->camila_export_safe_filename().".csv\"");
 
 		$i = 0;
 		while (isset($this->element[$i]))
@@ -75,8 +65,6 @@ class CAMILA_CSV_deck extends CHAW_deck
 			$i++;
 		}
 
-		if ($_REQUEST['camila_export_action'] != '' && $_REQUEST['camila_export_action'] != 'download')
-			ob_end_flush();
 
 	}
 };

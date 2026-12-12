@@ -169,19 +169,6 @@
       echo html2text($buffer);
   }
 
-//  if (isset($_REQUEST['camila_save']) && $_REQUEST['camila_export_filename']!='') {
-//      ob_end_flush();
-//      require_once('camila/fm/elements.php');
-
-//      global $_CAMILA;
-
-//      fm_add_file($rel, fm_name($_CAMILA['ob_filename'], $_CAMILA['adm_user_group']), $_CAMILA['adm_user_group'], $_REQUEST['camila_export_dir']);
-//  }
-
-  if ($_REQUEST['camila_export_action'] != '' && $_REQUEST['camila_export_action'] != 'download') {
-      include(CAMILA_DIR . 'export.php');
-  }
-
 function camila_insert_export_link($link, $text, $desc, $icon, $separator = true) {
 	global $_CAMILA;
 	$html = '<span class="mr-2"><a href="'.htmlspecialchars($link).'" title="'.htmlspecialchars($desc).'" class="has-text-dark"><i class="ri-'.$icon.'-line mr-1"></i>'.$text.'</a></span>';

@@ -130,15 +130,6 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
 //$useSmartMenus = true;
 //$smartMenusTheme = 'sm-camila';
 
-  function camila_ob_file_callback($buffer)
-  {
-    global $_CAMILA;
-    if (!$_CAMILA['page']->camila_export_file_exists || $_REQUEST['camila_export_overwrite'] == 'y') {
-        fwrite($_CAMILA['ob_file'],$buffer);
-        fclose($_CAMILA['ob_file']);
-    }
-  }
-
   $camila_time_start = camila_microtime_float();
   $camila_auth_fail = false;
 
@@ -642,8 +633,6 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
           $_CAMILA['page'] = new CHAW_deck(camila_get_translation('camila.export.options'), HAW_ALIGN_LEFT, HAW_OUTPUT_AUTOMATIC);
           include(CAMILA_DIR . 'export.inc.php');
       }
-  } elseif (isset($_REQUEST['camila_print']) && $_REQUEST['camila_print'] == 'save') {
-      include(CAMILA_DIR . 'export.php');
   } elseif (isset($_REQUEST['camila_inline'])) {
       include(CAMILA_DIR . 'export/camila_inline.php');
       $_CAMILA['page'] = new CAMILA_INLINE_deck($_CAMILA['page_short_title'], HAW_ALIGN_CENTER, HAW_OUTPUT_AUTOMATIC);

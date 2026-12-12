@@ -38,15 +38,6 @@ class CAMILA_XLS_deck extends CHAW_deck
         
         global $_CAMILA;
         
-        if ($_REQUEST['camila_export_action'] == '' || $_REQUEST['camila_export_action'] == 'download' || $_REQUEST['camila_export_action'] == 'sendmail')
-            $fname = tempnam(CAMILA_TMP_DIR, 'export.xls');
-        else {
-            if (!$this->camila_export_file_exists || $_REQUEST['camila_export_overwrite'] == 'y')
-                $fname = $this->camila_export_get_dir() . $this->camila_export_filename();
-            else
-                $fname = tempnam(CAMILA_TMP_DIR, 'export.xls');
-        }
-
         //$workbook->setTempDir(CAMILA_TMP_DIR);
         $spreadsheet = new Spreadsheet();
         $spreadsheet->setActiveSheetIndex(0);
@@ -350,68 +341,25 @@ class CAMILA_XLS_deck extends CHAW_deck
 
         //$workbook->close();
         
-        if ($_REQUEST['camila_export_action'] == '' || $_REQUEST['camila_export_action'] == 'download') {
-            //        header("Content-Type: application/x-msexcel; name=\"".$this->camila_export_safe_filename() . '.' . $this->camila_export_get_ext()."\"");
-            //        header("Content-Disposition: attachment; filename=\"".$this->camila_export_safe_filename() . '.' . $this->camila_export_get_ext()."\"");
-            // Redirect output to a client’s web browser (Xls)
-            header('Content-Type: application/vnd.ms-excel');
-            header('Content-Disposition: attachment;filename="' . $this->camila_export_safe_filename() . '.' . $this->camila_export_get_ext() . '"');
-            header('Cache-Control: max-age=0');
-            // If you're serving to IE 9, then the following may be needed
-            header('Cache-Control: max-age=1');
-            // If you're serving to IE over SSL, then the following may be needed
-            header('Expires: Mon, 26 Jul 1997 05:00:00 GMT'); // Date in the past
-            header('Last-Modified: ' . gmdate('D, d M Y H:i:s') . ' GMT'); // always modified
-            header('Cache-Control: cache, must-revalidate'); // HTTP/1.1
-            header('Pragma: public'); // HTTP/1.0
+        //        header("Content-Type: application/x-msexcel; name=\"".$this->camila_export_safe_filename() . '.' . $this->camila_export_get_ext()."\"");
+        //        header("Content-Disposition: attachment; filename=\"".$this->camila_export_safe_filename() . '.' . $this->camila_export_get_ext()."\"");
+        // Redirect output to a client’s web browser (Xls)
+        header('Content-Type: application/vnd.ms-excel');
+        header('Content-Disposition: attachment;filename="' . $this->camila_export_safe_filename() . '.' . $this->camila_export_get_ext() . '"');
+        header('Cache-Control: max-age=0');
+        // If you're serving to IE 9, then the following may be needed
+        header('Cache-Control: max-age=1');
+        // If you're serving to IE over SSL, then the following may be needed
+        header('Expires: Mon, 26 Jul 1997 05:00:00 GMT'); // Date in the past
+        header('Last-Modified: ' . gmdate('D, d M Y H:i:s') . ' GMT'); // always modified
+        header('Cache-Control: cache, must-revalidate'); // HTTP/1.1
+        header('Pragma: public'); // HTTP/1.0
 			if ($isExcel) {
 				$writer = IOFactory::createWriter($spreadsheet, 'Xlsx');
 			} else {
 				$writer = IOFactory::createWriter($spreadsheet, 'Ods');
 			}
-            $writer->save('php://output');            
-        }
-        
-        //$fh = fopen($fname, "rb");
-        
-        if ($_REQUEST['camila_export_action'] == '' || $_REQUEST['camila_export_action'] == 'download') {
-            //fpassthru($fh);
-            //unlink($fname);
-        }
-        
-        
-        if ($_REQUEST['camila_export_action'] == 'sendmail') {
-            
-            /*global $_CAMILA;
-            
-            require_once(CAMILA_LIB_DIR . 'phpmailer/class.phpmailer.php');
-            $mail = new PHPMailer();
-            
-            if (CAMILA_MAIL_IS_SMTP)
-                $mail->IsSMTP();
-            $mail->Host     = CAMILA_MAIL_HOST;
-            $mail->SMTPAuth = CAMILA_MAIL_SMTP_AUTH;
-            
-            $mail->From     = CAMILA_WORKTABLE_CONFIRM_VIA_MAIL_FROM;
-            $mail->FromName = CAMILA_WORKTABLE_CONFIRM_VIA_MAIL_FROM_NAME;
-            
-            $mail->AddAttachment($fname, 'file.xls');
-            
-            $mail->AddAddress(CAMILA_WORKTABLE_CONFIRM_VIA_MAIL_TO);
-                        
-            $mail->IsHTML(false);
-            
-            $mail->Subject = CAMILA_WORKTABLE_CONFIRM_VIA_MAIL_SUBJECT;
-            
-            $text          = camila_get_translation('camila.worktable.confirm') . " - " . camila_get_translation('camila.login.username') . ': ' . $_CAMILA['user_name'];
-            $mail->Body    = $text;
-            $mail->AltBody = $text;
-       
-            $mail->Send();
-            unlink($fname);*/
-   
-        }        
-        
+        $writer->save('php://output');
     }
     
     

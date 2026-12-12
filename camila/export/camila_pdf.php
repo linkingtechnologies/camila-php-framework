@@ -200,14 +200,7 @@ require_once(CAMILA_VENDOR_DIR . 'rospdf/pdf-php/src/Cezpdf.php');
           }
 
 
-          if ($_REQUEST['camila_export_action'] == '' || $_REQUEST['camila_export_action'] == 'download')
-              $this->pdf->ezStream();
-          elseif (!$this->camila_export_file_exists || $_REQUEST['camila_export_overwrite'] == 'y') {
-              $pdfcode = $this->pdf->ezOutput();
-              $fp=fopen($this->camila_export_get_dir() . $this->camila_export_filename(), 'wb');
-              fwrite($fp, $pdfcode);
-              fclose($fp);
-          }
+          $this->pdf->ezStream();
 
       }
 

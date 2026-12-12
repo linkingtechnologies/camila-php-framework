@@ -180,11 +180,7 @@
               $i++;
           }
 
-          if ($_REQUEST['camila_export_action'] != '' && $_REQUEST['camila_export_action'] != 'download') {
-              if (!$this->camila_export_file_exists || $_REQUEST['camila_export_overwrite'] == 'y')
-                  $this->rtf->getDocument($this->camila_export_filename(), $this->camila_export_get_dir());
-          } else
-              $this->rtf->getDocument($this->camila_export_safe_filename() . '.' . $this->camila_export_get_ext());
+          $this->rtf->getDocument($this->camila_export_safe_filename() . '.' . $this->camila_export_get_ext());
       }
 
 

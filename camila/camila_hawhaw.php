@@ -140,19 +140,8 @@ class CHAW_deck extends HAW_deck
 
       }
 
-      if (file_exists($this->camila_export_get_dir() . $this->camila_export_safe_filename() . '.' . $this->camila_export_get_ext()))
-          $this->camila_export_file_exists = true;
-          
       parent::__construct($title, $alignment, $output);
 }
-
-  function camila_export_get_dir() {
-      global $_CAMILA;
-      if (CAMILA_FM_EXTFS_ENABLED)
-          return CAMILA_FM_ROOTDIR . '/' . $_CAMILA['adm_user_group'] . '/';
-      else
-          return CAMILA_FM_ROOTDIR . $_REQUEST['camila_export_action'] . '/';
-  }
 
   function camila_export_get_ext() {
       if(isset($_REQUEST['camila_xls']))
@@ -175,19 +164,14 @@ class CHAW_deck extends HAW_deck
 
   }
 
-  function camila_export_filename() {
-      global $_CAMILA;
-      $filename = $this->camila_export_safe_filename().'.'.$this->camila_export_get_ext();
-      if (CAMILA_FM_EXTFS_ENABLED)
-          $filename = $filename.camila_hash(CAMILA_FM_PREFIX);
-      $_CAMILA['camila_export_last_filename'] = $filename;
-      return $filename;
-  }
-
   function camila_export_safe_filename() {
-      global $_CAMILA;
-      $filename = trim($_REQUEST['camila_export_filename']);
-      return $filename;
+      $filename = isset($_REQUEST['camila_export_filename']) && is_string($_REQUEST['camila_export_filename'])
+          ? $_REQUEST['camila_export_filename'] : '';
+      // A plain file name: it comes from the request and goes into a response
+      // header. No separators, control characters or leading dots.
+      $filename = preg_replace('~[\\\\/:*?"<>|\x00-\x1F]+~', '-', $filename);
+      $filename = trim(ltrim(trim($filename), '.'));
+      return $filename === '' ? 'export' : $filename;
   }
 
   function camila_export_suggested_filename() {
@@ -195,22 +179,6 @@ class CHAW_deck extends HAW_deck
       $filename = trim($_CAMILA['page_full_title']) . ' ' . $_CAMILA['db']->UserDate(date('Y-m-d'), camila_get_locale_date_adodb_format());
       $filename = str_replace("/", "-", $filename);
       return $filename;
-  }
-
-  function camila_export_download_link() {
-      global $_CAMILA;
-      if (CAMILA_FM_AJAXPLORER_ENABLED)
-          $fname = $_REQUEST['camila_export_action'] . '/' . $_CAMILA['page']->camila_export_safe_filename().'.'.$_CAMILA['page']->camila_export_get_ext();
-      elseif (CAMILA_FM_EXTFS_ENABLED)
-          $fname = $_CAMILA['camila_export_last_filename'];
-      else
-          $fname = $_CAMILA['page']->camila_export_safe_filename().'.'.$_CAMILA['page']->camila_export_get_ext();
-
-      if (CAMILA_FM_AJAXPLORER_ENABLED)
-          $url = 'cf_ajaxplorer_content.php?action=download&file=' . urlencode($fname);
-      else
-          $url = 'cf_docs.php?camila_download=' . urlencode($fname);
-      return $url;
   }
 
   function camila_exporting()
