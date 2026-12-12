@@ -41,7 +41,6 @@ function all_php_files(string $root): array
 /* Old files that already failed to parse on PHP 8 when the test was written.
    Nothing new goes here: fix the file, or remove it together with its line. */
 const UNPARSABLE = array(
-    'camila/export/phpgraphlib5/phpgraphlib.php',
     'camila/export/xml-2-pdf/plugins/barcodes/xml2pdf.barcode.ean13.php',
     'camila/export/xml-2-pdf/plugins/barcodes/xml2pdf.barcode.interleaved25.php',
     'camila/export/xml-2-pdf/plugins/barcodes/xml2pdf.barcode.postnet.php',

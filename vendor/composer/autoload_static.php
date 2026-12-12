@@ -53,18 +53,11 @@ class ComposerStaticInitb05ec368514a31f084854d6eb430adfc
         'D' => 
         array (
             'DeepCopy\\' => 9,
-            'DantSu\\PHPImageEditor\\' => 22,
-            'DantSu\\OpenStreetMapStaticAPI\\' => 30,
         ),
         'C' => 
         array (
             'Composer\\Pcre\\' => 14,
             'Complex\\' => 8,
-        ),
-        'B' => 
-        array (
-            'BorderCloud\\SPARQL\\Tests\\' => 25,
-            'BorderCloud\\SPARQL\\' => 19,
         ),
         'A' => 
         array (
@@ -156,14 +149,6 @@ class ComposerStaticInitb05ec368514a31f084854d6eb430adfc
         array (
             0 => __DIR__ . '/..' . '/myclabs/deep-copy/src/DeepCopy',
         ),
-        'DantSu\\PHPImageEditor\\' => 
-        array (
-            0 => __DIR__ . '/..' . '/dantsu/php-image-editor/src',
-        ),
-        'DantSu\\OpenStreetMapStaticAPI\\' => 
-        array (
-            0 => __DIR__ . '/..' . '/dantsu/php-osm-static-api/src',
-        ),
         'Composer\\Pcre\\' => 
         array (
             0 => __DIR__ . '/..' . '/composer/pcre/src',
@@ -171,14 +156,6 @@ class ComposerStaticInitb05ec368514a31f084854d6eb430adfc
         'Complex\\' => 
         array (
             0 => __DIR__ . '/..' . '/markbaker/complex/classes/src',
-        ),
-        'BorderCloud\\SPARQL\\Tests\\' => 
-        array (
-            0 => __DIR__ . '/..' . '/bordercloud/sparql/tests',
-        ),
-        'BorderCloud\\SPARQL\\' => 
-        array (
-            0 => __DIR__ . '/..' . '/bordercloud/sparql/src',
         ),
         'Amenadiel\\JpGraph\\Util\\' => 
         array (
@@ -375,23 +352,6 @@ class ComposerStaticInitb05ec368514a31f084854d6eb430adfc
         'Amenadiel\\JpGraph\\Util\\ReadFileData' => __DIR__ . '/..' . '/amenadiel/jpgraph/src/util/ReadFileData.php',
         'Amenadiel\\JpGraph\\Util\\Rectangle' => __DIR__ . '/..' . '/amenadiel/jpgraph/src/util/Rectangle.php',
         'Amenadiel\\JpGraph\\Util\\Spline' => __DIR__ . '/..' . '/amenadiel/jpgraph/src/util/Spline.php',
-        'BorderCloud\\SPARQL\\Base' => __DIR__ . '/..' . '/bordercloud/sparql/src/Base.php',
-        'BorderCloud\\SPARQL\\Curl' => __DIR__ . '/..' . '/bordercloud/sparql/src/Curl.php',
-        'BorderCloud\\SPARQL\\Mimetype' => __DIR__ . '/..' . '/bordercloud/sparql/src/Mimetype.php',
-        'BorderCloud\\SPARQL\\Network' => __DIR__ . '/..' . '/bordercloud/sparql/src/Network.php',
-        'BorderCloud\\SPARQL\\ParserCSV' => __DIR__ . '/..' . '/bordercloud/sparql/src/ParserCSV.php',
-        'BorderCloud\\SPARQL\\ParserSparql' => __DIR__ . '/..' . '/bordercloud/sparql/src/ParserSparql.php',
-        'BorderCloud\\SPARQL\\ParserSparqlResult' => __DIR__ . '/..' . '/bordercloud/sparql/src/ParserSparqlResult.php',
-        'BorderCloud\\SPARQL\\ParserTurtle' => __DIR__ . '/..' . '/bordercloud/sparql/src/ParserTurtle.php',
-        'BorderCloud\\SPARQL\\PrefixNamespace' => __DIR__ . '/..' . '/bordercloud/sparql/src/PrefixNamespace.php',
-        'BorderCloud\\SPARQL\\SparqlClient' => __DIR__ . '/..' . '/bordercloud/sparql/src/SparqlClient.php',
-        'BorderCloud\\SPARQL\\Tests\\ParserCsvTest' => __DIR__ . '/..' . '/bordercloud/sparql/tests/ParserCsvTest.php',
-        'BorderCloud\\SPARQL\\Tests\\ParserSparqlResultTest' => __DIR__ . '/..' . '/bordercloud/sparql/tests/ParserSparqlResultTest.php',
-        'BorderCloud\\SPARQL\\Tests\\ParserSparqlTest' => __DIR__ . '/..' . '/bordercloud/sparql/tests/ParserSparqlTest.php',
-        'BorderCloud\\SPARQL\\Tests\\SparqlClientTest' => __DIR__ . '/..' . '/bordercloud/sparql/tests/SparqlClientTest.php',
-        'BorderCloud\\SPARQL\\Tests\\virtuosoTest' => __DIR__ . '/..' . '/bordercloud/sparql/tests/virtuosoTest.php',
-        'BorderCloud\\SPARQL\\ToolsBlankNode' => __DIR__ . '/..' . '/bordercloud/sparql/src/ToolsBlankNode.php',
-        'BorderCloud\\SPARQL\\ToolsConvert' => __DIR__ . '/..' . '/bordercloud/sparql/src/ToolsConvert.php',
         'Complex\\Complex' => __DIR__ . '/..' . '/markbaker/complex/classes/src/Complex.php',
         'Complex\\Exception' => __DIR__ . '/..' . '/markbaker/complex/classes/src/Exception.php',
         'Complex\\Functions' => __DIR__ . '/..' . '/markbaker/complex/classes/src/Functions.php',
@@ -414,19 +374,6 @@ class ComposerStaticInitb05ec368514a31f084854d6eb430adfc
         'Composer\\Pcre\\Regex' => __DIR__ . '/..' . '/composer/pcre/src/Regex.php',
         'Composer\\Pcre\\ReplaceResult' => __DIR__ . '/..' . '/composer/pcre/src/ReplaceResult.php',
         'Composer\\Pcre\\UnexpectedNullMatchException' => __DIR__ . '/..' . '/composer/pcre/src/UnexpectedNullMatchException.php',
-        'DantSu\\OpenStreetMapStaticAPI\\Circle' => __DIR__ . '/..' . '/dantsu/php-osm-static-api/src/Circle.php',
-        'DantSu\\OpenStreetMapStaticAPI\\Interfaces\\Draw' => __DIR__ . '/..' . '/dantsu/php-osm-static-api/src/Interfaces/Draw.php',
-        'DantSu\\OpenStreetMapStaticAPI\\LatLng' => __DIR__ . '/..' . '/dantsu/php-osm-static-api/src/LatLng.php',
-        'DantSu\\OpenStreetMapStaticAPI\\Line' => __DIR__ . '/..' . '/dantsu/php-osm-static-api/src/Line.php',
-        'DantSu\\OpenStreetMapStaticAPI\\MapData' => __DIR__ . '/..' . '/dantsu/php-osm-static-api/src/MapData.php',
-        'DantSu\\OpenStreetMapStaticAPI\\Markers' => __DIR__ . '/..' . '/dantsu/php-osm-static-api/src/Markers.php',
-        'DantSu\\OpenStreetMapStaticAPI\\OpenStreetMap' => __DIR__ . '/..' . '/dantsu/php-osm-static-api/src/OpenStreetMap.php',
-        'DantSu\\OpenStreetMapStaticAPI\\Polygon' => __DIR__ . '/..' . '/dantsu/php-osm-static-api/src/Polygon.php',
-        'DantSu\\OpenStreetMapStaticAPI\\TileLayer' => __DIR__ . '/..' . '/dantsu/php-osm-static-api/src/TileLayer.php',
-        'DantSu\\OpenStreetMapStaticAPI\\Utils\\GeographicConverter' => __DIR__ . '/..' . '/dantsu/php-osm-static-api/src/Utils/GeographicConverter.php',
-        'DantSu\\OpenStreetMapStaticAPI\\XY' => __DIR__ . '/..' . '/dantsu/php-osm-static-api/src/XY.php',
-        'DantSu\\PHPImageEditor\\Geometry2D' => __DIR__ . '/..' . '/dantsu/php-image-editor/src/Geometry2D.php',
-        'DantSu\\PHPImageEditor\\Image' => __DIR__ . '/..' . '/dantsu/php-image-editor/src/Image.php',
         'DeepCopy\\DeepCopy' => __DIR__ . '/..' . '/myclabs/deep-copy/src/DeepCopy/DeepCopy.php',
         'DeepCopy\\Exception\\CloneException' => __DIR__ . '/..' . '/myclabs/deep-copy/src/DeepCopy/Exception/CloneException.php',
         'DeepCopy\\Exception\\PropertyException' => __DIR__ . '/..' . '/myclabs/deep-copy/src/DeepCopy/Exception/PropertyException.php',

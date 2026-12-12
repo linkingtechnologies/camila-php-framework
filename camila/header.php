@@ -22,10 +22,6 @@ require_once('camila.php');
 
 require_once('autoloader.inc.php');
 
-if (defined('CAMILA_AUTH_PASSWORD_HASHING') && (CAMILA_AUTH_PASSWORD_HASHING) && !function_exists('password_verify')){
-	require_once(CAMILA_LIB_DIR . 'ircmaxell/password_compat/password.php');
-}
-
 $camilaAuth = new CamilaAuth();
 $camilaAuth->db = $_CAMILA['db'];
 $camilaAuth->userTable = CAMILA_TABLE_USERS;

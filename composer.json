@@ -15,8 +15,6 @@
         "ext-zip": "*",
         "adodb/adodb-php": "dev-master#51e7797",
         "amenadiel/jpgraph": "^4.1",
-        "bordercloud/sparql": "2.1.0",
-        "dantsu/php-osm-static-api": "^0.6.4",
         "lebedevsergey/odt2xhtml": "1.0",
         "mpdf/mpdf": "*",
         "neitanod/forceutf8": "~2.0",
