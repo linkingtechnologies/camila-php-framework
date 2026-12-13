@@ -8235,9 +8235,14 @@ namespace Tqdev\PhpCrudApi\Record\Condition {
         public static function fromString(ReflectedTable $table, string $value): Condition
         {
             $condition = new NoCondition();
+            // Camila: an empty value is no filter; anything else must be applied or refused,
+            // because dropping a condition would return unfiltered rows
+            if ($value === '') {
+                return $condition;
+            }
             $parts = explode(',', $value, 3);
             if (count($parts) < 2) {
-                return $condition;
+                throw new InvalidFilterException('filter without operator: ' . $value);
             }
             if (count($parts) < 3) {
                 $parts[2] = '';
@@ -8264,9 +8269,8 @@ namespace Tqdev\PhpCrudApi\Record\Condition {
                     $condition = new ColumnCondition($field, $command, $parts[2]);
                 }
             }
-            // Camila: dropping the condition would return unfiltered rows, so the request is refused
             if ($condition instanceof NoCondition) {
-                throw new UnknownFilterOperatorException($parts[1]);
+                throw new InvalidFilterException('filter operator ' . $parts[1]);
             }
             if ($negate) {
                 $condition = $condition->_not();
@@ -8279,12 +8283,8 @@ namespace Tqdev\PhpCrudApi\Record\Condition {
 // Camila: see Condition::fromString
 namespace Tqdev\PhpCrudApi\Record\Condition {
 
-    class UnknownFilterOperatorException extends \InvalidArgumentException
+    class InvalidFilterException extends \InvalidArgumentException
     {
-        public function __construct(string $operator)
-        {
-            parent::__construct('filter operator ' . $operator);
-        }
     }
 }
 
@@ -8425,7 +8425,7 @@ namespace Tqdev\PhpCrudApi\Record\Document {
         public static function fromException(\Throwable $exception, bool $debug)
         {
             $document = new ErrorDocument(new ErrorCode(ErrorCode::ERROR_NOT_FOUND), $exception->getMessage(), null);
-            if ($exception instanceof \Tqdev\PhpCrudApi\Record\Condition\UnknownFilterOperatorException) {
+            if ($exception instanceof \Tqdev\PhpCrudApi\Record\Condition\InvalidFilterException) {
                 $document = new ErrorDocument(new ErrorCode(ErrorCode::INPUT_VALIDATION_FAILED), $exception->getMessage(), null);
             }
             if ($exception instanceof \PDOException) {

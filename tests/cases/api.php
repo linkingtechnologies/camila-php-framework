@@ -191,11 +191,12 @@ test('api: group visibility holds for lists and for single records', function (T
     }
 }, array('quick' => true, 'adodb' => true));
 
-test('api: an unknown filter operator is refused, not ignored', function (TestApp $app) {
+test('api: a filter that cannot be applied is refused, not ignored', function (TestApp $app) {
     $visitor = $app->visitor();
     $list = fn (string $query) => $visitor->api('GET', "records/rubrica?$query", null, 'token-admin1');
     foreach (array('filter=id,gte,1', 'filter=id,lte,1', 'filter=id,ngte,1', 'filter=id,like,1', 'filter=id,,1',
-        'filter1=id,eq,1&filter2=id,gte,1', 'filter=id,eq,1&filter=id,gte,1') as $query) {
+        'filter1=id,eq,1&filter2=id,gte,1', 'filter=id,eq,1&filter=id,gte,1',
+        'filter=id', 'filter=eq', 'filter1=id&filter2=id,eq,1') as $query) {
         $response = $list($query);
         same(422, $response->status, "$query: $response->body");
         same(1013, json_decode($response->body, true)['code'] ?? null, $query);
@@ -207,4 +208,6 @@ test('api: an unknown filter operator is refused, not ignored', function (TestAp
         $response = $list("filter=id,$condition");
         same(200, $response->status, "$condition: $response->body");
     }
+    $response = $list('filter=');
+    same(200, $response->status, "an empty filter is no filter: $response->body");
 }, array('quick' => true, 'adodb' => true));
