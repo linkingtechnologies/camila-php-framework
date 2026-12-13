@@ -4,6 +4,8 @@ The framework provides a lightweight SPA pattern based on [lit-html](https://lit
 
 No build step. No bundler. Each SPA is a plain ES module (`type="module"`) bootstrapped by a PHP entry point.
 
+This guide covers the core admin SPAs. For a SPA inside an app plugin, see [plugin-spa-guidelines.md](plugin-spa-guidelines.md).
+
 ---
 
 ## 1. File structure

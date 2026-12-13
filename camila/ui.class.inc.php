@@ -329,45 +329,71 @@ function addTimelineSection(array $events, string $commonIcon = 'ri-calendar-lin
 		$_CAMILA['page']->add_raw(new HAW_raw(HAW_HTML, $html));
 	}
 	
-	function mountMiniApp($pluginName, $bootScript, $cssFilePath = '') {
+	/**
+	 * Mounts a single page application of a plugin: the API client, window.APP_CONFIG,
+	 * the #app element, the stylesheet and the module script.
+	 *
+	 * APP_CONFIG always carries baseUrl, the API key header, lang (page language) and
+	 * version (changes with the plugin's front-end files); the same token is appended
+	 * to the script and stylesheet URLs.
+	 *
+	 * @param string $pluginName  directory under plugins/
+	 * @param string $bootScript  entry point, e.g. '/app-teams.js'
+	 * @param string $cssFilePath stylesheet, e.g. '/app.css'
+	 * @param array  $options     'i18n'   => prefix or list of prefixes of the plugin's
+	 *                                        lang keys to publish as window.I18N
+	 *                            'config' => extra APP_CONFIG entries
+	 */
+	function mountMiniApp($pluginName, $bootScript, $cssFilePath = '', array $options = []) {
 		global $_CAMILA;
 
-		$scheme = $this->isHttps() ? 'https' : 'http';
-		$host = $_SERVER['HTTP_HOST'];
-		// Derived from the currently-executing script's own path (cf_app.php /
-		// index.php live alongside cf_api.php in the app's own directory), not
-		// hardcoded to '/app/<dir>/' — so this still resolves correctly when the
-		// whole app is served from a URL prefix (e.g. reverse-proxied under a
-		// subfolder), where a hardcoded '/app/...' would silently drop the prefix.
-		$appBasePath = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/');
+		$lang = $_CAMILA['lang'] ?? 'en';
+		$version = $this->pluginAssetVersion($pluginName);
+		$suffix = $version != '' ? '?v='.$version : '';
 
 		$config = [
-			'baseUrl' => $scheme.'://'.$host.$appBasePath.'/cf_api.php',
+			'baseUrl' => $this->appApiUrl(),
 			'apiKeyHeaderName' => 'Authorization',
-			'apiKeyHeaderValue' => 'PHPSESSID'
+			'apiKeyHeaderValue' => 'PHPSESSID',
+			'lang' => $lang,
+			'version' => $version
 		];
+		$config = array_merge($config, $options['config'] ?? []);
+
+		// JSON_HEX_TAG: no value can close the <script> element (the host name comes from the request).
+		$flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG;
 
 		$refrCode = "<script src='../../camila/js/worktable-client.js'></script>";
-		$refrCode .= "<script>window.APP_CONFIG = ".json_encode($config, JSON_UNESCAPED_SLASHES)."</script>";
+		$refrCode .= "<script>window.APP_CONFIG = ".json_encode($config, $flags)."</script>";
+		if (!empty($options['i18n'])) {
+			$texts = $this->pluginTranslations($pluginName, (array) $options['i18n']);
+			$refrCode .= "<script>window.I18N = ".json_encode((object) $texts, $flags)."</script>";
+		}
 		$_CAMILA['page']->add_raw(new HAW_raw(HAW_HTML, $refrCode));
+
+		if ($lang == 'it') {
+			$noModuleTitle = 'Browser non supportato';
+			$noModuleText = 'Questa applicazione richiede un browser moderno.<br>Usa <strong>Chrome</strong> o <strong>Edge</strong> aggiornati (anche su mobile).';
+		} else {
+			$noModuleTitle = 'Browser not supported';
+			$noModuleText = 'This application requires a modern browser.<br>Use an up-to-date <strong>Chrome</strong> or <strong>Edge</strong> (mobile too).';
+		}
 
 		$html = <<<HTML
 		<div id="app">
 		</div>
 
-		<!-- Guard-rail: browser NON compatibili -->
+		<!-- Guard-rail for browsers without ES modules -->
 		<script nomodule>
 		  document.body.innerHTML = `
 			<section class="section">
 			  <div class="container">
 				<article class="message is-danger">
 				  <div class="message-header">
-					<p>Browser non supportato</p>
+					<p>$noModuleTitle</p>
 				  </div>
 				  <div class="message-body">
-					Questa applicazione richiede un browser moderno.<br>
-					Usa <strong>Chrome</strong> o <strong>Edge</strong> aggiornati
-					(anche su mobile).
+					$noModuleText
 				  </div>
 				</article>
 			  </div>
@@ -377,16 +403,70 @@ function addTimelineSection(array $events, string $commonIcon = 'ri-calendar-lin
 
 		<!-- App -->
 		HTML;
-		
+
 		if ($cssFilePath != '') {
-			$_CAMILA['page']->camila_add_js("<link href=\"plugins/$pluginName$cssFilePath\" rel=\"stylesheet\">\n");
+			$_CAMILA['page']->camila_add_js("<link href=\"plugins/$pluginName$cssFilePath$suffix\" rel=\"stylesheet\">\n");
 		}
-		
+
 		$_CAMILA['page']->add_raw(new HAW_raw(HAW_HTML, $html));
-		$html = '<script type="module" src="./plugins/'.$pluginName.$bootScript.'"></script>';
+		$html = '<script type="module" src="./plugins/'.$pluginName.$bootScript.$suffix.'"></script>';
 		$_CAMILA['page']->camila_add_js($html);
 	}
-	
+
+	// Address of this application's REST API, as the browser sees it. Derived from the
+	// running script (cf_app.php and index.php sit next to cf_api.php) rather than from
+	// '/app/<dir>/', which would drop a URL prefix such as a reverse proxy subfolder.
+	function appApiUrl(): string {
+		$scheme = $this->isHttps() ? 'https' : 'http';
+		$basePath = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/');
+		return $scheme.'://'.$_SERVER['HTTP_HOST'].$basePath.'/cf_api.php';
+	}
+
+	// Cache-busting token of a plugin's front-end files. It covers names, times and sizes,
+	// so it changes also when an update restores files with an older modification time.
+	function pluginAssetVersion(string $pluginName): string {
+		$dir = CAMILA_HOMEDIR.'/plugins/'.$pluginName;
+		if (!is_dir($dir)) {
+			return '';
+		}
+		$entries = [];
+		$files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS));
+		foreach ($files as $file) {
+			if (preg_match('/\.(js|mjs|css|json|md)$/i', $file->getFilename())) {
+				$entries[] = substr($file->getPathname(), strlen($dir)).'|'.$file->getMTime().'|'.$file->getSize();
+			}
+		}
+		sort($entries);
+		return substr(md5(implode("\n", $entries)), 0, 12);
+	}
+
+	// The plugin's texts whose key starts with one of the prefixes, in the page language;
+	// a key missing there keeps its English text. Lang files hold one "key = value" per line.
+	function pluginTranslations(string $pluginName, array $prefixes): array {
+		global $_CAMILA;
+		$texts = [];
+		foreach (array_unique(['en', $_CAMILA['lang'] ?? 'en']) as $lang) {
+			$file = CAMILA_HOMEDIR.'/plugins/'.$pluginName.'/lang/'.basename($lang).'.lang.php';
+			if (!is_file($file)) {
+				continue;
+			}
+			foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
+				$parts = explode(' = ', $line, 2);
+				if (count($parts) !== 2 || strpos(ltrim($line), '//') === 0) {
+					continue;
+				}
+				$key = trim($parts[0]);
+				foreach ($prefixes as $prefix) {
+					if (strpos($key, $prefix) === 0) {
+						$texts[$key] = trim($parts[1]);
+						break;
+					}
+				}
+			}
+		}
+		return $texts;
+	}
+
 	function printHomeMenu($confFile, $defaultId = '') {
 		$current = Array();
 		global $_CAMILA;
