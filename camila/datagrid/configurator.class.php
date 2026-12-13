@@ -37,6 +37,12 @@ function camila_configurator_worktable_description_db_onupdate($lform)
 
 
 
+// Level of the page of a sheet, from its "visibility filter": "admin" keeps it out of the menu of ordinary users.
+function camila_worktable_page_level($filter)
+{
+    return trim((string) $filter) === 'admin' ? 1 : 5;
+}
+
 function camila_configurator_worktable_title_db_onupdate($lform)
 {
     global $_CAMILA;
@@ -53,10 +59,7 @@ function camila_configurator_worktable_title_db_onupdate($lform)
     if ($lform->fields['full_title']->value != '')
         $record['full_title'] = $lform->fields['full_title']->value;
 
-	if ($lform->fields['filter']->value == 'admin')
-        $record['level'] = 1;
-	else
-		$record['level'] = 5;
+	$record['level'] = camila_worktable_page_level($lform->fields['filter']->value);
     
     $updateSQL = $_CAMILA['db']->AutoExecute(CAMILA_TABLE_PLANG, $record, 'UPDATE', 'page_url=' . $_CAMILA['db']->qstr($scriptname) . ' and lang=' . $_CAMILA['db']->qstr($_CAMILA['lang']));
     
@@ -1622,6 +1625,8 @@ class configurator
         $record            = Array();
         $record['visible'] = 'yes';
         $record['active']  = 'yes';
+        // also here, so that installing from a spreadsheet and rebuilding apply the filter
+        $record['level']   = camila_worktable_page_level($resultTable->fields['filter']);
         
         $success3  = true;
         $updateSQL = $this->db->AutoExecute(CAMILA_TABLE_PAGES, $record, 'UPDATE', 'url=' . $this->db->qstr($resultTable->fields['scriptname']));

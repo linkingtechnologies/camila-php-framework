@@ -175,3 +175,37 @@ test('access: logins are written in the audit table', function (TestApp $app) {
     $text = json_encode($app->sql('SELECT * FROM ' . $app->table('camila_login_audit')));
     check(!str_contains($text, TestApp::PASSWORD) && !str_contains($text, 'wrong password'), 'a password is in the audit');
 }, array('flags' => array('CAMILA_LOGIN_AUDIT')));
+
+test('access: a sheet installed as "admin" is not in the menu of ordinary users', function (TestApp $app) {
+    $root = dirname(__DIR__, 2);
+    require_once "$root/vendor/autoload.php";
+    $definition = "{$app->dir}/defs/xls/it/01_Rubrica.xlsx";
+    $original = "$root/tests/fixture/01_Rubrica.xlsx";
+    $install = function () use ($app, $root) {
+        list($code, $output) = run_command(
+            array(PHP_BINARY, "$root/tests/setup.php", 'defs', TestApp::PASSWORD), $app->dir);
+        check($code === 0 && str_contains($output, 'setup done'), "installation failed: $output");
+    };
+    $level = fn () => (int) $app->value('SELECT level FROM ' . $app->table('camila_pages')
+        . " WHERE url='cf_worktable1.php'");
+    $inMenu = fn (string $user) => str_contains($app->login($user)->get('index.php')->body, 'cf_worktable1.php');
+
+    check($inMenu('oper1'), 'the sheet without filter is missing from the menu');
+    try {
+        // the "visibility filter" cell of the configuration sheet, as the export writes it
+        $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($original);
+        $book->getSheet(1)->setCellValue('B26', 'admin');
+        \PhpOffice\PhpSpreadsheet\IOFactory::createWriter($book, 'Xlsx')->save($definition);
+        $install();
+
+        same(1, $level(), 'the page of the sheet is not for administrators only');
+        check($inMenu('admin1'), 'the administrator lost the sheet');
+        check(!$inMenu('oper1'), 'an ordinary user still sees the sheet in the menu');
+        // ordinary users still write these sheets through the API, within their visibility
+        same(200, $app->visitor()->api('GET', 'records/rubrica', null, 'token-oper1')->status, 'API');
+    } finally {
+        copy($original, $definition);
+        $install();
+    }
+    same(5, $level(), 'a sheet without filter is for everybody');
+}, array());
