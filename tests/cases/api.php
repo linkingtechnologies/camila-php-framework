@@ -119,7 +119,8 @@ test('api: a batch is saved whole or not at all', function (TestApp $app) {
     same(3, $app->value($count), 'part of the refused batch was saved');
 
     $next = $v->api('POST', 'records/rubrica', array('nominativo' => 'after'), ADMIN);
-    same(max($ids) + 1, $next->json(), 'the refused batch kept its id numbers');
+    // gaps are fine (not every database gives the numbers back), reusing one is not
+    same(true, $next->json() > max($ids), 'id after a refused batch: ' . $next->body);
 }, array('quick' => true, 'adodb' => true));
 
 test('api: first record when the sequence table is missing', function (TestApp $app) {
