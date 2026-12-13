@@ -103,6 +103,10 @@ Do not print a tab bar or a page title of your own.
 </menu>
 ```
 
+A tab with `<admin>true</admin>` is for administrators: the others do not see it and get "Dashboard not found"
+for its `<id>` and for the ids in its `<pages>`. It does not protect what the page calls: the API still checks
+for itself.
+
 `<pages>` lists the ids that highlight this tab without having one. `<title>` is the fallback text;
 `<lic_title>` is the key of the translation in `lang/<lang>.lang.php`. The framework merges into the menu
 dictionary **only the lines that start with `menu.`** of a plugin's lang file.

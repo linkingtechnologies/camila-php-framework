@@ -467,6 +467,12 @@ function addTimelineSection(array $events, string $commonIcon = 'ri-calendar-lin
 		return $texts;
 	}
 
+	// A <tab> of a menu.xml with <admin>true</admin> is for administrators only.
+	public static function isMenuTabAllowed(SimpleXMLElement $tab): bool
+	{
+		return trim((string)$tab->admin) !== 'true' || (new CamilaAuth())->isAdmin();
+	}
+
 	function printHomeMenu($confFile, $defaultId = '') {
 		$current = Array();
 		global $_CAMILA;
@@ -487,8 +493,14 @@ function addTimelineSection(array $events, string $commonIcon = 'ri-calendar-lin
 			return $title;
 		};
 
-		$activeTitle = '';
+		$tabs = Array();
 		foreach ($menu as $k => $v) {
+			if (self::isMenuTabAllowed($v))
+				$tabs[] = $v;
+		}
+
+		$activeTitle = '';
+		foreach ($tabs as $v) {
 			if ((isset($_REQUEST['dashboard']) && strpos('?'.$_SERVER['QUERY_STRING'], (string)($v->url)) !==  false) || ((string)($v->id) == $defaultId) || (isset($_REQUEST['dashboard']) && strpos(','.(string)($v->pages).',', ','.$_REQUEST['dashboard'].',') !==  false))
 			{
 				$activeTitle = $tabTitle($v);
@@ -510,7 +522,7 @@ function addTimelineSection(array $events, string $commonIcon = 'ri-calendar-lin
 		$navOpen .= '<ul' . ($isBulma ? ' id="camilaHomeMenuTabs"' : '') . ' class="nav nav-tabs">';
 		$_CAMILA['page']->add_raw(new HAW_raw(HAW_HTML, $navOpen));
 
-		foreach ($menu as $k => $v) {
+		foreach ($tabs as $v) {
 			$curr = false;
 			if ((isset($_REQUEST['dashboard']) && strpos('?'.$_SERVER['QUERY_STRING'], (string)($v->url)) !==  false) || ((string)($v->id) == $defaultId) || (isset($_REQUEST['dashboard']) && strpos(','.(string)($v->pages).',', ','.$_REQUEST['dashboard'].',') !==  false))
 			{

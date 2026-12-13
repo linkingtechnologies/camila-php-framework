@@ -209,3 +209,41 @@ test('access: a sheet installed as "admin" is not in the menu of ordinary users'
     }
     same(5, $level(), 'a sheet without filter is for everybody');
 }, array());
+
+test('access: a menu tab marked <admin> is for administrators only', function (TestApp $app) {
+    // a plugin that is the home page of the application, with one tab for administrators
+    $dir = "{$app->dir}/plugins/demo";
+    mkdir("$dir/conf", 0700, true);
+    mkdir("{$app->dir}/var/plugins", 0700, true);
+    file_put_contents("$dir/conf/menu.xml", '<menu>'
+        . '<tab><id>home</id><title>HOMETAB</title><url>?dashboard=home</url></tab>'
+        . '<tab><id>setup</id><title>SETUPTAB</title><url>?dashboard=setup</url><pages>loader</pages><admin>true</admin></tab>'
+        . '</menu>');
+    file_put_contents("$dir/dashboards.inc.php",
+        "<?php\n\$_camilaPluginDir = __DIR__;\nrequire_once(CAMILA_DIR . '/views/plugin_dashboards.inc.php');\n");
+    foreach (array('home', 'setup', 'loader') as $id) {
+        file_put_contents("$dir/dashboard-$id.inc.php",
+            "<?php\n\$_CAMILA['page']->add_raw(new HAW_raw(HAW_HTML, '<p>CONTENT-$id</p>'));\n");
+    }
+    file_put_contents("{$app->dir}/var/plugins/index.txt", 'demo');
+
+    try {
+        $admin = $app->login('admin1');
+        check(str_contains($admin->get('index.php')->body, 'SETUPTAB'), 'the administrator lost the tab');
+        foreach (array('setup', 'loader', 'demo--setup') as $id) {
+            $body = $admin->get("index.php?dashboard=$id")->body;
+            check(str_contains($body, 'CONTENT-'), "the administrator cannot open $id");
+        }
+
+        $operator = $app->login('oper1');
+        $home = $operator->get('index.php')->body;
+        check(str_contains($home, 'CONTENT-home') && str_contains($home, 'HOMETAB'), 'the home page is missing');
+        check(!str_contains($home, 'SETUPTAB'), 'an ordinary user sees the tab');
+        foreach (array('setup', 'loader', 'demo--setup', 'demo--loader') as $id) {
+            $body = $operator->get("index.php?dashboard=$id")->body;
+            check(!str_contains($body, 'CONTENT-') && !str_contains($body, 'SETUPTAB'), "an ordinary user opens $id");
+        }
+    } finally {
+        unlink("{$app->dir}/var/plugins/index.txt");
+    }
+}, array());

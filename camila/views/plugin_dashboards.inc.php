@@ -33,6 +33,11 @@ defined('CAMILA_APPLICATION_NAME') or die('No direct script access.');
  *  - with no "dashboard" param, defaults to the id of the first <tab> in that
  *    plugin's own conf/menu.xml (falling back to "m0" if that can't be read)
  *
+ * Administrators only
+ * -------------------
+ * A <tab> with <admin>true</admin> is not shown to the other users, who also
+ * get "Dashboard not found" for its <id> and for the ids in its <pages>.
+ *
  * Dashboard id namespacing
  * -------------------------
  * A bare id (e.g. "mcp") targets the calling plugin's own dashboard-mcp.inc.php.
@@ -81,11 +86,15 @@ if (!function_exists('camila_resolve_default_dashboard_id')) {
     function camila_resolve_default_dashboard_id(string $menuXmlFile): string {
         if (is_file($menuXmlFile)) {
             $xml = @simplexml_load_file($menuXmlFile);
-            if ($xml !== false && isset($xml->tab[0]->id)) {
-                $id = trim((string)$xml->tab[0]->id);
+            foreach ($xml !== false ? $xml->tab : [] as $tab) {
+                if (!CamilaUserInterface::isMenuTabAllowed($tab)) {
+                    continue;
+                }
+                $id = trim((string)$tab->id);
                 if ($id !== '' && preg_match('/^[A-Za-z0-9_-]+$/', $id)) {
                     return $id;
                 }
+                break;
             }
         }
         return 'm0';
@@ -108,6 +117,23 @@ if (!function_exists('camila_find_dashboard_file')) {
             }
         }
         return null;
+    }
+}
+
+if (!function_exists('camila_is_dashboard_allowed')) {
+    /**
+     * False when the id belongs to a tab of that menu.xml (as its <id> or in its
+     * <pages>) that the current user may not see.
+     */
+    function camila_is_dashboard_allowed(string $menuXmlFile, string $dashboard): bool {
+        $xml = is_file($menuXmlFile) ? @simplexml_load_file($menuXmlFile) : false;
+        foreach ($xml !== false ? $xml->tab : [] as $tab) {
+            $ids = array_map('trim', explode(',', $tab->id . ',' . $tab->pages));
+            if (in_array($dashboard, $ids, true) && !CamilaUserInterface::isMenuTabAllowed($tab)) {
+                return false;
+            }
+        }
+        return true;
     }
 }
 
@@ -139,7 +165,8 @@ if (!function_exists('camila_resolve_plugin_dashboard_target')) {
         }
 
         $file = camila_find_dashboard_file($plugin, $dashboard);
-        if ($file === null) {
+        if ($file === null
+            || !camila_is_dashboard_allowed(CAMILA_HOMEDIR . '/plugins/' . $plugin . '/conf/menu.xml', $dashboard)) {
             return null;
         }
 
