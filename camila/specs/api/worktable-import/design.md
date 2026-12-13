@@ -16,7 +16,7 @@ Column matching is done by name (case-insensitive, UTF-8). Columns present in th
 
 **Query parameter:** `sheet` — zero-based sheet index (default: `0`).
 
-**Auth:** any authenticated user (session cookie or `X-API-Key`).
+**Auth:** administrators only (session cookie or `X-API-Key`); other users get `403`. Until 2026-12-13 any authenticated user could import.
 
 ---
 
@@ -97,6 +97,7 @@ api.importTable('materiali', filepath, 1);
 | Code | Condition |
 |---|---|
 | `400` | No file provided, unsupported format (not `.xlsx`/`.xls`) |
+| `403` | The user is not an administrator |
 | `404` | Worktable not found, or `filepath` file does not exist or is outside `plugins/` |
 | `500` | Failed to load column definitions |
 

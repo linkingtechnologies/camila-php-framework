@@ -54,6 +54,15 @@ test('api: _sys and _replica are for administrators', function (TestApp $app) {
         'the audit columns are visible without _sys');
 }, array('adodb' => true));
 
+test('api: importing a sheet is for administrators', function (TestApp $app) {
+    $v = $app->visitor();
+    $body = array('filepath' => '/plugins/none.xlsx');
+    same(403, $v->api('POST', 'tables/rubrica/import', $body, OPERATOR)->status, 'import as a user');
+    $response = $v->api('POST', 'tables/rubrica/import', $body, ADMIN);
+    same(404, $response->status, 'import as administrator, file that is not there');
+    check(str_contains($response->body, 'file not found'), 'the administrator reaches the file check');
+}, array('quick' => true));
+
 test('api: a batch is saved whole or not at all', function (TestApp $app) {
     $v = $app->visitor();
     $table = $app->table('worktable1');

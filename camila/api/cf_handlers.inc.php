@@ -71,8 +71,13 @@ return [
 
     // --- Worktable import ---
 
+    // Administrators only: it loads many rows at once, from an uploaded file or
+    // from the example files of the plugins.
     'POST /tables/*/import' => function(array $params, ?array $body, array $path): array {
         global $_CAMILA;
+        if (!(new CamilaAuth())->isAdmin()) {
+            return ['__status' => 403, 'message' => 'Forbidden'];
+        }
         $apiName = $path[1] ?? '';
         if ($apiName === '') {
             return ['__status' => 400, 'message' => 'table name required'];
