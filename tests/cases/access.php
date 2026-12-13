@@ -87,6 +87,60 @@ test('access: an expired session is refused by the API', function (TestApp $app)
     same(403, whoami_status($admin), 'the expired session still reaches the API');
 });
 
+test('access: an expired session is refused by the pages too', function (TestApp $app) {
+    $admin = $app->login('admin1');
+    $app->sql('UPDATE ' . $app->table('camila_users') . " SET session_end='2000-01-01 00:00:00'");
+    $page = $admin->get('index.php');
+    check($page->isLoginForm(), 'the expired session still opens pages');
+    check(str_contains($page->body, 'scadut'), 'the sign-in page does not say the session expired');
+});
+
+test('access: a login lasts a day at most, in the application\'s own session folder', function (TestApp $app) {
+    $app->login('admin1');
+    // written in the time zone the application sets (tests/fixture/1270014001.inc.php)
+    $stored = (string) $app->value('SELECT session_end FROM ' . $app->table('camila_users') . " WHERE username='admin1'");
+    $end = (new DateTime($stored, new DateTimeZone('Europe/Rome')))->getTimestamp();
+    check(abs($end - time() - 24 * 3600) < 300, 'the login is not dated to end in 24 hours');
+    check(count(glob($app->dir . '/var/sessions/sess_*')) > 0, 'the session is not in var/sessions');
+});
+
+test('access: a session left idle for 12 hours is closed', function (TestApp $app) {
+    // move the last request of every session back in time
+    $age = function (int $seconds) use ($app) {
+        foreach (glob($app->dir . '/var/sessions/sess_*') as $file) {
+            file_put_contents($file, preg_replace('/camila_last_seen\|i:\d+;/',
+                'camila_last_seen|i:' . (time() - $seconds) . ';', file_get_contents($file)));
+        }
+    };
+
+    $admin = $app->login('admin1');
+    $age(11 * 3600);
+    same(200, whoami_status($admin), 'closed before the limit');
+    $age(13 * 3600);
+    same(403, whoami_status($admin), 'the idle session still reaches the API');
+    check($admin->get('index.php')->isLoginForm(), 'the idle session still opens pages');
+
+    $second = $app->login('admin1');
+    $age(13 * 3600);
+    $page = $second->get('index.php');
+    check($page->isLoginForm(), 'the idle session still opens pages');
+    check(str_contains($page->body, 'scadut'), 'the sign-in page does not say the session expired');
+});
+
+// Browsers, like curl's cookie jar, keep cookies per host name and not per port,
+// so two installations on one computer see each other's cookies.
+test('access: signing in to another instance on the same host does not close this one', function (TestApp $app) {
+    $browser = $app->login('admin1');
+    $browser->server = 1;
+    $browser->post('cf_login.php', array('username' => 'oper1', 'pwd' => TestApp::PASSWORD,
+        'submit' => 'Login', 'camila_pwloginbox' => 'yes', 'lang' => 'it'));
+    check(str_contains($browser->get('index.php')->body, 'oper 1'), 'the second instance did not let oper1 in');
+    $browser->server = 0;
+    $page = $browser->get('index.php');
+    check(!$page->isLoginForm() && str_contains($page->body, 'admin 1'), 'the first instance lost its session');
+    same(200, whoami_status($browser), 'the API of the first instance lost the session');
+});
+
 test('access: API token', function (TestApp $app) {
     $script = $app->visitor();
     same(200, whoami_status($script, 'token-admin1'), 'a valid token was refused');

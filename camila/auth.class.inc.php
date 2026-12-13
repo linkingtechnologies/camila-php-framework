@@ -13,6 +13,7 @@ class CamilaAuth
     {
 		self::configureSessionCookie();
 		session_start();
+		self::enforceIdleLimit(($domain != '' ? $domain : CAMILA_APPLICATION_NAME) . '_logged_user');
         $this->domainName = $domain;
 		$this->userTable = CAMILA_TABLE_USERS;
 		$this->applicationName = CAMILA_APPLICATION_NAME;
@@ -34,6 +35,8 @@ class CamilaAuth
         }
         ini_set('session.use_strict_mode', '1');
         ini_set('session.use_only_cookies', '1');
+        session_name(self::sessionName());
+        self::configureSessionStorage();
         $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
             || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
         session_set_cookie_params([
@@ -43,6 +46,80 @@ class CamilaAuth
             'httponly' => true,
             'samesite' => 'Lax',
         ]);
+    }
+
+    // Browsers keep cookies per host name, not per port or folder: with PHP's
+    // shared default name, two installations on one host would take each other's
+    // session. One name for each application folder and address.
+    static function sessionName()
+    {
+        $app = defined('CAMILA_APP_PATH') ? CAMILA_APP_PATH : __DIR__;
+        return 'CAMILA' . substr(hash('sha256', $app . '|' . strtolower($_SERVER['HTTP_HOST'] ?? '')), 0, 16);
+    }
+
+    // Longest time without requests and longest time since the login, in
+    // seconds. var/config.php may set CAMILA_SESSION_IDLE and CAMILA_SESSION_MAX.
+    static function sessionIdleLimit()
+    {
+        return defined('CAMILA_SESSION_IDLE') ? (int) CAMILA_SESSION_IDLE : 12 * 60 * 60;
+    }
+
+    static function sessionMaxLimit()
+    {
+        $max = defined('CAMILA_SESSION_MAX') ? (int) CAMILA_SESSION_MAX : 24 * 60 * 60;
+        // CAMILA_SESSION_DURATION also dates some cookies; a shorter one still counts
+        return defined('CAMILA_SESSION_DURATION') ? min($max, (int) CAMILA_SESSION_DURATION) : $max;
+    }
+
+    // Whether a login dated users.session_end is still within its longest time.
+    static function sessionStillOpen($sessionEnd)
+    {
+        $end = ($sessionEnd === null || $sessionEnd === '') ? false : strtotime((string) $sessionEnd);
+        return $end !== false && $end > time();
+    }
+
+    // PHP removes session files by its own rules: by default after 24 idle
+    // minutes, at random, in a folder shared with every other program on the
+    // computer. Keeps this application's apart, for as long as the idle limit.
+    static function configureSessionStorage()
+    {
+        ini_set('session.gc_maxlifetime', (string) self::sessionIdleLimit());
+        if (ini_get('session.save_handler') !== 'files' || !defined('CAMILA_VAR_ROOTDIR')) {
+            return;
+        }
+        $dir = CAMILA_VAR_ROOTDIR . '/sessions';
+        if (!is_dir($dir) && @mkdir($dir, 0700)) {
+            // the web server rules deny var/ already; Apache reads this one too
+            @file_put_contents($dir . '/.htaccess', "Require all denied\n");
+        }
+        if (is_dir($dir) && is_writable($dir)) {
+            session_save_path(realpath($dir));
+            ini_set('session.gc_probability', '1');
+            ini_set('session.gc_divisor', '100');
+        }
+    }
+
+    // Once per request, right after the session starts. A session left idle for
+    // longer than the limit forgets who was signed in and changes id, so the
+    // users row (and with it the API) does not recognise it either.
+    static function enforceIdleLimit($loginKey)
+    {
+        static $checked = false;
+        if ($checked || session_status() !== PHP_SESSION_ACTIVE) {
+            return;
+        }
+        $checked = true;
+        $now = time();
+        $signedIn = !empty($_SESSION[$loginKey]) || !empty($_SESSION['user']);
+        if ($signedIn && isset($_SESSION['camila_last_seen'])
+            && $now - (int) $_SESSION['camila_last_seen'] > self::sessionIdleLimit()) {
+            // the flag makes the sign-in page say why
+            $_SESSION = array('camila_expired' => true);
+            if (!headers_sent()) {
+                session_regenerate_id(true);
+            }
+        }
+        $_SESSION['camila_last_seen'] = $now;
     }
 
     // Called right after a successful login: issues a new session id so

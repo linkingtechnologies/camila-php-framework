@@ -208,6 +208,7 @@ camila.resetpasswordonbrowser = RESET PASSWORD
 camila.login.authrequired = Authentication required
 camila.login.wrongpassword = Wrong username or password
 camila.login.sessionclosed = Your session was closed: the same user signed in from another workstation, or an administrator signed you out. Please sign in again.
+camila.login.sessionexpired = Your session has expired. Please sign in again.
 camila.login.pwd = LOGIN WITH PASSWORD
 camila.login.num = LOGIN WITH NUMERIC CODE
 camila.login.username = Username 

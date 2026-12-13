@@ -26,7 +26,7 @@ class TestApp
     private function build(): void
     {
         foreach (array('lang', 'plugins', 'defs/xls/it', 'var/db', 'var/files', 'var/log', 'var/tmp',
-            'var/worktables', 'var/templates', 'var/plugins', 'var/counters', 'var/sessions', 'var/systmp') as $d) {
+            'var/worktables', 'var/templates', 'var/plugins', 'var/counters', 'var/systmp') as $d) {
             mkdir("{$this->dir}/$d", 0700, true);
         }
         $fixture = "{$this->root}/tests/fixture";
@@ -65,7 +65,7 @@ class TestApp
         $log = "{$this->dir}/var/log/server-$port.log";
         $process = proc_open(
             array(PHP_BINARY, '-d', 'opcache.enable=0',
-                '-d', "session.save_path={$this->dir}/var/sessions",
+                '-d', "session.save_path={$this->dir}/var/systmp",
                 '-d', "sys_temp_dir={$this->dir}/var/systmp",
                 '-S', "127.0.0.1:$port", '-t', $this->root),
             array(0 => array('pipe', 'r'), 1 => array('file', $log, 'a'), 2 => array('file', $log, 'a')),
@@ -223,6 +223,7 @@ class TestVisitor
 {
     private $app;
     private $handle;
+    public $server = 0;     // which of the application's servers (ports) is asked
 
     public function __construct(TestApp $app)
     {
@@ -234,7 +235,7 @@ class TestVisitor
     public function request(string $method, string $path, $body = null, array $headers = array()): TestResponse
     {
         curl_setopt_array($this->handle, array(
-            CURLOPT_URL => $this->app->url($path),
+            CURLOPT_URL => $this->app->url($path, $this->server),
             CURLOPT_CUSTOMREQUEST => $method,
             CURLOPT_HTTPHEADER => $headers,
             CURLOPT_RETURNTRANSFER => true,

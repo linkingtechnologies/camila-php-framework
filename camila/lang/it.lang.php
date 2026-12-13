@@ -206,6 +206,7 @@ camila.resetpasswordonbrowser = AZZERA PASSWORD
 camila.login.authrequired = Autenticazione necessaria
 camila.login.wrongpassword = Nome utente e/o password non corretti
 camila.login.sessionclosed = La sessione è stata chiusa: lo stesso utente ha fatto l'accesso da un'altra postazione, oppure un amministratore l'ha disconnesso. Accedi di nuovo.
+camila.login.sessionexpired = La sessione è scaduta. Accedi di nuovo.
 camila.login.pwd = ACCESSO CON PASSWORD
 camila.login.num = ACCESSO CON CODICE NUMERICO
 camila.login.username = Nome utente 

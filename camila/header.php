@@ -69,7 +69,7 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
       $_CAMILA['user_attrib_14'] = $table['attrib_14'];
       $_CAMILA['user_attrib_15'] = $table['attrib_15'];
 
-      $send = $_CAMILA['db']->DBTimeStamp(time() + CAMILA_SESSION_DURATION);
+      $send = $_CAMILA['db']->DBTimeStamp(time() + CamilaAuth::sessionMaxLimit());
 
       $result = $_CAMILA['db']->Execute('UPDATE '. CAMILA_TABLE_USERS . ' SET session_id=? WHERE session_id=?', Array('',session_id()));
       if ($result === false)
@@ -409,6 +409,19 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
       $_CAMILA['login_message'] = camila_get_translation('camila.login.sessionclosed');
       $utable = array();
       $users = 0;
+  }
+
+  // The longest a login lasts, whatever the activity (users.session_end).
+  if (!CAMILA_ANON_LOGIN && $users == 1 && !CamilaAuth::sessionStillOpen($utable['session_end'] ?? null)) {
+      $camilaAuth->putUsernameIntoSession('');
+      $_SESSION['camila_expired'] = true;
+      $utable = array();
+      $users = 0;
+  }
+
+  if (!empty($_SESSION['camila_expired'])) {
+      $_CAMILA['login_message'] = camila_get_translation('camila.login.sessionexpired');
+      unset($_SESSION['camila_expired']);
   }
 
   //print_r($result);
