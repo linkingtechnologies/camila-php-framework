@@ -15,9 +15,9 @@ return [
         ];
     },
 
-    // The calling user as Camila knows them. The SPAs get only the API address
-    // (APP_CONFIG) and the users table is not served by the REST API, so this is how
-    // the browser learns the user's group. `group` is the raw users.grp: empty for an
+    // The calling user as Camila knows them. APP_CONFIG does not carry the group
+    // and the users table is not served by the REST API, so this is how the browser
+    // learns it. `group` is the raw users.grp: empty for an
     // administrator, which is why `isAdmin` is reported separately (unknown = false).
     'GET /whoami' => function(array $params, ?array $body, array $path): array {
         global $_CAMILA;
