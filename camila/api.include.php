@@ -2950,6 +2950,60 @@ namespace Tqdev\PhpCrudApi\Database {
             return $table->getPk();
         }
 
+        /**
+         * Row level visibility of a worktable for the current user ("personal" or "group"):
+         * the condition on the column marked VP or VG, or '' when nothing restricts.
+         * It depends only on the table, so it holds for lists, single records and writes alike.
+         */
+        private function getVisibilityCondition(string $tableRealName): string
+        {
+            global $_CAMILA;
+            static $columns = array();
+            $type = $_CAMILA['user_visibility_type'] ?? '';
+            if ($type !== 'personal' && $type !== 'group') {
+                return '';
+            }
+            if (!preg_match('/^' . preg_quote(CAMILA_TABLE_WORKP, '/') . '(\d+)$/', $tableRealName, $matches)) {
+                return '';
+            }
+            $id = $matches[1];
+            if (!isset($columns[$id])) {
+                $camila_vp = array();
+                $camila_vg = array();
+                $file = CAMILA_WORKTABLES_DIR . '/' . $tableRealName . '.visibility.inc.php';
+                if (is_file($file)) {
+                    include $file;
+                }
+                $columns[$id] = array('personal' => $camila_vp[$id] ?? '', 'group' => $camila_vg[$id] ?? '');
+            }
+            if ($columns[$id][$type] === '') {
+                return '';
+            }
+            $value = $type === 'personal' ? $_CAMILA['user'] : $_CAMILA['user_group'];
+            return $columns[$id][$type] . '=' . $_CAMILA['db']->qstr($value);
+        }
+
+        private function addVisibility(string $whereClause, string $tableRealName): string
+        {
+            $visibility = $this->getVisibilityCondition($tableRealName);
+            if ($visibility === '') {
+                return $whereClause;
+            }
+            if (trim($whereClause) === '') {
+                return ' WHERE ' . $visibility . ' ';
+            }
+            return ' WHERE (' . substr(ltrim($whereClause), strlen('WHERE ')) . ') AND ' . $visibility . ' ';
+        }
+
+        /* Whether the current user may reach the record with this id. */
+        public function isRecordVisible(ReflectedTable $table, string $id): bool
+        {
+            if ($this->getVisibilityCondition($table->getRealName()) === '') {
+                return true;
+            }
+            return $this->selectSingle($table, array($table->getPk()->getName()), $id) !== null;
+        }
+
         public function selectSingle(ReflectedTable $table, array $columnNames, string $id) /*: ?array*/
         {
             $columnNames = $this->injectUuidColumns($table, $columnNames);
@@ -2960,6 +3014,7 @@ namespace Tqdev\PhpCrudApi\Database {
             $condition = $this->addMiddlewareConditions($tableName, $condition);
             $parameters = array();
             $whereClause = $this->conditions->getWhereClause($condition, $parameters);
+            $whereClause = $this->addVisibility($whereClause, $tableRealName);
             $sql = 'SELECT ' . $selectColumns . ' FROM "' . $tableRealName . '" ' . $whereClause;
             $stmt = $this->query($sql, $parameters);
             $record = $stmt->fetch() ?: null;
@@ -3003,14 +3058,7 @@ namespace Tqdev\PhpCrudApi\Database {
             $condition = $this->addMiddlewareConditions($tableName, $condition);
             $parameters = array();
             $whereClause = $this->conditions->getWhereClause($condition, $parameters);
-			global $_CAMILA;
-			if (isset($_CAMILA['visibility_filter'])) {
-				if (trim($whereClause)=='') {
-					$whereClause = ' WHERE ' . $_CAMILA['visibility_filter'] . ' ';
-				} else {
-					$whereClause = ' WHERE (' . substr($whereClause, strlen(' WHERE ')) . ') AND ' . $_CAMILA['visibility_filter'] . ' ';
-				}
-			}
+            $whereClause = $this->addVisibility($whereClause, $tableRealName);
             $sql = 'SELECT COUNT(*) FROM "' . $tableRealName . '"' . $whereClause;
             $stmt = $this->query($sql, $parameters);
             return $stmt->fetchColumn(0);
@@ -3043,14 +3091,7 @@ namespace Tqdev\PhpCrudApi\Database {
             $whereClause = $this->conditions->getWhereClause($condition, $parameters);
             $orderBy = $this->columns->getOrderBy($table, $columnOrdering);
             $offsetLimit = $this->columns->getOffsetLimit($offset, $limit);
-			global $_CAMILA;
-			if (isset($_CAMILA['visibility_filter'])) {
-				if (trim($whereClause)=='') {
-					$whereClause = ' WHERE ' . $_CAMILA['visibility_filter'] . ' ';
-				} else {
-					$whereClause = ' WHERE (' . substr($whereClause, strlen(' WHERE ')) . ') AND ' . $_CAMILA['visibility_filter'] . ' ';
-				}
-			}
+            $whereClause = $this->addVisibility($whereClause, $tableRealName);
 			if ($distinct) {
 				$orderBy = ' ORDER BY ' . $selectColumns;
 				$selectColumns = "DISTINCT ".$selectColumns;
@@ -3090,6 +3131,7 @@ namespace Tqdev\PhpCrudApi\Database {
 
             $parameters = array_values($columnValues);
             $whereClause = $this->conditions->getWhereClause($condition, $parameters);
+            $whereClause = $this->addVisibility($whereClause, $tableRealName);
             $sql = 'UPDATE "' . $tableRealName . '" SET ' . $updateColumns . $whereClause;
             $stmt = $this->query($sql, $parameters);
             return $stmt->rowCount();
@@ -3103,6 +3145,7 @@ namespace Tqdev\PhpCrudApi\Database {
             $condition = $this->addMiddlewareConditions($tableName, $condition);
             $parameters = array();
             $whereClause = $this->conditions->getWhereClause($condition, $parameters);
+            $whereClause = $this->addVisibility($whereClause, $tableRealName);
             $sql = 'DELETE FROM "' . $tableRealName . '" ' . $whereClause;
             $stmt = $this->query($sql, $parameters);
             return $stmt->rowCount();
@@ -3121,6 +3164,7 @@ namespace Tqdev\PhpCrudApi\Database {
             $condition = $this->addMiddlewareConditions($tableName, $condition);
             $parameters = array_values($columnValues);
             $whereClause = $this->conditions->getWhereClause($condition, $parameters);
+            $whereClause = $this->addVisibility($whereClause, $tableRealName);
             $sql = 'UPDATE "' . $tableRealName . '" SET ' . $updateColumns . $whereClause;
             $stmt = $this->query($sql, $parameters);
             return $stmt->rowCount();
@@ -4985,50 +5029,49 @@ namespace Tqdev\PhpCrudApi\Middleware {
 				global $_CAMILA;
 				$_CAMILA['user_group'] = $users[0]['grp'];
 				$_CAMILA['adm_user_group'] = ($_CAMILA['user_group'] == '' ? CAMILA_ADM_USER_GROUP : $_CAMILA['user_group']);
-                
-				if ($this->getProperty('driver', '') != '') {
-					$username = $users[0]['username'];
-					$tableName = $this->getProperty('usersTable', 'users');
-					$table2 = $this->reflection->getTable($tableName);
-					$usernameColumnName = $this->getProperty('usernameColumn', 'username');
-					$usernameColumn = $table2->getColumn($usernameColumnName);
-					$condition = new ColumnCondition($usernameColumn, 'eq', $username);
-					
-					$u2 = $this->db->selectAll($table2, $table2->getColumnNames(), $condition, $this->ordering->getDefaultColumnOrdering($table2), 0, 1);
-					if (count($u2) != 1) {
-						return $this->responder->error(ErrorCode::AUTHENTICATION_FAILED, $apiKey);
-					}
-					global $_CAMILA;
-					$_CAMILA['user'] = $u2[0]['username'];
-					$_CAMILA['user_id'] = $u2[0]['id'];
-					$_CAMILA['user_level'] = $u2[0]['level'];
-					$_CAMILA['user_group'] = $u2[0]['grp'];
-					$_CAMILA['user_visibility_type'] = $u2[0]['visibility_type'];
-					$_CAMILA['adm_user_group'] = ($_CAMILA['user_group'] == '' ? CAMILA_ADM_USER_GROUP : $_CAMILA['user_group']);
-					$_CAMILA['user_surname'] = $u2[0]['surname'];
-					$_CAMILA['user_name'] = $u2[0]['name'];
-					$_CAMILA['user_preferences'] = unserialize($u2[0]['preferences'], ['allowed_classes' => false]);
-					$_CAMILA['user_loggedin'] = 1;
-					$_CAMILA['skin'] = CAMILA_DEFAULT_JS_SKIN;
-					if ($_CAMILA['user_preferences']['c_sk'] != '')
-						$_CAMILA['skin'] = $_CAMILA['user_preferences']['c_sk'];
-					$_CAMILA['user_attrib_01'] = $u2[0]['attrib_01'];
-					$_CAMILA['user_attrib_02'] = $u2[0]['attrib_02'];
-					$_CAMILA['user_attrib_03'] = $u2[0]['attrib_03'];
-					$_CAMILA['user_attrib_04'] = $u2[0]['attrib_04'];
-					$_CAMILA['user_attrib_05'] = $u2[0]['attrib_05'];
-					$_CAMILA['user_attrib_06'] = $u2[0]['attrib_06'];
-					$_CAMILA['user_attrib_07'] = $u2[0]['attrib_07'];
-					$_CAMILA['user_attrib_08'] = $u2[0]['attrib_08'];
-					$_CAMILA['user_attrib_09'] = $u2[0]['attrib_09'];
-					$_CAMILA['user_attrib_10'] = $u2[0]['attrib_10'];
-					$_CAMILA['user_attrib_11'] = $u2[0]['attrib_11'];
-					$_CAMILA['user_attrib_12'] = $u2[0]['attrib_12'];
-					$_CAMILA['user_attrib_13'] = $u2[0]['attrib_13'];
-					$_CAMILA['user_attrib_14'] = $u2[0]['attrib_14'];
-					$_CAMILA['user_attrib_15'] = $u2[0]['attrib_15'];
+
+				// The user's row in the application's table says who is asking and what they may
+				// see (visibility_type): needed with a separate login database and without one.
+				$username = $users[0]['username'];
+				$tableName = $this->getProperty('usersTable', 'users');
+				$table2 = $this->reflection->getTable($tableName);
+				$usernameColumnName = $this->getProperty('usernameColumn', 'username');
+				$usernameColumn = $table2->getColumn($usernameColumnName);
+				$condition = new ColumnCondition($usernameColumn, 'eq', $username);
+				
+				$u2 = $this->db->selectAll($table2, $table2->getColumnNames(), $condition, $this->ordering->getDefaultColumnOrdering($table2), 0, 1);
+				if (count($u2) != 1) {
+					return $this->responder->error(ErrorCode::AUTHENTICATION_FAILED, $apiKey);
 				}
-                
+				$_CAMILA['user'] = $u2[0]['username'];
+				$_CAMILA['user_id'] = $u2[0]['id'];
+				$_CAMILA['user_level'] = $u2[0]['level'];
+				$_CAMILA['user_group'] = $u2[0]['grp'];
+				$_CAMILA['user_visibility_type'] = $u2[0]['visibility_type'];
+				$_CAMILA['adm_user_group'] = ($_CAMILA['user_group'] == '' ? CAMILA_ADM_USER_GROUP : $_CAMILA['user_group']);
+				$_CAMILA['user_surname'] = $u2[0]['surname'];
+				$_CAMILA['user_name'] = $u2[0]['name'];
+				$_CAMILA['user_preferences'] = unserialize((string) $u2[0]['preferences'], ['allowed_classes' => false]);
+				$_CAMILA['user_loggedin'] = 1;
+				$_CAMILA['skin'] = CAMILA_DEFAULT_JS_SKIN;
+				if (!empty($_CAMILA['user_preferences']['c_sk']))
+					$_CAMILA['skin'] = $_CAMILA['user_preferences']['c_sk'];
+				$_CAMILA['user_attrib_01'] = $u2[0]['attrib_01'];
+				$_CAMILA['user_attrib_02'] = $u2[0]['attrib_02'];
+				$_CAMILA['user_attrib_03'] = $u2[0]['attrib_03'];
+				$_CAMILA['user_attrib_04'] = $u2[0]['attrib_04'];
+				$_CAMILA['user_attrib_05'] = $u2[0]['attrib_05'];
+				$_CAMILA['user_attrib_06'] = $u2[0]['attrib_06'];
+				$_CAMILA['user_attrib_07'] = $u2[0]['attrib_07'];
+				$_CAMILA['user_attrib_08'] = $u2[0]['attrib_08'];
+				$_CAMILA['user_attrib_09'] = $u2[0]['attrib_09'];
+				$_CAMILA['user_attrib_10'] = $u2[0]['attrib_10'];
+				$_CAMILA['user_attrib_11'] = $u2[0]['attrib_11'];
+				$_CAMILA['user_attrib_12'] = $u2[0]['attrib_12'];
+				$_CAMILA['user_attrib_13'] = $u2[0]['attrib_13'];
+				$_CAMILA['user_attrib_14'] = $u2[0]['attrib_14'];
+				$_CAMILA['user_attrib_15'] = $u2[0]['attrib_15'];
+
                 $user = $users[0];
             } else {
                 $authenticationMode = $this->getProperty('mode', 'required');
@@ -8976,31 +9019,6 @@ namespace Tqdev\PhpCrudApi\Record {
         public function _list(string $tableName, array $params, $distinct = false, $distinctColumn = ''): ListDocument
         {
             $table = $this->reflection->getTable($tableName);
-			
-			if (str_starts_with($table->getRealName(), CAMILA_TABLE_WORKP)) {
-				$wtId = substr($table->getRealName(), strlen(CAMILA_TABLE_WORKP));
-				global $_CAMILA;
-
-				if ($_CAMILA['user_visibility_type'] == 'personal') {
-					require_once(CAMILA_WORKTABLES_DIR . '/' . CAMILA_TABLE_WORKP . $wtId . '.visibility.inc.php');
-					if (preg_match('/(\d+)$/', CAMILA_TABLE_WORKP . $wtId, $matches)) {
-						$wd = $matches[1];
-						if (array_key_exists($wd, $camila_vp)) {
-							$_CAMILA['visibility_filter'] = $camila_vp[$wd] . '=' . $_CAMILA['db']->qstr($_CAMILA['user']);
-						}
-					}	
-				}
-
-				if ($_CAMILA['user_visibility_type'] == 'group') {
-					require_once(CAMILA_WORKTABLES_DIR . '/' . CAMILA_TABLE_WORKP . $wtId . '.visibility.inc.php');
-					if (preg_match('/(\d+)$/', CAMILA_TABLE_WORKP . $wtId, $matches)) {
-						$wd = $matches[1];
-						if (array_key_exists($wd, $camila_vg)) {
-							$_CAMILA['visibility_filter'] = $camila_vg[$wd] . '=' . $_CAMILA['db']->qstr($_CAMILA['user_group']);
-						}
-					}
-				}
-			}
 
             $this->joiner->addMandatoryColumns($table, $params);
             $columnNames = $this->columns->getNames($table, true, $params);
@@ -9694,6 +9712,8 @@ namespace Tqdev\PhpCrudApi {
 	class CamilaAttachmentController {
 
 		private $responder;
+		private $db;
+		private $reflection;
 		private $storageDir;
 
 		public function __construct(Router $router, Responder $responder, GenericDB $db, ReflectionService $reflection, Cache $cache)
@@ -9704,6 +9724,8 @@ namespace Tqdev\PhpCrudApi {
 			$router->register('DELETE', '/attachments/*/*', array($this, 'remove'));
 			$router->register('GET', '/attachments/*', array($this, 'listIds'));
 			$this->responder = $responder;
+			$this->db = $db;
+			$this->reflection = $reflection;
 			$this->storageDir = rtrim(CAMILA_FM_ROOTDIR, '/\\') . DIRECTORY_SEPARATOR . 'attachments';
 		}
 
@@ -9724,6 +9746,13 @@ namespace Tqdev\PhpCrudApi {
 			return (bool) preg_match('/^[a-zA-Z0-9_-]+$/', $id);
 		}
 
+		// An attachment is of a record: whoever cannot see the record cannot reach it.
+		private function isHidden(string $table, string $id): bool
+		{
+			return $this->reflection->hasTable($table)
+				&& !$this->db->isRecordVisible($this->reflection->getTable($table), $id);
+		}
+
 		public function upload(ServerRequestInterface $request): ResponseInterface
 		{
 			$table = RequestUtils::getPathSegment($request, 2);
@@ -9733,6 +9762,9 @@ namespace Tqdev\PhpCrudApi {
 			$id    = RequestUtils::getPathSegment($request, 3);
 			if (!$this->validateId($id)) {
 				return ResponseFactory::fromObject(400, ['message' => 'Invalid record id'], JSON_UNESCAPED_UNICODE);
+			}
+			if ($this->isHidden($table, $id)) {
+				return ResponseFactory::fromObject(404, ['message' => 'Attachment not found'], JSON_UNESCAPED_UNICODE);
 			}
 
 			$uploadedFiles = $request->getUploadedFiles();
@@ -9783,6 +9815,9 @@ namespace Tqdev\PhpCrudApi {
 			$id    = RequestUtils::getPathSegment($request, 3);
 			if (!$this->validateId($id)) {
 				return ResponseFactory::fromObject(400, ['message' => 'Invalid record id'], JSON_UNESCAPED_UNICODE);
+			}
+			if ($this->isHidden($table, $id)) {
+				return ResponseFactory::fromObject(404, ['message' => 'Attachment not found'], JSON_UNESCAPED_UNICODE);
 			}
 
 			$dir      = $this->storageDir . DIRECTORY_SEPARATOR . $table;
@@ -9836,6 +9871,9 @@ namespace Tqdev\PhpCrudApi {
 			if (!$this->validateId($id)) {
 				return ResponseFactory::fromStatus(404);
 			}
+			if ($this->isHidden($table, $id)) {
+				return ResponseFactory::fromObject(404, ['message' => 'Attachment not found'], JSON_UNESCAPED_UNICODE);
+			}
 			$dir      = $this->storageDir . DIRECTORY_SEPARATOR . $table;
 			$binPath  = $dir . DIRECTORY_SEPARATOR . $id . '.bin';
 			$metaPath = $dir . DIRECTORY_SEPARATOR . $id . '.meta';
@@ -9867,6 +9905,9 @@ namespace Tqdev\PhpCrudApi {
 					continue;
 				}
 				$id       = $entry->getBasename('.bin');
+				if ($this->isHidden($table, $id)) {
+					continue;
+				}
 				$metaPath = $dir . DIRECTORY_SEPARATOR . $id . '.meta';
 				$mime     = file_exists($metaPath) ? trim(file_get_contents($metaPath)) : 'application/octet-stream';
 				$ids[]    = ['id' => $id, 'mime' => $mime, 'ext' => $this->mimeToExt($mime)];
@@ -9883,6 +9924,9 @@ namespace Tqdev\PhpCrudApi {
 			}
 			$id    = RequestUtils::getPathSegment($request, 3);
 			if (!$this->validateId($id)) {
+				return ResponseFactory::fromObject(404, ['message' => 'Attachment not found'], JSON_UNESCAPED_UNICODE);
+			}
+			if ($this->isHidden($table, $id)) {
 				return ResponseFactory::fromObject(404, ['message' => 'Attachment not found'], JSON_UNESCAPED_UNICODE);
 			}
 

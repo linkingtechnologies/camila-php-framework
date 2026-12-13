@@ -129,3 +129,64 @@ test('api: parallel writes', function (TestApp $app) {
     same($rounds * 24, $app->value("SELECT COUNT(*) FROM $table"), 'rows saved');
     same($rounds * 24, $app->value("SELECT COUNT(DISTINCT id) FROM $table"), 'ids used twice');
 }, array('adodb' => true));
+
+test('api: group visibility holds for lists and for single records', function (TestApp $app) {
+    $v = $app->visitor();
+    $table = $app->table('worktable1');
+    $mine = $v->api('POST', 'records/rubrica', array('nominativo' => 'mine', 'titolo' => 'ORG-A'), ADMIN)->json();
+    $theirs = $v->api('POST', 'records/rubrica', array('nominativo' => 'theirs', 'titolo' => 'ORG-B'), ADMIN)->json();
+
+    // what a worktable with a "VG" column generates: here the column is "titolo"
+    $file = "{$app->dir}/var/worktables/$table.visibility.inc.php";
+    $original = file_get_contents($file);
+    file_put_contents($file, "<?php\n\$camila_vg=[];\n\$camila_vp=[];\n\$camila_vg['1']='titolo';\n");
+    $app->sql('UPDATE ' . $app->table('camila_users')
+        . " SET grp='ORG-A', visibility_type='group' WHERE username='oper1'");
+
+    $attachments = "{$app->dir}/var/files/attachments/rubrica";
+    if (!is_dir($attachments)) {
+        mkdir($attachments, 0700, true);
+    }
+    foreach (array($mine, $theirs) as $id) {
+        file_put_contents("$attachments/$id.bin", 'x');
+        file_put_contents("$attachments/$id.meta", 'image/png');
+    }
+
+    try {
+        $who = $v->api('GET', 'whoami', null, OPERATOR)->json();
+        same('group', $who['visibilityType'], 'the API does not know the visibility of the user');
+        same('oper1', $who['user'], 'the API does not know who the user is');
+
+        $list = $v->api('GET', 'records/rubrica?include=titolo', null, OPERATOR)->json();
+        same(array('ORG-A'), array_column($list['records'], 'titolo'), 'list');
+        $values = $v->api('GET', 'records/rubrica/distinct/titolo', null, OPERATOR)->json();
+        same(array('ORG-A'), array_column($values['records'], 'titolo'), 'distinct values');
+
+        same(200, $v->api('GET', "records/rubrica/$mine", null, OPERATOR)->status, 'read own record');
+        same(404, $v->api('GET', "records/rubrica/$theirs", null, OPERATOR)->status, 'read by id');
+
+        same('1', trim($v->api('PUT', "records/rubrica/$mine", array('nominativo' => 'kept'), OPERATOR)->body),
+            'update own record');
+        same('0', trim($v->api('PUT', "records/rubrica/$theirs", array('nominativo' => 'changed'), OPERATOR)->body),
+            'update by id');
+        same('theirs', strtolower($app->value("SELECT nominativo FROM $table WHERE id=$theirs")),
+            'the record of another group was changed');
+
+        same('0', trim($v->api('DELETE', "records/rubrica/$theirs", null, OPERATOR)->body), 'delete by id');
+        same(1, (int) $app->value("SELECT COUNT(*) FROM $table WHERE id=$theirs"),
+            'the record of another group was deleted');
+
+        same(200, $v->api('GET', "attachments/rubrica/$mine", null, OPERATOR)->status, 'own attachment');
+        same(404, $v->api('GET', "attachments/rubrica/$theirs", null, OPERATOR)->status, 'attachment by id');
+        same(404, $v->api('DELETE', "attachments/rubrica/$theirs", null, OPERATOR)->status, 'attachment removal');
+        check(is_file("$attachments/$theirs.bin"), 'the attachment of another group was removed');
+        $ids = $v->api('GET', 'attachments/rubrica', null, OPERATOR)->json();
+        same(array((string) $mine), array_column($ids['ids'], 'id'), 'attachment list');
+
+        same(200, $v->api('GET', "records/rubrica/$theirs", null, ADMIN)->status,
+            'a user with full visibility lost access');
+    } finally {
+        file_put_contents($file, $original);
+        remove_tree($attachments, true);
+    }
+}, array('quick' => true, 'adodb' => true));
