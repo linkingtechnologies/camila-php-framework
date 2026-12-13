@@ -191,8 +191,8 @@ export async function MyView({ client, html, render, root }) {
 
 * **Every import of a plugin file is dynamic and versioned**
   (`await import(`../shared/x.js?v=${VERSION}`)`). A static `import` carries no version, so the browser
-  keeps serving the old file.
-* The view receives `client`, `html`, `render` and `root`. It does not import lit-html and does not check
+  keeps serving the old file. (`app-boot.js` still imports `no-pull-refresh.js` statically.)
+* The view receives `state`, `client`, `html`, `render` and `root`. It does not import lit-html and does not check
   `WorkTableClient` again.
 * It returns the first template and owns every later render, into the `root` it was given.
 * A load must not finish before that first template is painted, or it is overwritten: `await` it before
@@ -421,7 +421,7 @@ Each plugin has its own user guides and manual, built the same way.
 | `docs/guide/guide.json` | index: languages, default language, guides in order |
 | `views/shared/guide.js`, `guide.php` | the "?" panel and the full manual |
 | `docs/check-guides.php` | drift check |
-| `docs/build-guide.php` | check, then `docs/<lang>/manual.odt` (generated: do not edit) |
+| `docs/build-guide.php` | check, then `docs/<lang>/manual.odt` (generated: do not edit); not in preaccreditamenti |
 
 * A change the operator sees (label, button, step, field) updates spec and guides in the same change, then
   `php docs/build-guide.php`. Internal changes do not touch the guides. If a guide cannot be updated, say so

@@ -210,4 +210,67 @@ test('api: a filter that cannot be applied is refused, not ignored', function (T
     }
     $response = $list('filter=');
     same(200, $response->status, "an empty filter is no filter: $response->body");
+    foreach (array('filter=nope,eq,1', 'filter=nope,is', 'filter1=id,eq,1&filter2=nope,eq,1') as $query) {
+        $response = $list($query);
+        same(404, $response->status, "$query: $response->body");
+        $body = json_decode($response->body, true);
+        same(1005, $body['code'] ?? null, $query);
+        same("Column 'nope' not found", $body['message'] ?? null, $query);
+    }
+    $response = $visitor->api('GET', 'records/rubrica/distinct/nope', null, 'token-admin1');
+    same(404, $response->status, "distinct: $response->body");
+    same(1005, json_decode($response->body, true)['code'] ?? null, 'distinct');
+    $response = $visitor->api('GET', 'records/rubrica/distinct/nominativo', null, 'token-admin1');
+    same(200, $response->status, "distinct: $response->body");
+}, array('quick' => true, 'adodb' => true));
+
+test('api: a column selection that leaves nothing is refused with a clear error', function (TestApp $app) {
+    $visitor = $app->visitor();
+    $get = fn (string $path) => $visitor->api('GET', "records/rubrica$path", null, 'token-admin1');
+    $id = (int) $visitor->api('POST', 'records/rubrica', array('nominativo' => 'Anna'), 'token-admin1')->body;
+    $refused = array(
+        '?include=nope' => array(404, 1005, "Column 'nope' not found"),
+        '?include=nope,altro.nome' => array(404, 1005, "Column 'nope, altro.nome' not found"),
+        "/$id?include=nope" => array(404, 1005, "Column 'nope' not found"),
+        '/distinct/nominativo?include=nope' => array(404, 1005, "Column 'nope' not found"),
+        '?include=' => array(422, 1013, "Input validation failed for 'include and exclude select no column'"),
+        '?include=id&exclude=id' => array(422, 1013, "Input validation failed for 'include and exclude select no column'"),
+    );
+    foreach ($refused as $path => [$status, $code, $message]) {
+        $response = $get($path);
+        same($status, $response->status, "$path: $response->body");
+        $body = json_decode($response->body, true);
+        same($code, $body['code'] ?? null, $path);
+        same($message, $body['message'] ?? null, $path);
+    }
+    // a column that exists is enough: the unknown ones are still ignored
+    foreach (array('?include=id,nope', "/$id?include=id,nope", '?include=*', '?include=rubrica.id', '?exclude=nope') as $path) {
+        $response = $get($path);
+        same(200, $response->status, "$path: $response->body");
+    }
+}, array('quick' => true, 'adodb' => true));
+
+test('api: distinct follows the order and counts the values', function (TestApp $app) {
+    foreach (array(array(), array('CAMILA_APPLICATION_UUID_ENABLED')) as $flags) {
+        $app->reset($flags);
+        $mode = $flags ? 'uuid' : 'numeric';
+        $v = $app->visitor();
+        foreach (array('b', 'a', 'c', 'a', null) as $i => $title) {
+            $v->api('POST', 'records/rubrica', array('nominativo' => "N$i", 'titolo' => $title), ADMIN);
+        }
+        $get = function (string $query) use ($v) {
+            return $v->api('GET', "records/rubrica/distinct/titolo$query", null, ADMIN)->json();
+        };
+        $values = fn (array $answer) => array_column($answer['records'], 'titolo');
+
+        same(array(null, 'a', 'b', 'c'), $values($get('')), "$mode: ascending by default");
+        same(array('c', 'b', 'a', null), $values($get('?order=titolo,desc')), "$mode: descending");
+        same(array(null, 'a', 'b', 'c'), $values($get('?order=nominativo,desc')), "$mode: another column");
+
+        $page = $get('?order=titolo,desc&page=1,2');
+        same(array('c', 'b'), $values($page), "$mode: first page");
+        same(4, $page['results'], "$mode: results are the values, the empty one included");
+        same(array('a', null), $values($get('?order=titolo,desc&page=2,2')), "$mode: second page");
+        same(2, $get('?filter=titolo,in,a,b&page=1,10')['results'], "$mode: results with a filter");
+    }
 }, array('quick' => true, 'adodb' => true));

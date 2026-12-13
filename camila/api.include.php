@@ -1792,6 +1792,9 @@ namespace Tqdev\PhpCrudApi\Controller {
             if (!$this->service->hasTable($table)) {
                 return $this->responder->error(ErrorCode::TABLE_NOT_FOUND, $table);
             }
+            if (!$this->service->hasColumn($table, $column)) {
+                return $this->responder->error(ErrorCode::COLUMN_NOT_FOUND, $column);
+            }
 			return $this->responder->success($this->service->_list($table, $params, true, $column));
         }
 
@@ -3051,7 +3054,7 @@ namespace Tqdev\PhpCrudApi\Database {
             return $records;
         }
 
-        public function selectCount(ReflectedTable $table, Condition $condition): int
+        public function selectCount(ReflectedTable $table, Condition $condition, array $distinctColumns = array()): int
         {
             $tableName = $table->getName();
             $tableRealName = $table->getRealName();
@@ -3059,7 +3062,12 @@ namespace Tqdev\PhpCrudApi\Database {
             $parameters = array();
             $whereClause = $this->conditions->getWhereClause($condition, $parameters);
             $whereClause = $this->addVisibility($whereClause, $tableRealName);
-            $sql = 'SELECT COUNT(*) FROM "' . $tableRealName . '"' . $whereClause;
+            $from = '"' . $tableRealName . '"' . $whereClause;
+            if ($distinctColumns) {
+                // a subquery, because COUNT(DISTINCT column) would leave out the empty value
+                $from = '(SELECT DISTINCT ' . $this->columns->getSelect($table, $distinctColumns) . ' FROM ' . $from . ') AS t';
+            }
+            $sql = 'SELECT COUNT(*) FROM ' . $from;
             $stmt = $this->query($sql, $parameters);
             return $stmt->fetchColumn(0);
         }
@@ -3082,7 +3090,12 @@ namespace Tqdev\PhpCrudApi\Database {
             if ($limit == 0) {
                 return array();
             }
-            $columnNames = $this->injectUuidColumns($table, $columnNames);
+            // Camila: the id and uuid added in UUID mode would make every row distinct
+            $pk = $table->getPk();
+            $perRecord = !$distinct || ($pk && in_array($pk->getName(), $columnNames));
+            if ($perRecord) {
+                $columnNames = $this->injectUuidColumns($table, $columnNames);
+            }
             $selectColumns = $this->columns->getSelect($table, $columnNames);
             $tableName = $table->getName();
             $tableRealName = $table->getRealName();
@@ -3093,7 +3106,7 @@ namespace Tqdev\PhpCrudApi\Database {
             $offsetLimit = $this->columns->getOffsetLimit($offset, $limit);
             $whereClause = $this->addVisibility($whereClause, $tableRealName);
 			if ($distinct) {
-				$orderBy = ' ORDER BY ' . $selectColumns;
+				$orderBy = $this->getDistinctOrderBy($columnNames, $columnOrdering);
 				$selectColumns = "DISTINCT ".$selectColumns;
 			}
             $sql = 'SELECT ' . $selectColumns . ' FROM "' . $tableRealName . '"' . $whereClause . $orderBy . $offsetLimit;
@@ -3101,8 +3114,25 @@ namespace Tqdev\PhpCrudApi\Database {
             $records = $stmt->fetchAll();
             $records = $this->mapRecords($tableRealName, $records);
             $this->converter->convertRecords($table, $columnNames, $records);
-            $records = $this->remapWorktableIds($table, $records);
+            if ($perRecord) {
+                $records = $this->remapWorktableIds($table, $records);
+            }
             return $records;
+        }
+
+        // Camila: SELECT DISTINCT can only be sorted by what it returns, hence by position. A direction asked
+        // for one of those columns is followed, ordering by any other column is ignored.
+        private function getDistinctOrderBy(array $columnNames, array $columnOrdering): string
+        {
+            $directions = array();
+            foreach ($columnOrdering as list($columnName, $direction)) {
+                $directions[$columnName] = $direction;
+            }
+            $results = array();
+            foreach (array_values($columnNames) as $i => $columnName) {
+                $results[] = ($i + 1) . ' ' . ($directions[$columnName] ?? 'ASC');
+            }
+            return ' ORDER BY ' . implode(',', $results);
         }
 
 		//888
@@ -8242,10 +8272,13 @@ namespace Tqdev\PhpCrudApi\Record\Condition {
             }
             $parts = explode(',', $value, 3);
             if (count($parts) < 2) {
-                throw new InvalidFilterException('filter without operator: ' . $value);
+                throw new InvalidQueryException('filter without operator: ' . $value);
             }
             if (count($parts) < 3) {
                 $parts[2] = '';
+            }
+            if (!$table->hasColumn($parts[0])) {
+                throw new InvalidQueryException($parts[0], \Tqdev\PhpCrudApi\Record\ErrorCode::COLUMN_NOT_FOUND);
             }
             $field = $table->getColumn($parts[0]);
             $command = $parts[1];
@@ -8270,7 +8303,7 @@ namespace Tqdev\PhpCrudApi\Record\Condition {
                 }
             }
             if ($condition instanceof NoCondition) {
-                throw new InvalidFilterException('filter operator ' . $parts[1]);
+                throw new InvalidQueryException('filter operator ' . $parts[1]);
             }
             if ($negate) {
                 $condition = $condition->_not();
@@ -8280,10 +8313,10 @@ namespace Tqdev\PhpCrudApi\Record\Condition {
     }
 }
 
-// Camila: see Condition::fromString
+// Camila: a query parameter that cannot be applied
 namespace Tqdev\PhpCrudApi\Record\Condition {
 
-    class InvalidFilterException extends \InvalidArgumentException
+    class InvalidQueryException extends \InvalidArgumentException
     {
     }
 }
@@ -8425,8 +8458,10 @@ namespace Tqdev\PhpCrudApi\Record\Document {
         public static function fromException(\Throwable $exception, bool $debug)
         {
             $document = new ErrorDocument(new ErrorCode(ErrorCode::ERROR_NOT_FOUND), $exception->getMessage(), null);
-            if ($exception instanceof \Tqdev\PhpCrudApi\Record\Condition\InvalidFilterException) {
-                $document = new ErrorDocument(new ErrorCode(ErrorCode::INPUT_VALIDATION_FAILED), $exception->getMessage(), null);
+            if ($exception instanceof \Tqdev\PhpCrudApi\Record\Condition\InvalidQueryException) {
+                // the exception carries the error code when it is not a plain validation failure
+                $code = $exception->getCode() ?: ErrorCode::INPUT_VALIDATION_FAILED;
+                $document = new ErrorDocument(new ErrorCode($code), $exception->getMessage(), null);
             }
             if ($exception instanceof \PDOException) {
                 if (strpos(strtolower($exception->getMessage()), 'duplicate') !== false) {
@@ -8976,6 +9011,11 @@ namespace Tqdev\PhpCrudApi\Record {
             return $this->reflection->getType($table);
         }
 
+        public function hasColumn(string $table, string $column): bool
+        {
+            return $this->reflection->getTable($table)->hasColumn($column);
+        }
+
         public function beginTransaction() /*: void*/
         {
             $this->db->beginTransaction();
@@ -8991,6 +9031,29 @@ namespace Tqdev\PhpCrudApi\Record {
             $this->db->rollBackTransaction();
         }
 
+        // Camila: with no column left the query would fail with an unreadable database error.
+        // Unknown names are still ignored as long as one column is selected.
+        private function checkSelectedColumns(\Tqdev\PhpCrudApi\Column\Reflection\ReflectedTable $table, array $columnNames, array $params) /*: void*/
+        {
+            if ($columnNames) {
+                return;
+            }
+            $unknown = array();
+            if (isset($params['include'][0])) {
+                $prefix = $table->getName() . '.';
+                foreach (explode(',', $params['include'][0]) as $name) {
+                    $column = str_starts_with($name, $prefix) ? substr($name, strlen($prefix)) : $name;
+                    if ($column !== '' && !str_contains($column, '*') && !$table->hasColumn($column)) {
+                        $unknown[] = $name;
+                    }
+                }
+            }
+            if ($unknown) {
+                throw new \Tqdev\PhpCrudApi\Record\Condition\InvalidQueryException(implode(', ', $unknown), ErrorCode::COLUMN_NOT_FOUND);
+            }
+            throw new \Tqdev\PhpCrudApi\Record\Condition\InvalidQueryException('include and exclude select no column');
+        }
+
         public function create(string $tableName, /* object */ $record, array $params) /*: ?int*/
         {
             $this->sanitizeRecord($tableName, $record, '');
@@ -9004,6 +9067,7 @@ namespace Tqdev\PhpCrudApi\Record {
             $table = $this->reflection->getTable($tableName);
             $this->joiner->addMandatoryColumns($table, $params);
             $columnNames = $this->columns->getNames($table, true, $params);
+            $this->checkSelectedColumns($table, $columnNames, $params);
             $record = $this->db->selectSingle($table, $columnNames, $id);
             if ($record == null) {
                 return null;
@@ -9053,6 +9117,7 @@ namespace Tqdev\PhpCrudApi\Record {
 				}
 				$columnNames = $this->columns->getNames($table, true, $params);
 			}
+            $this->checkSelectedColumns($table, $columnNames, $params);
             $condition = $this->filters->getCombinedConditions($table, $params);
             $columnOrdering = $this->ordering->getColumnOrdering($table, $params);
             if (!$this->pagination->hasPage($params)) {
@@ -9062,7 +9127,7 @@ namespace Tqdev\PhpCrudApi\Record {
             } else {
                 $offset = $this->pagination->getPageOffset($params);
                 $limit = $this->pagination->getPageLimit($params);
-                $count = $this->db->selectCount($table, $condition);
+                $count = $this->db->selectCount($table, $condition, $distinct ? $columnNames : array());
             }
 
             $records = $this->db->selectAll($table, $columnNames, $condition, $columnOrdering, $offset, $limit, $distinct, $distinctColumn);

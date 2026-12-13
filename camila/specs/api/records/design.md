@@ -89,17 +89,19 @@ List records with optional filtering, sorting, pagination, and column selection.
 | `exclude` | string | Comma-separated column names to omit |
 | `order` | string (repeatable) | `column,asc` or `column,desc` |
 | `size` | int | Max records to return (default: all) |
-| `page` | int | Page number (1-based); requires `size` |
+| `page` | string | `number` or `number,pageSize`, 1-based (page size 20 when not given) |
 
 **Response (200):**
 
 ```json
 {
   "records": [
-    { "id": "abc", "nome": "Mario", "data-inizio": "2025-06-01" }
+    { "id": 100000, "nome": "Mario", "data-inizio": "2025-06-01" }
   ]
 }
 ```
+
+With `page` the response also has `results`, the number of matching records.
 
 ### Filter operators
 
@@ -124,6 +126,12 @@ An unknown operator (for example `gte` or `lte`) is refused with `422`, code `10
 (`Input validation failed for 'filter operator gte'`). Frameworks before 2026-12-13 drop the condition
 instead, and return unfiltered rows.
 
+A filter without an operator (`filter=nome`) is refused in the same way
+(`Input validation failed for 'filter without operator: nome'`). An empty `filter=` is no filter.
+
+A filter, or `distinct/{column}`, on a column that does not exist answers `404`, code `1005`
+(`Column 'nope' not found`).
+
 ### AND filters (all must match)
 
 ```
@@ -147,8 +155,10 @@ GET /records/volontari?order=cognome,asc&order=nome,asc
 ### Pagination
 
 ```
-GET /records/volontari?size=50&page=2
+GET /records/volontari?page=2,50
 ```
+
+This is records 51-100. `size` does not set the page size: it caps the number of records returned.
 
 ### Column selection
 
@@ -156,6 +166,10 @@ GET /records/volontari?size=50&page=2
 GET /records/volontari?include=id,cognome,nome,organizzazione
 GET /records/volontari?exclude=note,payload
 ```
+
+Unknown names are ignored as long as one column is left. A selection with no column answers `404`, code
+`1005`, naming the unknown columns (`Column 'nope' not found`), or `422`, code `1013`, when there is nothing
+to name (`include=`, or `exclude` removing all of `include`). The same applies to reading a single record.
 
 ---
 
@@ -166,7 +180,7 @@ Read a single record by primary key.
 **Response (200):**
 
 ```json
-{ "id": "abc", "nome": "Mario", "cognome": "Rossi" }
+{ "id": 100000, "nome": "Mario", "cognome": "Rossi" }
 ```
 
 **Errors:** `404` if not found.
@@ -213,13 +227,16 @@ Update a record. Only the columns in the body are changed; send `null` to empty 
 
 Delete a record by primary key.
 
-**Response (200):** number of deleted rows (always `1`).
+**Response (200):** number of deleted rows: `0` when there is no such record, or the user may not see it.
 
 ---
 
 ## GET /records/{table}/distinct/{column}
 
-Return distinct (unique) values for a single column. Supports the same `filter`, `order`, `size`, `page` query params as the list endpoint.
+Return distinct (unique) values for a single column. Supports the `filter`, `order`, `size` and `page` query params of the list endpoint. The values are sorted
+ascending unless `order={column},desc`; ordering by another column is ignored. With `page`, `results` is the
+number of distinct values, the empty one included. Frameworks before 2026-12-13 ignore `order`, count the
+records in `results`, and in UUID mode answer one row per record.
 
 **Response (200):**
 

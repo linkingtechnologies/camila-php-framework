@@ -38,15 +38,15 @@ Each table method exists in two forms: `client.table(name).list(query)` and `cli
 | `remove(id)` | number of rows |
 | `describe(query)` | `{ name, type, columns }`, see [Describe](#describe) |
 | `permissions(query)` | `{ table, id, can: { create, read, update, delete } }` |
-| `sequence(query)` | the next id of the table |
-| `distinct(column, query)` | `{ records: [...] }` with one row per value |
+| `sequence(query)` | `{ table, id }`, where `id` is the next id of the table |
+| `distinct(column, query)` | `{ records: [...] }` with one row per value, ascending unless `order` asks `desc` for that column |
 | `uploadAttachment(id, file)`, `fetchAttachment(id)`, `hasAttachment(id)`, `listAttachments()`, `deleteAttachment(id)`, `attachmentUrl(id)` | see [Attachments](#attachments) |
 
 Methods without a table:
 
 | Method | What it does |
 |---|---|
-| `tables(query)` | visible tables. `{ metadata: "1" }` adds `id` and `short_title`; `{ metadata: "1", count: "1" }` adds `count` |
+| `tables(query)` | `{ tables: [name, …] }`, the visible tables. With `{ metadata: "1" }` each one is `{ name, id, short_title }`; with `{ metadata: "1", count: "1" }` also `count` |
 | `importTable(name, filepath, sheet)` | imports a spreadsheet already on the server (path relative to the application). Administrators only |
 | `importTableUpload(name, file, sheet)` | imports a `File` chosen in the browser. Administrators only. Both imports answer `{ status, imported, failed, total }`; `sheet` is zero based |
 | `call(method, path, body, query)` | any other route under `baseUrl`, e.g. a [plugin endpoint](../framework/plugin-endpoints.md) or `GET /whoami` |
@@ -70,6 +70,9 @@ client.table("items").list({
 
 **Anything else is silently ignored.** `filter: { status: "active" }` returns the whole table.
 
+In `include`, unknown names are ignored too, unless no column is left: then the request is refused (an
+empty array included).
+
 ## Filter operators
 
 | Operator | Meaning | Values |
@@ -86,7 +89,9 @@ client.table("items").list({
 Two traps:
 
 * **`gte` and `lte` are not operators.** Use `ge` and `le`. An unknown operator is refused with `422`
-  (code `1013`); frameworks before 2026-12-13 return the whole table instead.
+  (code `1013`), and so is a filter without an operator; frameworks before 2026-12-13 return the whole table
+  instead.
+  A filter or `distinct()` on a column that does not exist is refused with `404` (code `1005`).
 * **`is` ignores its value.** `filter(col, "is", "notnull")` returns the rows where `col` *is* NULL.
   Use `filter(col, "nis")`.
 
@@ -107,10 +112,13 @@ Besides the physical columns, `describe()` returns the worktable configuration o
 | Key | Meaning |
 |---|---|
 | `name` | the public name of the column |
-| `type` | the Camila field type; the SQL type is in `dbType` |
+| `type` | the Camila field type, **an empty string for a plain text field**; the SQL type is then in `dbType` |
 | `sequence` | the column order set on the worktable |
 | `options` | the value list of a list column |
 | `label` | present only when the framework adds the configuration |
+
+A column without worktable configuration, such as `id` or `uuid`, has only the database description
+(`name`, `type`, `length`, `nullable`, `pk`). `default` and `options` appear only when they are set.
 
 ## Attachments
 
@@ -139,6 +147,7 @@ A non-2xx answer rejects with an `Error`:
 | `err.status` | `403` |
 | `err.payload` | the API answer, `{ code, message }`, or text when it is not JSON |
 
-A timeout rejects with `err.name === "AbortError"` and no `status`. `hasAttachment()` resolves to `false`
-when there is no attachment. How a page handles these:
+A timeout rejects with `err.name === "AbortError"` and no `status`. A failed `fetchAttachment()` has no
+`payload`. `hasAttachment()` does not reject: it resolves to `false` for any status but 200, so a missing
+attachment, a refused permission and a lost session look the same. How a page handles these:
 [plugin SPA guidelines](../framework/plugin-spa-guidelines.md#10-errors-and-session).
