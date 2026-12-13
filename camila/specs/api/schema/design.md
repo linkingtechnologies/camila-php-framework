@@ -62,20 +62,32 @@ api.table('volontari').describe();
 
 ## GET /permissions/{table}
 
-Returns the CRUD permissions the current user has on a table.
+Returns what the current user may do with a table. Administrators can do everything; for the others
+the rules are the sheet settings *allow insert*, *allow changes* and *allow deletion*. Reading is
+always allowed (which records are seen is decided by group visibility).
 
 **Response (200):**
 
 ```json
 {
-  "volontari": {
-    "select": true,
-    "insert": true,
-    "update": true,
-    "delete": false
-  }
+  "table": "volontari",
+  "id": "3",
+  "can": { "create": true, "read": true, "update": true, "delete": false }
 }
 ```
+
+**The records API enforces the same rules**, whatever the client: a refused write answers `403`.
+
+| Request | Needs |
+|---|---|
+| `POST /records/{table}` | `create` |
+| `PUT`, `PATCH /records/{table}/{id}` | `update` |
+| `DELETE /records/{table}/{id}` | `delete` |
+| `POST /attachments/{table}/{id}` | `update`, or `create` when the record has no attachment yet |
+| `DELETE /attachments/{table}/{id}` | `update` |
+
+The MCP tools go through the same routes. Plugin routes (`api/handlers.inc.php`) write on their own and
+have to check for themselves.
 
 **WorkTableClient:**
 

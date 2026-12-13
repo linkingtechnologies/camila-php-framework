@@ -18,6 +18,8 @@ $app = new CamilaApp();
 $app->db = $_CAMILA['db'];
 $app->lang = 'it';
 $app->resetTables(CAMILA_TABLES_DIR);
+// the fixture is in Italian: without this its "Sì" flags are not recognized
+$_CAMILA['worktable_configurator_force_lang'] = 'it';
 $app->resetWorkTables($argv[1]);
 
 // two known users: an administrator (level 1) and an ordinary one (level 5)

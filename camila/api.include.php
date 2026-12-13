@@ -1862,6 +1862,9 @@ namespace Tqdev\PhpCrudApi\Controller {
             if ($this->service->getType($table) != 'table') {
                 return $this->responder->error(ErrorCode::OPERATION_NOT_SUPPORTED, __FUNCTION__);
             }
+            if (!$this->service->isAllowed($table, 'create')) {
+                return $this->responder->error(ErrorCode::OPERATION_FORBIDDEN, 'create');
+            }
             $record = $request->getParsedBody();
             if ($record === null) {
                 return $this->responder->error(ErrorCode::HTTP_MESSAGE_NOT_READABLE, '');
@@ -1886,6 +1889,9 @@ namespace Tqdev\PhpCrudApi\Controller {
             }
             if ($this->service->getType($table) != 'table') {
                 return $this->responder->error(ErrorCode::OPERATION_NOT_SUPPORTED, __FUNCTION__);
+            }
+            if (!$this->service->isAllowed($table, 'update')) {
+                return $this->responder->error(ErrorCode::OPERATION_FORBIDDEN, 'update');
             }
             $id = RequestUtils::getPathSegment($request, 3);
             $params = RequestUtils::getParams($request);
@@ -1920,6 +1926,9 @@ namespace Tqdev\PhpCrudApi\Controller {
             if ($this->service->getType($table) != 'table') {
                 return $this->responder->error(ErrorCode::OPERATION_NOT_SUPPORTED, __FUNCTION__);
             }
+            if (!$this->service->isAllowed($table, 'delete')) {
+                return $this->responder->error(ErrorCode::OPERATION_FORBIDDEN, 'delete');
+            }
             $id = RequestUtils::getPathSegment($request, 3);
             $params = RequestUtils::getParams($request);
             $ids = explode(',', $id);
@@ -1942,6 +1951,9 @@ namespace Tqdev\PhpCrudApi\Controller {
             }
             if ($this->service->getType($table) != 'table') {
                 return $this->responder->error(ErrorCode::OPERATION_NOT_SUPPORTED, __FUNCTION__);
+            }
+            if (!$this->service->isAllowed($table, 'update')) {
+                return $this->responder->error(ErrorCode::OPERATION_FORBIDDEN, 'increment');
             }
             $id = RequestUtils::getPathSegment($request, 3);
             $record = $request->getParsedBody();
@@ -9140,30 +9152,52 @@ namespace Tqdev\PhpCrudApi\Record {
             return $this->db->ping();
         }
 		
-		public function _permissions(string $tableName): object
+        public function _permissions(string $tableName): object
         {
-            $table = $this->reflection->getTable($tableName);
-			
-			if (str_starts_with($table->getRealName(), CAMILA_TABLE_WORKP)) {
-				$wtId = substr($table->getRealName(), strlen(CAMILA_TABLE_WORKP));
-				global $_CAMILA;
+            $realName = $this->reflection->getTable($tableName)->getRealName();
+            $rights = self::worktableRights($realName);
 
-				require_once(CAMILA_WORKTABLES_DIR . '/' . CAMILA_TABLE_WORKP . $wtId . '.access.inc.php');
-				$data = [
-				"table" => $tableName,
-				"id" => $wtId,
-				"can" => [
-					"create" => $camila_access_c[$wtId],
-					"read"   => $camila_access_r[$wtId],
-					"update" => $camila_access_u[$wtId],
-					"delete" => $camila_access_d[$wtId]
-					]
-				];
-				
-				return (object)$data;
+            if ($rights !== null) {
+                $data = [
+                    "table" => $tableName,
+                    "id" => $rights['id'],
+                    "can" => $rights['can']
+                ];
+                return (object)$data;
+            }
+        }
 
-			}
-		}
+        // What the current user may do with a worktable: the rules the configurator
+        // writes from the sheet settings ("allow insert / changes / delete"), where
+        // administrators can always write. Null when the table has no rules.
+        public static function worktableRights(string $realName): ?array
+        {
+            if (!str_starts_with($realName, CAMILA_TABLE_WORKP)) {
+                return null;
+            }
+            $wtId = substr($realName, strlen(CAMILA_TABLE_WORKP));
+            $file = CAMILA_WORKTABLES_DIR . '/' . CAMILA_TABLE_WORKP . $wtId . '.access.inc.php';
+            if (!is_file($file)) {
+                return null;
+            }
+            global $_CAMILA;
+            require $file;
+            return [
+                'id' => $wtId,
+                'can' => [
+                    "create" => $camila_access_c[$wtId],
+                    "read"   => $camila_access_r[$wtId],
+                    "update" => $camila_access_u[$wtId],
+                    "delete" => $camila_access_d[$wtId]
+                ]
+            ];
+        }
+
+        public function isAllowed(string $tableName, string $operation): bool
+        {
+            $rights = self::worktableRights($this->reflection->getTable($tableName)->getRealName());
+            return $rights === null || $rights['can'][$operation];
+        }
 	}
 }
 
@@ -9837,6 +9871,22 @@ namespace Tqdev\PhpCrudApi {
 				&& !$this->db->isRecordVisible($this->reflection->getTable($table), $id);
 		}
 
+		// Changing the attachment of a record is changing the record. Who may only
+		// insert can attach a first file, not replace or remove one.
+		private function canWrite(string $table, string $id, bool $adding): bool
+		{
+			if (!$this->reflection->hasTable($table)) {
+				return true;
+			}
+			$rights = \Tqdev\PhpCrudApi\Record\RecordService::worktableRights(
+				$this->reflection->getTable($table)->getRealName());
+			if ($rights === null || $rights['can']['update']) {
+				return true;
+			}
+			return $adding && $rights['can']['create']
+				&& !file_exists($this->storageDir . DIRECTORY_SEPARATOR . $table . DIRECTORY_SEPARATOR . $id . '.bin');
+		}
+
 		public function upload(ServerRequestInterface $request): ResponseInterface
 		{
 			$table = RequestUtils::getPathSegment($request, 2);
@@ -9849,6 +9899,9 @@ namespace Tqdev\PhpCrudApi {
 			}
 			if ($this->isHidden($table, $id)) {
 				return ResponseFactory::fromObject(404, ['message' => 'Attachment not found'], JSON_UNESCAPED_UNICODE);
+			}
+			if (!$this->canWrite($table, $id, true)) {
+				return ResponseFactory::fromObject(403, ['message' => 'Operation forbidden'], JSON_UNESCAPED_UNICODE);
 			}
 
 			$uploadedFiles = $request->getUploadedFiles();
@@ -10012,6 +10065,9 @@ namespace Tqdev\PhpCrudApi {
 			}
 			if ($this->isHidden($table, $id)) {
 				return ResponseFactory::fromObject(404, ['message' => 'Attachment not found'], JSON_UNESCAPED_UNICODE);
+			}
+			if (!$this->canWrite($table, $id, false)) {
+				return ResponseFactory::fromObject(403, ['message' => 'Operation forbidden'], JSON_UNESCAPED_UNICODE);
 			}
 
 			$dir      = $this->storageDir . DIRECTORY_SEPARATOR . $table;

@@ -54,6 +54,38 @@ test('api: _sys and _replica are for administrators', function (TestApp $app) {
         'the audit columns are visible without _sys');
 }, array('adodb' => true));
 
+test('api: a sheet that is read only for users refuses their writes', function (TestApp $app) {
+    $v = $app->visitor();
+    $table = $app->table('worktable1');
+    $id = $v->api('POST', 'records/rubrica', array('nominativo' => 'x', 'titolo' => 'a'), ADMIN)->json();
+
+    // the rules the configurator writes for "no insert, no changes, no delete"
+    $file = "{$app->dir}/var/worktables/$table.access.inc.php";
+    $original = file_get_contents($file);
+    $rule = '($_CAMILA[\'adm_user_group\'] == CAMILA_ADM_USER_GROUP) ? true : false';
+    file_put_contents($file, "<?php\n\$camila_access_r[1]=true;\n\$camila_access_c[1]=$rule;\n"
+        . "\$camila_access_u[1]=$rule;\n\$camila_access_d[1]=$rule;\n");
+    try {
+        same(false, $v->api('GET', 'permissions/rubrica', null, OPERATOR)->json()['can']['create'], 'permissions');
+        foreach (array(
+            array('POST', 'records/rubrica', array('nominativo' => 'no')),
+            array('POST', 'records/rubrica', array(array('nominativo' => 'no'))),
+            array('PUT', "records/rubrica/$id", array('titolo' => 'no')),
+            array('PATCH', "records/rubrica/$id", array('titolo' => 1)),
+            array('DELETE', "records/rubrica/$id", null),
+            array('DELETE', "attachments/rubrica/$id", null),
+        ) as list($method, $path, $body)) {
+            same(403, $v->api($method, $path, $body, OPERATOR)->status, "$method $path as ordinary user");
+        }
+        same(1, (int) $app->value("SELECT COUNT(*) FROM $table WHERE IFNULL(is_deleted, '') <> 'y'"), 'rows');
+        same('a', $app->value("SELECT titolo FROM $table WHERE id=$id"), 'the record was changed');
+        same(200, $v->api('GET', "records/rubrica/$id", null, OPERATOR)->status, 'reading is still allowed');
+        same('1', trim($v->api('PUT', "records/rubrica/$id", array('titolo' => 'b'), ADMIN)->body), 'administrator');
+    } finally {
+        file_put_contents($file, $original);
+    }
+}, array('quick' => true, 'adodb' => true));
+
 test('api: importing a sheet is for administrators', function (TestApp $app) {
     $v = $app->visitor();
     $body = array('filepath' => '/plugins/none.xlsx');
