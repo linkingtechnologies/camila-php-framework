@@ -69,6 +69,42 @@ Each module is a **data sheet** (Worktable), analogous to a spreadsheet tab, aut
 
 ---
 
+## Plugins
+
+An application is the framework plus the plugins installed in `app/<app>/plugins/<id>/`. A plugin brings its
+data sheets, dashboards, pages, translations and documentation.
+
+| Plugin | What it is |
+|---|---|
+| [worktable](https://github.com/linkingtechnologies/camila-php-framework-app-plugin-worktable) | general tools for any application (data explorer, imports, backup, configuration) and the reference for writing plugins |
+| [segreteria-campo](https://github.com/linkingtechnologies/camila-php-framework-app-plugin-segreteria-campo) | field operations: check-in, monitoring and check-out of volunteers, vehicles and materials |
+| [preaccreditamenti](https://github.com/linkingtechnologies/camila-php-framework-app-plugin-preaccreditamenti) | pre-accreditation of resources for events |
+
+Installing a plugin: copy its repository into `app/<app>/plugins/<id>/`, then from `app/<app>/`:
+
+```
+php cli.php init-plugin <id> <lang>
+php cli.php generate-plugin-docs <id> <lang>
+```
+
+---
+
+## Documentation
+
+| Topic | Document |
+|---|---|
+| Working on this repository (also for AI agents) | [AGENTS.md](AGENTS.md) |
+| Writing plugin SPAs | [plugin SPA guidelines](camila/specs/framework/plugin-spa-guidelines.md) |
+| Custom API routes of a plugin | [plugin endpoints](camila/specs/framework/plugin-endpoints.md) |
+| Browser API client | [WorkTableClient](camila/specs/api/worktable-client.md) |
+| REST API | [records](camila/specs/api/records/design.md), [schema](camila/specs/api/schema/design.md), [attachments](camila/specs/api/attachments/design.md), [import](camila/specs/api/worktable-import/design.md), [users](camila/specs/api/user-management/design.md), [utilities](camila/specs/api/utilities/design.md) |
+| Login, sessions, tokens | [specs/auth](camila/specs/auth/) |
+| MCP server | [specs/mcp](camila/specs/mcp/design.md) |
+| Reports defined in XML | [report XML guide](camila/REPORT-XML-GUIDE.md) |
+| Tests | [tests/README.md](tests/README.md) |
+
+---
+
 ## License
 
 Camila PHP Framework is free software released under the **GNU General Public License v3** (or later).

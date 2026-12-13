@@ -8264,10 +8264,26 @@ namespace Tqdev\PhpCrudApi\Record\Condition {
                     $condition = new ColumnCondition($field, $command, $parts[2]);
                 }
             }
+            // Camila: dropping the condition would return unfiltered rows, so the request is refused
+            if ($condition instanceof NoCondition) {
+                throw new UnknownFilterOperatorException($parts[1]);
+            }
             if ($negate) {
                 $condition = $condition->_not();
             }
             return $condition;
+        }
+    }
+}
+
+// Camila: see Condition::fromString
+namespace Tqdev\PhpCrudApi\Record\Condition {
+
+    class UnknownFilterOperatorException extends \InvalidArgumentException
+    {
+        public function __construct(string $operator)
+        {
+            parent::__construct('filter operator ' . $operator);
         }
     }
 }
@@ -8409,6 +8425,9 @@ namespace Tqdev\PhpCrudApi\Record\Document {
         public static function fromException(\Throwable $exception, bool $debug)
         {
             $document = new ErrorDocument(new ErrorCode(ErrorCode::ERROR_NOT_FOUND), $exception->getMessage(), null);
+            if ($exception instanceof \Tqdev\PhpCrudApi\Record\Condition\UnknownFilterOperatorException) {
+                $document = new ErrorDocument(new ErrorCode(ErrorCode::INPUT_VALIDATION_FAILED), $exception->getMessage(), null);
+            }
             if ($exception instanceof \PDOException) {
                 if (strpos(strtolower($exception->getMessage()), 'duplicate') !== false) {
                     $document = new ErrorDocument(new ErrorCode(ErrorCode::DUPLICATE_KEY_EXCEPTION), '', null);

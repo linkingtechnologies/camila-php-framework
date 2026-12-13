@@ -190,3 +190,21 @@ test('api: group visibility holds for lists and for single records', function (T
         remove_tree($attachments, true);
     }
 }, array('quick' => true, 'adodb' => true));
+
+test('api: an unknown filter operator is refused, not ignored', function (TestApp $app) {
+    $visitor = $app->visitor();
+    $list = fn (string $query) => $visitor->api('GET', "records/rubrica?$query", null, 'token-admin1');
+    foreach (array('filter=id,gte,1', 'filter=id,lte,1', 'filter=id,ngte,1', 'filter=id,like,1', 'filter=id,,1',
+        'filter1=id,eq,1&filter2=id,gte,1', 'filter=id,eq,1&filter=id,gte,1') as $query) {
+        $response = $list($query);
+        same(422, $response->status, "$query: $response->body");
+        same(1013, json_decode($response->body, true)['code'] ?? null, $query);
+    }
+    $response = $visitor->api('GET', 'records/rubrica/distinct/nominativo?filter=id,gte,1', null, 'token-admin1');
+    same(422, $response->status, "distinct: $response->body");
+    foreach (array('eq,1', 'neq,1', 'lt,1', 'le,1', 'gt,1', 'ge,1', 'bt,1,2', 'nbt,1,2', 'cs,1', 'ncs,1', 'sw,1',
+        'ew,1', 'in,1,2', 'nin,1,2', 'is', 'nis') as $condition) {
+        $response = $list("filter=id,$condition");
+        same(200, $response->status, "$condition: $response->body");
+    }
+}, array('quick' => true, 'adodb' => true));

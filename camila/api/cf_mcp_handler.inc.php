@@ -177,7 +177,7 @@ class CamilaMcpHandler
                 ['table']),
             $this->tool('list_records',
                 'List records from a table with optional filters, sorting, and pagination. '
-                . 'Filter syntax: "column,op,value" — operators: eq, neq, lt, lte, gt, gte, cs (contains), sw, ew, is, in, bt. '
+                . 'Filter syntax: "column,op,value" — operators: eq, neq, lt, le, gt, ge, cs (contains), sw, ew, in, bt, is (is null, no value), nis (not null). '
                 . 'Prefix n to negate (e.g. ncs). '
                 . 'Results are paginated: at most ' . self::LIST_MAX_SIZE . ' records per call (default '
                 . self::LIST_DEFAULT_SIZE . '); "results" in the answer is the total count, use page to read further. '

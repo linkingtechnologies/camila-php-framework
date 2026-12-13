@@ -108,17 +108,21 @@ List records with optional filtering, sorting, pagination, and column selection.
 | `eq` | equal | `nome,eq,Mario` |
 | `neq` | not equal | `stato,neq,chiuso` |
 | `lt` | less than | `eta,lt,18` |
-| `lte` | less than or equal | `eta,lte,18` |
+| `le` | less than or equal | `eta,le,18` |
 | `gt` | greater than | `eta,gt,65` |
-| `gte` | greater than or equal | `eta,gte,65` |
+| `ge` | greater than or equal | `eta,ge,65` |
 | `cs` | contains string | `nome,cs,mar` |
 | `sw` | starts with | `nome,sw,Mar` |
 | `ew` | ends with | `nome,ew,io` |
-| `is` | IS NULL / IS NOT NULL | `note,is,null` / `note,is,notnull` |
+| `is` | IS NULL (a value, if given, is ignored; `nis` = IS NOT NULL) | `note,is` / `note,nis` |
 | `in` | in list | `stato,in,attivo,sospeso` |
 | `bt` | between (two values) | `eta,bt,18,65` |
 
 Prefix `n` negates: `ncs` = does not contain, `nbt` = not between, etc.
+
+An unknown operator (for example `gte` or `lte`) is refused with `422`, code `1013`
+(`Input validation failed for 'filter operator gte'`). Frameworks before 2026-12-13 drop the condition
+instead, and return unfiltered rows.
 
 ### AND filters (all must match)
 
@@ -183,25 +187,25 @@ Create a new record. Body is a JSON object with field values. Returns the new re
 
 ## PUT /records/{table}/{id}
 
-Full replace. All writable columns not in the body are set to `null`.
+Update a record. Only the columns in the body are changed; send `null` to empty one.
 
 ```json
-{ "nome": "Mario", "cognome": "Bianchi", "organizzazione": "CRI" }
+{ "cognome": "Bianchi", "note": null }
 ```
 
-**Response (200):** number of affected rows (always `1`).
+**Response (200):** number of affected rows.
 
 ---
 
 ## PATCH /records/{table}/{id}
 
-Partial update. Only the columns in the body are changed.
+**Increment**, not a partial update: each value in the body is added to the column.
 
 ```json
-{ "organizzazione": "VVF" }
+{ "quantita": 5 }
 ```
 
-**Response (200):** number of affected rows (always `1`).
+**Response (200):** number of affected rows.
 
 ---
 
@@ -236,47 +240,6 @@ Empty strings sent for numeric, date, time, datetime, timestamp, or boolean colu
 
 ---
 
-## WorkTableClient — quick reference
+## Browser client
 
-```js
-const api = WorkTableClient({ baseUrl: '...' });
-
-// List
-api.list('volontari', {
-  filters: [api.filter('stato', 'eq', 'attivo')],
-  order:   [['cognome', 'asc']],
-  size:    100,
-  page:    1,
-  include: ['id', 'cognome', 'nome', 'organizzazione'],
-});
-
-// OR filter
-api.list('volontari', {
-  orFilters: {
-    filter1: api.filter('organizzazione', 'eq', 'CRI'),
-    filter2: api.filter('organizzazione', 'eq', 'VVF'),
-  }
-});
-
-// CRUD
-api.read('volontari', id);
-api.create('volontari', { nome: 'Mario' });
-api.update('volontari', id, { servizio: 'Logistica' });   // PUT (full replace)
-api.remove('volontari', id);
-
-// Table-bound shorthand
-const t = api.table('volontari');
-t.list({ size: 200 });
-t.create({ nome: 'Mario' });
-t.update(id, { servizio: 'A' });
-t.remove(id);
-
-// Distinct
-api.distinct('volontari', 'organizzazione');
-
-// Filter helper
-api.filter('campo', 'eq', 'valore')   // → ['campo', 'eq', 'valore']
-api.filter('eta',   'bt', 18, 65)     // → ['eta', 'bt', 18, 65]
-```
-
-> **Note:** always use `filters: [api.filter(...)]` — passing a plain object `{ filter: { campo: valore } }` is silently ignored.
+See [WorkTableClient](../worktable-client.md).
