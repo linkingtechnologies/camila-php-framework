@@ -16,18 +16,19 @@
         "adodb/adodb-php": "dev-master#51e7797",
         "amenadiel/jpgraph": "^4.1",
         "lebedevsergey/odt2xhtml": "1.0",
+        "linkingtechnologies/grugletdb": "0.1.0-alpha.35",
         "mpdf/mpdf": "*",
         "neitanod/forceutf8": "~2.0",
         "nyholm/psr7": "*",
         "nyholm/psr7-server": "*",
-        "phpoffice/phpspreadsheet": "5.10.0",
+        "phpoffice/phpspreadsheet": "5.13.0",
         "phpoffice/phpword": "*",
         "psr/http-factory": "*",
         "psr/http-message": "*",
         "psr/http-server-handler": "*",
         "psr/http-server-middleware": "*",
         "rospdf/pdf-php": "0.12.67",
-        "tinybutstrong/tinybutstrong": "3.15.2"
+        "tinybutstrong/tinybutstrong": "3.15.3"
     },
 	"config": {
         "platform": {
