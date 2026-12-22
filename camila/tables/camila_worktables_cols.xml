@@ -51,5 +51,9 @@
 		<field name="filter" type="C" size="250"></field>
 		<field name="help" type="C" size="1000">
 		</field>
+		<index name="camila_worktables_cols_wt_name">
+			<col>wt_id</col>
+			<col>name</col>
+		</index>
 	</table>
 </schema>
