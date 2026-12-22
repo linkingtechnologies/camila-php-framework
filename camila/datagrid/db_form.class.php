@@ -224,7 +224,8 @@ $(document).ready(function(){
 
           $stmt = 'select * from ' . $table;
           $_CAMILA['db']->SetFetchMode(ADODB_FETCH_ASSOC);
-          $result = $_CAMILA['db']->Execute($stmt);
+          // Only the column metadata is needed: do not read the whole table
+          $result = $_CAMILA['db']->SelectLimit($stmt, 1);
           if ($result === false)
               camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $_CAMILA['db']->ErrorMsg());
 
