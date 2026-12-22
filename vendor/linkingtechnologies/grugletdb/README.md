@@ -1,6 +1,8 @@
 # GrugletDB
 
-**A serverless relational database built through software archaeology.**
+**A serverless embedded SQL database for PHP, with SQLite semantics.**
+
+It began as a software-archaeology experiment; the recovered code is documented in [CODE_PROVENANCE.md](CODE_PROVENANCE.md).
 
 *Preserving the past. Engineering the future.*
 
@@ -42,7 +44,7 @@ $db->execute('INSERT INTO customers VALUES(?, ?)', [1, 'Customer 1']);
 print_r($db->query('SELECT * FROM customers')->rows);
 ```
 
-See the [quickstart](docs/QUICKSTART.md) for native API, CLI and official ADOdb integration. The alpha is installed from Packagist with `composer require linkingtechnologies/grugletdb:0.1.0-alpha.35`; other installation methods and reproducible archives are covered in the [distribution guide](docs/DISTRIBUTION.md).
+See the [quickstart](docs/QUICKSTART.md) for native API, CLI and official ADOdb integration. The alpha is installed from Packagist with `composer require linkingtechnologies/grugletdb:0.1.0-alpha.37`; other installation methods and reproducible archives are covered in the [distribution guide](docs/DISTRIBUTION.md).
 
 ## Architecture and compatibility
 

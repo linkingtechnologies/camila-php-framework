@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "f1d3c80cd838711da61f44340b99c053",
+    "content-hash": "420a5101a562df080325c6d750b03ded",
     "packages": [
         {
             "name": "adodb/adodb-php",
@@ -281,16 +281,16 @@
         },
         {
             "name": "linkingtechnologies/grugletdb",
-            "version": "v0.1.0-alpha.36",
+            "version": "v0.1.0-alpha.37",
             "source": {
                 "type": "git",
                 "url": "https://github.com/linkingtechnologies/grugletdb.git",
-                "reference": "6b3fa13069e61a30703048451cfef63093f8c8ee"
+                "reference": "ba4f5103e6d83cedcfc10e2a26ca3a6b7285dbf3"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/linkingtechnologies/grugletdb/zipball/6b3fa13069e61a30703048451cfef63093f8c8ee",
-                "reference": "6b3fa13069e61a30703048451cfef63093f8c8ee",
+                "url": "https://api.github.com/repos/linkingtechnologies/grugletdb/zipball/ba4f5103e6d83cedcfc10e2a26ca3a6b7285dbf3",
+                "reference": "ba4f5103e6d83cedcfc10e2a26ca3a6b7285dbf3",
                 "shasum": ""
             },
             "require": {
@@ -315,7 +315,7 @@
             "license": [
                 "LGPL-3.0-only"
             ],
-            "description": "Serverless relational database built through software archaeology, for local storage",
+            "description": "Serverless embedded SQL database for PHP, with SQLite semantics",
             "keywords": [
                 "database",
                 "embedded",
@@ -326,9 +326,9 @@
             ],
             "support": {
                 "issues": "https://github.com/linkingtechnologies/grugletdb/issues",
-                "source": "https://github.com/linkingtechnologies/grugletdb/tree/v0.1.0-alpha.36"
+                "source": "https://github.com/linkingtechnologies/grugletdb/tree/v0.1.0-alpha.37"
             },
-            "time": "2026-12-22T07:31:17+00:00"
+            "time": "2026-12-22T13:33:23+00:00"
         },
         {
             "name": "maennchen/zipstream-php",
