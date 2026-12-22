@@ -50,22 +50,49 @@ class CamilaPlugins
 		return $result->fields['type'];
 	}
 	
+	/* Information about the repository of a plugin, as GitHub gave it when the plugin was
+	   installed. Empty when it could not be read then. */
 	public static function getRepositoryInformation($pluginId) {
-		return json_decode(file_get_contents(CAMILA_APP_PATH . '/plugins/'.$pluginId.'/conf/repo.json'), true);
+		$file = CAMILA_APP_PATH . '/plugins/'.$pluginId.'/conf/repo.json';
+		$info = is_file($file) ? json_decode(file_get_contents($file), true) : null;
+		return is_array($info) ? $info : array();
 	}
-	
+
 	public static function setRepositoryInformation($pluginId) {
+		return self::saveRepositoryInformation(CAMILA_APP_PATH . '/plugins/'.$pluginId,
+			self::fetchRepositoryInformation($pluginId));
+	}
+
+	/* Asks GitHub. Without authentication it allows few requests for each IP address, which
+	   shared build machines often use up: set GITHUB_TOKEN there. */
+	public static function fetchRepositoryInformation($pluginId) {
 		$url = "https://api.github.com/repos/linkingtechnologies/camila-php-framework-app-plugin-".$pluginId;
-		$ch = curl_init();				
+		$ch = curl_init();
 		curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 		curl_setopt($ch, CURLOPT_URL, $url);
 		curl_setopt($ch, CURLOPT_USERAGENT, "PHP");
-		//curl_setopt($ch, CURLOPT_VERBOSE, 1);
-		curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
-		curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-		$result=curl_exec($ch);
+		$token = getenv('GITHUB_TOKEN');
+		if ($token) {
+			// the certificate is verified: the token must only reach GitHub
+			curl_setopt($ch, CURLOPT_HTTPHEADER, array('Authorization: Bearer ' . $token));
+		} else {
+			// some PHP installations on Windows come without the list of authorities
+			curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+			curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+		}
+		$result = curl_exec($ch);
 		curl_close($ch);
-		file_put_contents(CAMILA_APP_PATH . '/plugins/'.$pluginId.'/conf/repo.json', $result);
+		return $result;
+	}
+
+	/* Keeps only a real answer: an error, such as "API rate limit exceeded", is not saved. */
+	public static function saveRepositoryInformation($pluginDir, $answer) {
+		$info = is_string($answer) ? json_decode($answer, true) : null;
+		if (empty($info['pushed_at'])) {
+			return false;
+		}
+		file_put_contents($pluginDir . '/conf/repo.json', $answer);
+		return true;
 	}
 
 	public static function install($db, $lang, $pluginId) {

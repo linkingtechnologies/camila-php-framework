@@ -370,10 +370,7 @@ abstract class CLI extends Base
 				$zip->close();
 				rename('plugins/camila-php-framework-app-plugin-'.$name.'-main', 'plugins/'.$name);
 				unlink('plugins/'.$zipFile);
-				$myfile = fopen('plugins/'.$name . '/conf/repo.json', 'w') or die("Unable to open file for repo info!");
-				$txt = $this->getRepositoryInfo($name);
-				fwrite($myfile, $txt);
-				fclose($myfile);
+				CamilaPlugins::setRepositoryInformation($name);
 				global $_CAMILA;
 				//CamilaPlugins::install($_CAMILA['db'], $lang, $name);
 				$this->success('Plugin ' . $options->getArgs()[0] . ' installed!');
@@ -392,7 +389,9 @@ abstract class CLI extends Base
 			global $_CAMILA;
 			CamilaPlugins::install($_CAMILA['db'], $lang, $name);
 			$this->success('Plugin ' . $options->getArgs()[0] . ' initialized!');
-			CamilaPlugins::setRepositoryInformation($name);
+			if (!CamilaPlugins::setRepositoryInformation($name)) {
+				$this->warning('Repository information of ' . $name . ' not available');
+			}
 		}
 	}
 	
@@ -854,17 +853,7 @@ abstract class CLI extends Base
 	}
 
 	protected function getRepositoryInfo($name) {
-		$url = "https://api.github.com/repos/linkingtechnologies/camila-php-framework-app-plugin-".$name;
-		$ch = curl_init();				
-		curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-		curl_setopt($ch, CURLOPT_URL, $url);
-		curl_setopt($ch, CURLOPT_USERAGENT, "PHP");
-		//curl_setopt($ch, CURLOPT_VERBOSE, 1);
-		curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
-		curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-		$result=curl_exec($ch);
-		curl_close($ch);
-		return $result;
+		return CamilaPlugins::fetchRepositoryInformation($name);
 	}
 	
 	protected function generatePluginDocs(Options $options) {
