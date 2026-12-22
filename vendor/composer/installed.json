@@ -287,17 +287,17 @@
         },
         {
             "name": "linkingtechnologies/grugletdb",
-            "version": "v0.1.0-alpha.35",
-            "version_normalized": "0.1.0.0-alpha35",
+            "version": "v0.1.0-alpha.36",
+            "version_normalized": "0.1.0.0-alpha36",
             "source": {
                 "type": "git",
                 "url": "https://github.com/linkingtechnologies/grugletdb.git",
-                "reference": "20356ab136a26b321f76d57350108d5abb857063"
+                "reference": "6b3fa13069e61a30703048451cfef63093f8c8ee"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/linkingtechnologies/grugletdb/zipball/20356ab136a26b321f76d57350108d5abb857063",
-                "reference": "20356ab136a26b321f76d57350108d5abb857063",
+                "url": "https://api.github.com/repos/linkingtechnologies/grugletdb/zipball/6b3fa13069e61a30703048451cfef63093f8c8ee",
+                "reference": "6b3fa13069e61a30703048451cfef63093f8c8ee",
                 "shasum": ""
             },
             "require": {
@@ -309,7 +309,7 @@
                 "ext-openssl": "Optional AES-GCM encryption, key envelopes and HTTPS S3 backend",
                 "ext-simplexml": "Optional, for reading XML schemas through the ADOdb driver"
             },
-            "time": "2026-12-21T20:00:27+00:00",
+            "time": "2026-12-22T07:31:17+00:00",
             "bin": [
                 "bin/grugletdb"
             ],
@@ -335,7 +335,7 @@
             ],
             "support": {
                 "issues": "https://github.com/linkingtechnologies/grugletdb/issues",
-                "source": "https://github.com/linkingtechnologies/grugletdb/tree/v0.1.0-alpha.35"
+                "source": "https://github.com/linkingtechnologies/grugletdb/tree/v0.1.0-alpha.36"
             },
             "install-path": "../linkingtechnologies/grugletdb"
         },

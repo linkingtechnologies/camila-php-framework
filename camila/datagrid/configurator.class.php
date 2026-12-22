@@ -2189,8 +2189,27 @@ class configurator
         $failCount     = 0;
         $totalRowCount = $data->rowcount($sheetnum);
 
+        // Where the driver can, reserve the ids in one block before the transaction: asking
+        // for them one by one costs a commit per row on GrugletDB.
+        $sequence = CAMILA_APPLICATION_PREFIX . 'worktableseq';
+        $nextId   = null;
+        if ($totalRowCount > 1 && method_exists($_CAMILA['db'], 'GenIDBlock'))
+            $nextId = $_CAMILA['db']->GenIDBlock($sequence, $totalRowCount - 1, 100000) ?: null;
+
+        // Rows inserted since the last commit: they count as failed if the commit fails.
+        $pending = 0;
+        $commit  = function () use (&$pending, &$successCount, &$failCount) {
+            global $_CAMILA;
+            if (!$_CAMILA['db']->commitTrans()) {
+                $_CAMILA['db']->rollbackTrans();
+                $successCount -= $pending;
+                $failCount    += $pending;
+            }
+            $pending = 0;
+        };
+
+        $_CAMILA['db']->beginTrans();
         for ($i = 2; $i <= $totalRowCount; $i++) {
-            $_CAMILA['db']->beginTrans();
 
             $record   = [];
             $emptyrow = true;
@@ -2268,7 +2287,7 @@ class configurator
 
             if (!$emptyrow) {
                 $now   = $_CAMILA['db']->BindTimeStamp(gmdate("Y-m-d H:i:s", time()));
-                $rowId = $_CAMILA['db']->GenID(CAMILA_APPLICATION_PREFIX . 'worktableseq', 100000);
+                $rowId = $nextId !== null ? $nextId++ : $_CAMILA['db']->GenID($sequence, 100000);
 
                 foreach ($record as $k => $v)
                     $record[$k] = str_replace('_camila_seq_num_', $rowId, $v);
@@ -2295,16 +2314,17 @@ class configurator
                     $failCount++;
                 } else {
                     $successCount++;
+                    $pending++;
                 }
             }
 
             if ($i % 200 == 0) {
-                $_CAMILA['db']->commitTrans();
+                $commit();
                 $_CAMILA['db']->beginTrans();
             }
         }
 
-        $_CAMILA['db']->commitTrans();
+        $commit();
 
         return ['imported' => $successCount, 'failed' => $failCount, 'total' => max(0, $totalRowCount - 1)];
     }
