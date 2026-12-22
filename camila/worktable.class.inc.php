@@ -24,6 +24,8 @@ class CamilaWorkTable
 	public $wtColumn;
 	
 	private $oldFetchMode;
+	// Columns by sheet id, for parseWorktableSqlStatement()
+	private $columnsCache = [];
 
     function __construct()
     {
@@ -243,13 +245,16 @@ function removeSpaces($str) {
 			$tablename = CAMILA_TABLE_WORKP.$int;
 			$ttemp->setVariable($a['short_title'], $tablename, true);
 			
-			$result2 = $this->getWorktableColumnsById($a['id']);
-			while (!$result2->EOF) {
-				$b = $result2->fields;
+			// A report parses one statement per box: read each sheet's columns once
+			if (!isset($this->columnsCache[$a['id']])) {
+				$rs = $this->getWorktableColumnsById($a['id']);
+				for ($this->columnsCache[$a['id']] = []; !$rs->EOF; $rs->MoveNext())
+					$this->columnsCache[$a['id']][] = $rs->fields;
+			}
+			foreach ($this->columnsCache[$a['id']] as $b) {
 				$physical = $prefix ? $tablename.'.'.$b['col_name'] : $b['col_name'];
 				$ttemp->setVariable($a['short_title'].'.'.$b['name'], $physical, true);
 				$knownColumns[$this->filterColumnKey($a['short_title'].'.'.$b['name'])] = $physical;
-				$result2->MoveNext();
 			}
 			$result->MoveNext();
 		}
