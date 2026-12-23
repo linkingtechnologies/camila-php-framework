@@ -36,6 +36,27 @@ as a separate section in the output document.
 
 ---
 
+## `<groups>` — who may see a report
+
+Without it, everybody who can open the page sees the report. With it, only the administrators and
+the user groups listed (comma separated) do; an empty element means administrators only. It goes
+under `<reports>`, for the whole file, or under a single `<report>`; both apply.
+
+```xml
+<reports>
+  <groups>default</groups>          <!-- the file: administrators and group "default" -->
+
+  <report>
+    <groups></groups>               <!-- this block: administrators only -->
+    ...
+  </report>
+</reports>
+```
+
+The server drops what the user may not see before running its queries, in every output format, so
+typing the address of the report does not help. A user who may see nothing gets the "page forbidden"
+message. The group is the one of the user's record (`grp`).
+
 ## `<report>` — report block
 
 | Element              | Required | Notes |
@@ -210,6 +231,29 @@ Works in HTML and PDF output only.
 <barcodeSize>0.3</barcodeSize>
 <barcodeHeight>8</barcodeHeight>
 ```
+
+### `<component>` — a column computed in PHP
+
+In a `table` graph, adds to the rows of the query a column that SQL cannot compute. The other
+elements see it as the last column, so `<qrcodeColumn>` can draw it.
+
+```xml
+<component name="numeric-code" source="Organization" column="Code" digits="8" context="organization"/>
+```
+
+`numeric-code` is the only component. It writes in `column` a numeric code derived from the column
+`source` of the query, as `CamilaCode::numeric()` does:
+
+- the same text gives the same code in this installation, whatever its capitals and extra spaces;
+- it depends on a secret, `code.key` in the var folder, created on first use: keep it with the
+  database, or every code changes;
+- `context` says what the text is, so that equal texts of different kinds differ; a page or an API
+  that shows the same codes must pass the same `context` and `digits`;
+- `digits` goes from 4 to 12, 8 by default. Two texts with the same code are very unlikely, not
+  impossible;
+- an empty text gets no code.
+
+An unknown component, or a missing `source`, `column` or `context`, stops the report with an error.
 
 ### `<qrcodeColumn>` — QR code in a column
 

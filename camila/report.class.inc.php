@@ -39,6 +39,9 @@ use PhpOffice\PhpWord\Element\Cell;
  * ```xml
  * <?xml version='1.0' standalone='yes' ?>
  * <reports>
+ *   <!-- Optional, here or in a <report>: the user groups that see it, comma separated,
+ *        besides the administrators. Empty: administrators only. Absent: everybody. -->
+ *   <groups>default</groups>
  *   <report>
  *     <id>unique_id</id>
  *
@@ -81,6 +84,9 @@ use PhpOffice\PhpWord\Element\Cell;
  *         <barcodeType>code39extend</barcodeType>
  *         <barcodeSize>0.3</barcodeSize>
  *         <barcodeHeight>8</barcodeHeight>
+ *
+ *         <!-- Add a column computed in PHP to the rows of the query (see applyComponents) -->
+ *         <component name="numeric-code" source="Name" column="Code" digits="8" context="organization"/>
  *
  *         <!-- Render a QR code image in a table column (all output formats: HTML, PDF, Word, ODT) -->
  *         <qrcodeColumn>2</qrcodeColumn>         <!-- 0-based column index (all columns, incl. hidden) -->
@@ -187,6 +193,7 @@ class CamilaReport
 {
     /** @var \SimpleXMLElement Parsed XML config for the current report file. */
     private $xmlConfig;
+    private $forbidden = false;   // the user may see nothing of this report
 
     /** @var object Camila worktable instance used for database queries. */
     private $camilaWT;
@@ -246,7 +253,48 @@ class CamilaReport
 			}
 			$file = $this->reportDir.DIRECTORY_SEPARATOR.$this->currentReport.'.xml';
 			$this->xmlConfig = simplexml_load_file($file);
+			$this->applyGroups();
 		}
+    }
+
+    /* True when the groups of the report leave the current user nothing to see. */
+    public function isForbidden(): bool
+    {
+        return $this->forbidden;
+    }
+
+    /**
+     * Drops what the current user may not see, before any query runs, so that every
+     * output format gets the same content. See <groups> in the format above.
+     */
+    private function applyGroups(): void
+    {
+        if (!$this->xmlConfig) {
+            return;
+        }
+        $all     = count($this->xmlConfig->report);
+        $allowed = $this->userIsAllowed($this->xmlConfig);
+        for ($i = $all - 1; $i >= 0; $i--) {
+            if (!$allowed || !$this->userIsAllowed($this->xmlConfig->report[$i])) {
+                unset($this->xmlConfig->report[$i]);
+            }
+        }
+        $this->forbidden = !$allowed || ($all > 0 && count($this->xmlConfig->report) === 0);
+    }
+
+    private function userIsAllowed(\SimpleXMLElement $node): bool
+    {
+        global $_CAMILA;
+
+        if (!isset($node->groups)) {
+            return true;
+        }
+        // not set when nobody is logged in: then only unrestricted reports are shown
+        $group = (string) ($_CAMILA['adm_user_group'] ?? '');
+
+        return $group !== ''
+            && ($group === CAMILA_ADM_USER_GROUP
+                || in_array($group, array_map('trim', explode(',', (string) $node->groups)), true));
     }
 
     /**
@@ -391,14 +439,16 @@ class CamilaReport
      */
     private function generateTable($result, $graph, $noCustomCode = false)
     {
+        $rows = $this->tableRows($result, $graph);
+
         // Generate the table headers
-		if ($result->RecordCount()>0) {
+		if (count($rows)>0) {
 			$html = '';
 			if (!$noCustomCode) {
 				$html .= '<div>';
 			}
 			$html .= '<table border="1" cellspacing="0" cellpadding="5" '.(isset($graph->style)?' style="'.$graph->style.'"':'').'>';
-			$columns = array_keys($result->fields);
+			$columns = array_keys($rows[0]);
 			$html .= '<thead><tr>';
 			$skipFirst = false;
 			if (isset($graph->hideFirstColumn) && $graph->hideFirstColumn == true) {
@@ -417,20 +467,20 @@ class CamilaReport
 			// Populate the table with data
 			$html .= '<tbody>';
 			$totalRow = [];
-			while (!$result->EOF) {
+			foreach ($rows as $row) {
 				$html .= '<tr>';
 				$cCount = 0;
 				foreach ($columns as $column) {
 					if ($cCount == 0 && $skipFirst) {
 					} else {
-						$value = $result->fields[$column];
+						$value = $row[$column];
 						if (isset($graph->barcodeColumn) && $cCount == (int)$graph->barcodeColumn) {
 							$html .= '<td style="text-align:center;line-height: 2;"><barcode code="'.$value.'" type="'.$graph->barcodeType.'" size="'.$graph->barcodeSize.'" height="'.$graph->barcodeHeight.'" /><br/>'.$value.'</td>';
 						} elseif (isset($graph->qrcodeColumn) && $cCount == (int)$graph->qrcodeColumn) {
 							$qrSize    = isset($graph->qrcodeSize)    ? (int)$graph->qrcodeSize    : 80;
 							$qrLevel   = isset($graph->qrcodeLevel)   ? (string)$graph->qrcodeLevel : 'M';
 							$qrPadding = isset($graph->qrcodePadding) ? (int)$graph->qrcodePadding : 4;
-							$imgPath   = $this->generateQrPng((string)$value, $qrSize, $qrLevel);
+							$imgPath   = (string)$value === '' ? '' : $this->generateQrPng((string)$value, $qrSize, $qrLevel);
 							$html .= '<td style="text-align:center;padding:' . $qrPadding . 'px;">'
 								. ($imgPath ? '<img src="' . htmlspecialchars($imgPath) . '" width="' . $qrSize . '" height="' . $qrSize . '" /><br/>' : '')
 								. htmlspecialchars($value) . '</td>';
@@ -449,7 +499,6 @@ class CamilaReport
 					$cCount++;
 				}
 				$html .= '</tr>';
-				$result->MoveNext();
 			}
 
 			// If sum is enabled, add a total row at the end of the table
@@ -478,6 +527,65 @@ class CamilaReport
 		}
 
         return $html;
+    }
+
+    /* The rows of a table graph: those of the query, with the columns of its components. */
+    private function tableRows($result, $graph): array
+    {
+        $rows = [];
+        while ($result && !$result->EOF) {
+            $rows[] = $result->fields;
+            $result->MoveNext();
+        }
+
+        return $this->applyComponents($rows, $graph);
+    }
+
+    /**
+     * Applies the <component> elements of a table graph to its rows: each one adds a
+     * column that SQL cannot compute. Only the components listed here exist.
+     *
+     * numeric-code: CamilaCode::numeric() of the column "source", in the new column
+     * "column"; "context" and "digits" (default 8) are passed to it. Empty sources
+     * get no code.
+     *
+     * @param array<int,array<string,mixed>> $rows  Query rows, column name => value.
+     * @param \SimpleXMLElement              $graph The <graph> node.
+     * @return array<int,array<string,mixed>>
+     * @throws \InvalidArgumentException unknown component or missing column: a report
+     *         without the column would look complete and be wrong.
+     */
+    private function applyComponents(array $rows, $graph): array
+    {
+        foreach ($graph->component as $component) {
+            $name = (string) $component['name'];
+            if ($name !== 'numeric-code') {
+                throw new \InvalidArgumentException("Unknown report component: $name");
+            }
+            if (!$rows) {
+                continue;
+            }
+            $wanted = (string) $component['source'];
+            $source = null;
+            foreach (array_keys($rows[0]) as $column) {
+                if (strcasecmp($column, $wanted) === 0) {
+                    $source = $column;
+                }
+            }
+            $target  = (string) $component['column'];
+            $context = (string) $component['context'];
+            if ($source === null || $target === '' || $context === '') {
+                throw new \InvalidArgumentException(
+                    "Report component $name needs source (a column of the query), column and context");
+            }
+            $digits = isset($component['digits']) ? (int) $component['digits'] : 8;
+            foreach ($rows as $i => $row) {
+                $text = trim((string) $row[$source]);
+                $rows[$i][$target] = $text === '' ? '' : \CamilaCode::numeric($text, $context, $digits);
+            }
+        }
+
+        return $rows;
     }
 
     /**
@@ -894,7 +1002,8 @@ class CamilaReport
      */
 	private function generatePhpWordTable($container, $result, $graph, $totalWidth = 9065, $fontStyle)
 	{
-		if ($result->RecordCount() <= 0) {
+		$rows = $this->tableRows($result, $graph);
+		if (!$rows) {
 			$container->addText(camila_get_translation('camila.nodatafound'), $fontStyle);
 			return;
 		}
@@ -907,7 +1016,7 @@ class CamilaReport
 		
 		$cellStyle = ['borderSize' => 4, 'borderColor' => '000000'];
 
-		$columns = array_keys($result->fields);
+		$columns = array_keys($rows[0]);
 		$skipFirst = isset($graph->hideFirstColumn) && $graph->hideFirstColumn == true;
 		$sumEnabled = isset($graph->sum) && ((int)$graph->sum === 1);
 
@@ -950,16 +1059,16 @@ class CamilaReport
 		$totalRow = [];
 
 		// Data rows
-		while (!$result->EOF) {
+		foreach ($rows as $row) {
 			$table->addRow();
 			foreach ($activeColumns as $i => $column) {
-				$value = $result->fields[$column];
+				$value = $row[$column];
 				$origIdx = $skipFirst ? $i + 1 : $i;
 
 				if (isset($graph->qrcodeColumn) && $origIdx == (int)$graph->qrcodeColumn) {
 					$qrSize  = isset($graph->qrcodeSize)  ? (int)$graph->qrcodeSize  : 80;
 					$qrLevel = isset($graph->qrcodeLevel) ? (string)$graph->qrcodeLevel : 'M';
-					$imgPath = $this->generateQrPng((string)$value, $qrSize, $qrLevel);
+					$imgPath = (string)$value === '' ? '' : $this->generateQrPng((string)$value, $qrSize, $qrLevel);
 					$cell = $table->addCell($customWidths[$i], $cellStyle);
 					if ($imgPath) {
 						$cell->addImage($imgPath, [
@@ -980,7 +1089,6 @@ class CamilaReport
 					$totalRow[$column] += $value;
 				}
 			}
-			$result->MoveNext();
 		}
 
 		// Totals row

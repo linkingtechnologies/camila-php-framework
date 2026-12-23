@@ -38,6 +38,10 @@ function camila_autoloader($class) {
 		case 'CamilaApp':
 			include(CAMILA_DIR . 'app.class.inc.php');
 			break;
+
+		case 'CamilaCode':
+			include(CAMILA_DIR . 'code.class.inc.php');
+			break;
 		
 		case 'CamilaLogger':
 			include(CAMILA_DIR . 'logger.class.inc.php');

@@ -144,6 +144,9 @@
 				$reportDir = dirname($folder);
 
 				$camilaReport = new CamilaReport($lang, $camilaWT, $reportDir, $reportName);
+				if ($camilaReport->isForbidden()) {
+					camila_error_page(camila_get_translation('camila.pageforbidden'));
+				}
 				$camilaReport->shouldGenerateToc = false;
 				$camilaReport->shouldGenerateHeader = false;
 				$camilaReport->shouldGenerateFooter = false;
