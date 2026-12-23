@@ -64,3 +64,16 @@ test('export: a print template is applied, also after the data folder was rename
         remove_tree("$var-test", true);
     }
 });
+
+test('export: every PDF font names its file with the right capitals', function (TestApp $app) {
+    // Windows finds "gothici.z" when the file is GOTHICI.z, Linux does not
+    $fonts = dirname(__DIR__, 2) . '/lib/fpdf/font';
+    $files = scandir($fonts);
+    $wrong = array();
+    foreach (glob("$fonts/*.php") as $definition) {
+        if (preg_match('/\$file\s*=\s*\'([^\']+)\'/', file_get_contents($definition), $m) && !in_array($m[1], $files, true)) {
+            $wrong[] = basename($definition) . ": {$m[1]}";
+        }
+    }
+    same(array(), $wrong, 'font files not found');
+});
