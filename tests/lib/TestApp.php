@@ -10,11 +10,13 @@ class TestApp
     public $name;       // apptest<random>
     public $dir;        // application folder
     public $flags = array();   // switches of the current test
+    public $plugins;    // name => source folder of the plugins installed, in order
     private $servers = array();   // port => process
 
-    public function __construct(string $root, int $servers)
+    public function __construct(string $root, int $servers, array $plugins = array())
     {
         $this->root = $root;
+        $this->plugins = $plugins;
         $this->name = 'apptest' . bin2hex(random_bytes(3));
         $this->dir = "$root/app/{$this->name}";
         $this->build();
@@ -48,12 +50,31 @@ class TestApp
             file_put_contents("{$this->dir}/$file.php", "<?php\nrequire_once '../../camila/api/cf_api_controller.inc.php';\n");
         }
 
-        list($code, $output) = run_command(
-            array(PHP_BINARY, "{$this->root}/tests/setup.php", 'defs', self::PASSWORD), $this->dir);
+        foreach ($this->plugins as $name => $source) {
+            copy_tree($source, "{$this->dir}/plugins/$name", array('.git', '.github', 'tests'));
+        }
+        if ($this->plugins) {
+            mkdir("{$this->dir}/var/templates/images/it", 0700, true);
+            mkdir("{$this->dir}/var/templates/it", 0700, true);
+        }
+
+        list($code, $output) = $this->php("{$this->root}/tests/setup.php",
+            array_merge(array('defs', self::PASSWORD), array_keys($this->plugins)));
         if ($code !== 0 || !str_contains($output, 'setup done')) {
             throw new RuntimeException("The test application could not be created:\n$output");
         }
+        // one page for each sheet, as the application templates have
+        foreach ($this->sql('SELECT id FROM ' . $this->table('camila_worktables') . ' WHERE id > 1') as $row) {
+            copy("{$this->dir}/cf_worktable1.php", "{$this->dir}/cf_worktable{$row['id']}.php");
+        }
         copy($this->dbFile(), "{$this->dir}/var/db/pristine.db");
+    }
+
+    /* Runs a PHP script from inside the application folder: array(exit code, output).
+       The script loads the framework with tests/lib/bootstrap.php. */
+    public function php(string $script, array $args = array()): array
+    {
+        return run_command(array_merge(array(PHP_BINARY, $script), $args), $this->dir);
     }
 
     private function startServer(): void
@@ -284,6 +305,18 @@ function run_command(array $command, ?string $cwd = null): array
     $text = (string) file_get_contents($out);
     unlink($out);
     return array($code, $text);
+}
+
+function copy_tree(string $from, string $to, array $skip = array()): void
+{
+    mkdir($to, 0700, true);
+    foreach (array_diff(scandir($from), array('.', '..'), $skip) as $name) {
+        if (is_dir("$from/$name")) {
+            copy_tree("$from/$name", "$to/$name", $skip);
+        } else {
+            copy("$from/$name", "$to/$name");
+        }
+    }
 }
 
 function remove_tree(string $dir, bool $removeRoot): void

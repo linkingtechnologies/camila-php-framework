@@ -20,6 +20,20 @@ their data are never touched.
 
 Tests marked `adodb` run a second time with `CAMILA_API_DB_ADODB` on.
 
+## Tests of a plugin
+
+A plugin keeps its tests in its own repository, in `tests/cases/`, and they run with this runner:
+
+```
+php tests/run.php --plugin=../<plugin folder> --with=../<another plugin it needs>
+```
+
+Only the plugin's cases are run. The test application gets the plugins installed as
+`cli.php init-plugin` does, those of `--with` first, and a page `cf_worktable<N>.php` for each sheet.
+`$app->plugins` maps their names to their folders, and `$app->php($script, $args)` runs a script inside
+the application (it loads the framework with `tests/lib/bootstrap.php`). The first example is
+[segreteria-campo](https://github.com/linkingtechnologies/camila-php-framework-app-plugin-segreteria-campo/tree/main/tests).
+
 ## At commit and at push
 
 * Commit (optional, not enabled for now: only the full run is used):
@@ -48,7 +62,7 @@ A fixed bug deserves a test that fails without the fix.
 ## Not covered
 
 MySQL and PostgreSQL, GrugletDB, separate authentication database
-(`CAMILA_AUTH_DSN`), plugins and their pages, the JavaScript in the browser,
+(`CAMILA_AUTH_DSN`), plugins (their tests are in their repositories), the JavaScript in the browser,
 MCP and OAuth, imports, PDF content.
 
 ## Old files left out of the syntax check

@@ -5,13 +5,16 @@
     php tests/run.php --quick      the few tests a commit hook can afford
     php tests/run.php --filter=api only the tests whose name contains "api"
     php tests/run.php --keep       leave the test application on disk
+    php tests/run.php --plugin=DIR [--with=DIR ...]
+                                   the tests of a plugin (DIR/tests/cases) instead of
+                                   the framework's, with it and the others installed
 */
 
 PHP_SAPI === 'cli' || exit;
 
 require __DIR__ . '/lib/TestApp.php';
 
-$options = getopt('', array('quick', 'keep', 'filter:'));
+$options = getopt('', array('quick', 'keep', 'filter:', 'plugin:', 'with:'));
 $quick = isset($options['quick']);
 $keep = isset($options['keep']);
 $filter = $options['filter'] ?? '';
@@ -55,7 +58,20 @@ function same($expected, $actual, string $message): void
     }
 }
 
-foreach (glob(__DIR__ . '/cases/*.php') as $file) {
+// name => folder, the plugin under test last
+$plugins = array();
+foreach (array_merge((array) ($options['with'] ?? array()), (array) ($options['plugin'] ?? array())) as $dir) {
+    $path = realpath($dir);
+    if (!$path || !is_dir("$path/conf")) {
+        fwrite(STDERR, "Not a plugin folder: $dir\n");
+        exit(2);
+    }
+    $path = str_replace('\\', '/', $path);
+    $plugins[preg_replace('/^camila-php-framework-app-plugin-/', '', basename($path))] = $path;
+}
+$cases = isset($options['plugin']) ? end($plugins) . '/tests/cases' : __DIR__ . '/cases';
+
+foreach (glob("$cases/*.php") as $file) {
     require $file;
 }
 
@@ -85,7 +101,7 @@ foreach ($selected as $t) {
     try {
         if ($t['app']) {
             if (!$app) {
-                $app = new TestApp($root, 4);
+                $app = new TestApp($root, 4, $plugins);
             }
             $app->reset($t['flags']);
             ($t['body'])($app);
