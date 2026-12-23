@@ -14,7 +14,6 @@
         "ext-xsl": "*",
         "ext-zip": "*",
         "adodb/adodb-php": "dev-master#51e7797",
-        "amenadiel/jpgraph": "^4.1",
         "lebedevsergey/odt2xhtml": "1.0",
         "linkingtechnologies/grugletdb": "0.1.0-alpha.37",
         "mpdf/mpdf": "*",

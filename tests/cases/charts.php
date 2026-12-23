@@ -41,6 +41,23 @@ test('charts: the PNG has the declared size, also for one value, zeros and no da
     }
 }, array('app' => false, 'quick' => true));
 
+test('charts: the PNG replaces the old file at once and leaves nothing behind', function () {
+    $dir = sys_get_temp_dir() . '/camila-chart-' . bin2hex(random_bytes(4));
+    mkdir($dir, 0700);
+    file_put_contents("$dir/chart.png", 'old');
+    make_chart('pie', array('A' => 1, 'B' => 2))->png("$dir/chart.png");
+    check(getimagesize("$dir/chart.png") !== false, 'the old file was not replaced');
+    same(array('chart.png'), array_values(array_diff(scandir($dir), array('.', '..'))), 'files left in the folder');
+    try {
+        make_chart('pie', array('A' => 1))->png("$dir/missing/chart.png");
+        $error = 'no error';
+    } catch (RuntimeException $e) {
+        $error = 'error';
+    }
+    same('error', $error, 'a folder that does not exist');
+    remove_tree($dir, true);
+}, array('app' => false, 'quick' => true));
+
 test('charts: many bars become 30, the smallest summed into Altri', function () {
     $chart = make_chart('bar', numbered_rows(1000));
     $texts = chart_texts($chart);

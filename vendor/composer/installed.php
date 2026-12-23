@@ -3,7 +3,7 @@
         'name' => '__root__',
         'pretty_version' => 'dev-master',
         'version' => 'dev-master',
-        'reference' => '812afe642224ce2ebe79bca8a136013535518485',
+        'reference' => '7c21ec7b78a71aa552e94e934a45d5ef8f5a99d4',
         'type' => 'library',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -13,7 +13,7 @@
         '__root__' => array(
             'pretty_version' => 'dev-master',
             'version' => 'dev-master',
-            'reference' => '812afe642224ce2ebe79bca8a136013535518485',
+            'reference' => '7c21ec7b78a71aa552e94e934a45d5ef8f5a99d4',
             'type' => 'library',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),
@@ -28,15 +28,6 @@
             'aliases' => array(
                 0 => '9999999-dev',
             ),
-            'dev_requirement' => false,
-        ),
-        'amenadiel/jpgraph' => array(
-            'pretty_version' => 'v4.1.1',
-            'version' => '4.1.1.0',
-            'reference' => 'e196d51a520a4182cc26240b4a0744495706f11a',
-            'type' => 'library',
-            'install_path' => __DIR__ . '/../amenadiel/jpgraph',
-            'aliases' => array(),
             'dev_requirement' => false,
         ),
         'composer/pcre' => array(

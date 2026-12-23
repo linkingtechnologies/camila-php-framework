@@ -14,9 +14,10 @@
 
    Credits for the algorithms adapted here:
    - axis scale: GD::Graph (_best_ends, _fit_interval),
-     Copyright (c) 1995-1999 Martien Verbruggen and others, same terms as Perl (GPL chosen);
+     Copyright (c) 1995-1998 Martien Verbruggen and others, same terms as Perl (GPL chosen);
    - text wrapping: GD::Text::Wrap, Copyright (c) 1999 Martien Verbruggen, same terms as Perl (GPL chosen);
-   - legend in columns, each as wide as its widest entry: Artichow (Legend), public domain. */
+   - legend in columns, each as wide as its widest entry: Artichow (Legend), public domain;
+   - full circle for a single slice: idea from SVG::Graph (Pie), Copyright Sean Russell. */
 
 /**
  * Pie and bar charts as PNG (GD with FreeType) or SVG.
@@ -530,12 +531,26 @@ final class CamilaChart
             }
             $ok = imagepng($image);
         } else {
-            $ok = imagepng($image, $filename);
+            $ok = $this->save($image, $filename);
         }
         imagedestroy($image);
         if (!$ok) {
             throw new RuntimeException('CamilaChart: cannot write the PNG');
         }
+    }
+
+    /**
+     * Writes to a temporary file and renames it, so that another request never reads half an image.
+     */
+    private function save($image, string $filename): bool
+    {
+        $temp = $filename . '.' . bin2hex(random_bytes(6)) . '.tmp';
+        $ok = @imagepng($image, $temp) && @rename($temp, $filename);
+        if (is_file($temp)) {
+            @unlink($temp);
+        }
+        // Windows refuses to replace a file that is being read: the one already there is complete.
+        return $ok || (is_file($filename) && filesize($filename) > 0);
     }
 
     /**
