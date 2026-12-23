@@ -27,6 +27,8 @@
         "psr/http-server-handler": "*",
         "psr/http-server-middleware": "*",
         "rospdf/pdf-php": "0.12.67",
+        "setasign/fpdf": "^1.9",
+        "setasign/fpdi": "^2.6",
         "tinybutstrong/tinybutstrong": "3.15.3"
     },
 	"config": {

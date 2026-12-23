@@ -37,7 +37,7 @@ if(!defined('FPDF_CLASS_PATH')) {
      * chemin ver la classe fpdf.
      * @var string
      */
-    define('FPDF_CLASS_PATH', CAMILA_LIB_DIR . '/fpdf');
+    define('FPDF_CLASS_PATH', CAMILA_VENDOR_DIR . '/setasign/fpdf');
 }
 
 if(!defined('XML2PDF_PLUGINS_TAGS_PATH')) {

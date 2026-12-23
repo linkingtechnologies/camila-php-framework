@@ -65,19 +65,6 @@ test('export: a print template is applied, also after the data folder was rename
     }
 });
 
-test('export: every PDF font names its file with the right capitals', function (TestApp $app) {
-    // Windows finds "gothici.z" when the file is GOTHICI.z, Linux does not
-    $fonts = dirname(__DIR__, 2) . '/lib/fpdf/font';
-    $files = scandir($fonts);
-    $wrong = array();
-    foreach (glob("$fonts/*.php") as $definition) {
-        if (preg_match('/\$file\s*=\s*\'([^\']+)\'/', file_get_contents($definition), $m) && !in_array($m[1], $files, true)) {
-            $wrong[] = basename($definition) . ": {$m[1]}";
-        }
-    }
-    same(array(), $wrong, 'font files not found');
-});
-
 test('export: a PDF with the built-in fonts carries no font file', function (TestApp $app) {
     is_dir("{$app->dir}/var/templates/it") || mkdir("{$app->dir}/var/templates/it", 0700, true);
     file_put_contents("{$app->dir}/var/templates/it/RUBRICA_Font.xml",
@@ -87,4 +74,22 @@ test('export: a PDF with the built-in fonts carries no font file', function (Tes
     check(str_starts_with($pdf, '%PDF'), 'not a PDF: ' . substr(strip_tags($pdf), 0, 300));
     // a font registered for every PDF would be embedded even if nothing is written with it
     check(!str_contains($pdf, '/FontFile'), 'a font nobody asked for is inside the PDF');
+});
+
+test('export: a transparent PNG in an XML template keeps its transparency', function (TestApp $app) {
+    is_dir("{$app->dir}/var/templates/it") || mkdir("{$app->dir}/var/templates/it", 0700, true);
+    $image = imagecreatetruecolor(20, 20);
+    imagealphablending($image, false);
+    imagesavealpha($image, true);
+    imagefill($image, 0, 0, imagecolorallocatealpha($image, 200, 0, 0, 64));
+    imagepng($image, "{$app->dir}/var/templates/it/alpha.png");
+    file_put_contents("{$app->dir}/var/templates/it/RUBRICA_Image.xml",
+        "<?xml version='1.0' encoding='iso-8859-1'?>\n<pdf>\n<body format='A4' unit='mm'>\n<page orientation='P' font='helvetica'>\n"
+        . "<image file='var/templates/it/alpha.png' position='absolute' top='20' left='20' width='30' height='30'/>\n"
+        . "</page>\n</body>\n</pdf>\n");
+    $pdf = $app->login('admin1')->get('cf_worktable1.php?camila_xml2pdf=RUBRICA_Image.xml')->body;
+    check(str_starts_with($pdf, '%PDF'), 'not a PDF: ' . substr(strip_tags($pdf), 0, 300));
+    check(str_contains($pdf, '/Subtype /Image'), 'the image is not in the PDF');
+    check(str_contains($pdf, '/SMask'), 'the transparency of the image was lost');
+    check(str_contains($pdf, '/DecodeParms'), 'the image data cannot be decoded without its parameters');
 });
