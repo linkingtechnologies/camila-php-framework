@@ -77,3 +77,14 @@ test('export: every PDF font names its file with the right capitals', function (
     }
     same(array(), $wrong, 'font files not found');
 });
+
+test('export: a PDF with the built-in fonts carries no font file', function (TestApp $app) {
+    is_dir("{$app->dir}/var/templates/it") || mkdir("{$app->dir}/var/templates/it", 0700, true);
+    file_put_contents("{$app->dir}/var/templates/it/RUBRICA_Font.xml",
+        "<?xml version='1.0' encoding='iso-8859-1'?>\n<pdf>\n<body format='A4' unit='mm'>\n<page font='helvetica'>\n"
+        . "<paragraph>Text</paragraph>\n</page>\n</body>\n</pdf>\n");
+    $pdf = $app->login('admin1')->get('cf_worktable1.php?camila_xml2pdf=RUBRICA_Font.xml')->body;
+    check(str_starts_with($pdf, '%PDF'), 'not a PDF: ' . substr(strip_tags($pdf), 0, 300));
+    // a font registered for every PDF would be embedded even if nothing is written with it
+    check(!str_contains($pdf, '/FontFile'), 'a font nobody asked for is inside the PDF');
+});

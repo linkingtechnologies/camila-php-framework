@@ -185,9 +185,6 @@ Class Pdf extends PdfBase {
             self::$instance = new Pdf();
         }
 		
-		self::$instance->AddFont('CenturyGothic','');
-//self::$instance->SetFont('CenturyGothic','',11);
-
         return self::$instance;
     }
 
