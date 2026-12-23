@@ -479,7 +479,7 @@ require_once('i18n.inc.php');
       $_CAMILA['page']->create_page();
 
       if (CAMILA_MAIL_ON_ERROR) {
-          require('var/mailonerror.inc.php');
+          require(CAMILA_VAR_ROOTDIR . '/mailonerror.inc.php');
       }
  
       exit();

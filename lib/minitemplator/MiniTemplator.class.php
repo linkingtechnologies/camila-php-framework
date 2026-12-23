@@ -200,6 +200,9 @@ function setTemplateString ($templateString) {
 * @access private
 */
 function loadSubtemplate ($subtemplateName, &$s) {
+   // Camila: templates include "var/...", but the data folder may have been renamed (var-<name>)
+   if (defined('CAMILA_VAR_ROOTDIR') && strncmp($subtemplateName, 'var/', 4) === 0)
+      $subtemplateName = CAMILA_VAR_ROOTDIR . substr($subtemplateName, 3);
    $subtemplateFileName = $this->combineFileSystemPath($this->subtemplateBasePath,$subtemplateName);
    if (!$this->readFileIntoString($subtemplateFileName,$s)) {
       $this->triggerError ("Error while reading subtemplate file " . $subtemplateFileName . ".");
