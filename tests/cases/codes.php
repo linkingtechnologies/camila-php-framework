@@ -14,24 +14,37 @@ function run_in_app(TestApp $app, string $code): array
     return json_decode($match[1], true);
 }
 
-test('codes: stable for a text, different for a context or a secret', function (TestApp $app) {
+test('codes: the same everywhere without code.key, private with it', function (TestApp $app) {
     $r = run_in_app($app, <<<'CODE'
+$file = CamilaCode::keyFile();
 $r = array('code' => CamilaCode::numeric('Alpha Città', 'organization'));
-$secret = file_get_contents(CamilaCode::keyFile());
+$r['created'] = file_exists($file);
 $r['spelled'] = CamilaCode::numeric("  alpha   CITTÀ ", 'organization');
 $r['context'] = CamilaCode::numeric('Alpha Città', 'volunteer');
 $r['six'] = CamilaCode::numeric('Alpha Città', 'organization', 6);
-$r['kept'] = file_get_contents(CamilaCode::keyFile()) === $secret;
-unlink(CamilaCode::keyFile());
-$r['new secret'] = CamilaCode::numeric('Alpha Città', 'organization');
+file_put_contents($file, "a secret of my own\n");
+$r['private'] = CamilaCode::numeric('Alpha Città', 'organization');
+file_put_contents($file, 'a secret of my own');   // copied by hand, no newline
+$r['copied'] = CamilaCode::numeric('Alpha Città', 'organization');
+file_put_contents($file, "\n");
+try {
+    CamilaCode::numeric('Alpha Città', 'organization');
+    $r['empty'] = 'a code';
+} catch (RuntimeException $e) {
+    $r['empty'] = 'error';
+}
+unlink($file);   // the other tests use the default key
 echo "\nRESULT ", json_encode($r), "\n";
 CODE);
-    same(8, strlen((string) $r['code']), 'digits of the code');
+    // a fixed value: a different default key would break every code already printed
+    same(39741730, $r['code'], 'the code of the default key changed');
+    check(!$r['created'], 'code.key was created');
     same(6, strlen((string) $r['six']), 'digits of a six digit code');
     same($r['code'], $r['spelled'], 'capitals or spaces changed the code');
-    check($r['kept'], 'the secret changed between two codes');
     check($r['context'] !== $r['code'], 'two contexts share a code');
-    check($r['new secret'] !== $r['code'], 'the code does not depend on the secret');
+    check($r['private'] !== $r['code'], 'code.key is not used');
+    same($r['private'], $r['copied'], 'a trailing newline changed the code');
+    same('error', $r['empty'], 'an empty code.key');
 });
 
 test('codes: a report component adds them to HTML and Word tables', function (TestApp $app) {

@@ -244,9 +244,10 @@ elements see it as the last column, so `<qrcodeColumn>` can draw it.
 `numeric-code` is the only component. It writes in `column` a numeric code derived from the column
 `source` of the query, as `CamilaCode::numeric()` does:
 
-- the same text gives the same code in this installation, whatever its capitals and extra spaces;
-- it depends on a secret, `code.key` in the var folder, created on first use: keep it with the
-  database, or every code changes;
+- the same text gives the same code in every installation, whatever its capitals and extra spaces;
+- the default key is public, so anybody who knows the text can compute the code. For private codes
+  put a secret of your own in `code.key` in the var folder, by hand: copy it to every installation
+  that must show the same codes, and keep it with the database, or the codes change;
 - `context` says what the text is, so that equal texts of different kinds differ; a page or an API
   that shows the same codes must pass the same `context` and `digits`;
 - `digits` goes from 4 to 12, 8 by default. Two texts with the same code are very unlikely, not

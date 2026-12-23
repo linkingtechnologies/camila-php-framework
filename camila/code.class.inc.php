@@ -2,17 +2,22 @@
 /**
  * Short numeric codes derived from a text, e.g. from the name of an organization.
  *
- * A code is an HMAC of the text keyed with a secret of the installation: the same
- * text always gives the same code here, and the code cannot be computed from the
- * text without the secret. Codes are not guaranteed to be unique, but a collision
- * is very unlikely with eight digits and a few hundred texts.
+ * A code is an HMAC of the text: the same text always gives the same code. Codes are not
+ * guaranteed to be unique, but a collision is very unlikely with eight digits and a few
+ * hundred texts.
  *
- * The secret is in KEY_FILE, in the var folder, created on first use. Keep it with
- * the database: without it every code changes.
+ * The HMAC key is DEFAULT_KEY, the same in every installation, so that two of them agree on
+ * the codes without copying anything. It is public like the rest of this file: anybody who
+ * knows a text can compute its code. For codes that cannot be computed, put a secret of your
+ * own in KEY_FILE, in the var folder, by hand, and copy it to every installation that must
+ * agree on them. It is never created by the framework.
  */
 class CamilaCode
 {
     const KEY_FILE = 'code.key';
+
+    // never change it: every printed code would stop matching
+    const DEFAULT_KEY = 'camila-framework-default-code-key';
 
     /**
      * @param string $context what the text is (e.g. "organization"): equal texts
@@ -40,21 +45,13 @@ class CamilaCode
     private static function secret(): string
     {
         $file = self::keyFile();
-        if (!is_file($file)) {
-            $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
-            if (file_put_contents($tmp, bin2hex(random_bytes(32)) . "\n") !== false) {
-                @chmod($tmp, 0600);
-                // link() fails if the target exists: two first uses at the same
-                // time cannot replace each other's secret. Fall back to rename
-                // where links are not supported, after checking again.
-                @link($tmp, $file) || (!is_file($file) && @rename($tmp, $file));
-                @unlink($tmp);
-            }
+        if (!file_exists($file)) {
+            return self::DEFAULT_KEY;
         }
-        $secret = is_file($file) ? trim((string) file_get_contents($file)) : '';
+        $secret = trim((string) @file_get_contents($file));
         if ($secret === '') {
-            // no code is better than a code anyone can compute
-            throw new RuntimeException('Cannot create or read ' . self::KEY_FILE . ' in the var folder');
+            // falling back to the public key would give codes anyone can compute
+            throw new RuntimeException(self::KEY_FILE . ' in the var folder is empty or cannot be read');
         }
         return $secret;
     }
