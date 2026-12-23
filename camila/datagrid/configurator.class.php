@@ -395,13 +395,9 @@ class configurator
     
     function xls_count_sheets($file)
     {
-		if ($this->ends_with($file,'xlsx'))
-			require_once(CAMILA_DIR . 'datagrid/php-excel-reader/excel_reader_wrapper.php');
-			
-		if ($this->ends_with($file,'xls'))
-			require_once(CAMILA_LIB_DIR . 'php-excel-reader/excel_reader2.php');
+		require_once(CAMILA_DIR . 'datagrid/php-excel-reader/excel_reader_wrapper.php');
         
-        $data              = new Spreadsheet_Excel_Reader($file, false);
+        $data              = new Spreadsheet_Excel_Reader($file);
         $this->boundsheets = $data->boundsheets;
         return count($data->sheets);
         
@@ -461,61 +457,18 @@ class configurator
         
         if ($filename != '') {
 			
-			if ($this->ends_with($filename,'xlsx'))
-				require_once(CAMILA_DIR . 'datagrid/php-excel-reader/excel_reader_wrapper.php');
-			
-			if ($this->ends_with($filename,'xls'))
-				require_once(CAMILA_LIB_DIR . 'php-excel-reader/excel_reader2.php');
+			require_once(CAMILA_DIR . 'datagrid/php-excel-reader/excel_reader_wrapper.php');
             
             if ($this->interactive)
                 $data = new Spreadsheet_Excel_Reader(CAMILA_TMP_DIR . '/' . $filename);
             else
                 $data = new Spreadsheet_Excel_Reader($filename);
             
-            $fmt = str_replace(Array('d','m','y'), Array('dd','mm','yyyy'), strtolower($_CAMILA['date_format']));
-            $datefmt = preg_replace('/[^a-z0-9]/', '', $fmt);
-
             $i = 1;
             while ($data->val(1, $i, $sheetnum) != '') {
                 $cols[$i - 1] = $data->val(1, $i, $sheetnum);
                 
-                //print_r($data->sheets[$sheetnum]['cellsInfo']);
-                for ($j = 1; $j <= $data->rowcount($sheetnum); $j++) {
-                    $curr = $data->type($j, $i, $sheetnum);
-					//echo $curr;
-					//FIX ME
-					/*try {
-						if ($data->sheets[$sheetnum]['cellsInfo'][$j][$i]['hyperlink']['link'] != '')
-							$curr = 'hyperlink';
-					} catch (Exception $e) {
-					}*/
-					//PHPSpreadsheet						
-					$reflector = new ReflectionClass(get_class($data));
-					if ($this->ends_with($reflector->getFileName(),'excel_reader_wrapper.php')) {
-						if ($curr=='n') {
-							$pCell = $data->cell($j, $i, $sheetnum);
-							
-							$isDateTime = $data->isDateTimeCell($pCell);
-							if ($isDateTime) {
-								$curr = 'date';
-								$types[$i - 1] = $curr;
-								continue;
-							}
-						}
-					} else {
-
-						if ($curr != '') {
-							$safefmt = strtolower(preg_replace('/[^a-z0-9]/', '', $data->read16bitstring($data->sheets[$sheetnum]['cellsInfo'][$j][$i]['format'], 0)));
-							//echo $data->read16bitstring($data->sheets[$sheetnum]['cellsInfo'][$j][$i]['format'],0);
-							
-							if ($curr == 'unknown' && $safefmt == $datefmt)
-								$curr = 'date';
-							
-							$types[$i - 1] = $curr;
-							continue;                        
-						}
-					}   
-                }
+                $types[$i - 1] = $data->columnType($i, $sheetnum);
                 
                 $i++;
             }
@@ -2140,10 +2093,7 @@ class configurator
     {
         global $_CAMILA;
 
-        if ($this->ends_with($originalFilename, 'xlsx'))
-            require_once(CAMILA_DIR . 'datagrid/php-excel-reader/excel_reader_wrapper.php');
-        elseif ($this->ends_with($originalFilename, 'xls'))
-            require_once(CAMILA_LIB_DIR . 'php-excel-reader/excel_reader2.php');
+        require_once(CAMILA_DIR . 'datagrid/php-excel-reader/excel_reader_wrapper.php');
 
         $wtResult = $_CAMILA['db']->Execute(
             'select tablename from ' . CAMILA_TABLE_WORKT . ' where id=' . $_CAMILA['db']->qstr($worktableId)
@@ -2176,7 +2126,6 @@ class configurator
         }
 
         $data      = new Spreadsheet_Excel_Reader($filenamePath);
-        $reflector = new ReflectionClass(get_class($data));
 
         $excelColNames = [];
         $i = 0;
@@ -2224,32 +2173,16 @@ class configurator
 
                     if ($worktableColName != '') {
                         if ($types[$k] == 'date' && $data->val($i, $k2 + 1, $sheetnum) != '') {
-                            if ($this->ends_with($reflector->getFileName(), 'excel_reader_wrapper.php')) {
-                                $value = $data->val($i, $k2 + 1, $sheetnum);
-                                if (substr_count($value, '/') === 2) {
-                                    $mm   = substr($value, (int) camila_get_translation('camila.dateformat.monthpos'), 2);
-                                    $dd   = substr($value, (int) camila_get_translation('camila.dateformat.daypos'), 2);
-                                    $yyyy = substr($value, (int) camila_get_translation('camila.dateformat.yearpos'), 4);
-                                    $record[$worktableColName] = $_CAMILA['db']->BindDate($yyyy . '-' . $mm . '-' . $dd);
-                                } else {
-                                    $dt = $data->excelToDateTimeObject($data->value($i, $k2 + 1, $sheetnum));
-                                    $record[$worktableColName] = $_CAMILA['db']->BindDate($dt->format('Y-m-d'));
-                                }
+                            $value = $data->val($i, $k2 + 1, $sheetnum);
+                            if (substr_count($value, '/') === 2) {
+                                $mm   = substr($value, (int) camila_get_translation('camila.dateformat.monthpos'), 2);
+                                $dd   = substr($value, (int) camila_get_translation('camila.dateformat.daypos'), 2);
+                                $yyyy = substr($value, (int) camila_get_translation('camila.dateformat.yearpos'), 4);
+                                $record[$worktableColName] = $_CAMILA['db']->BindDate($yyyy . '-' . $mm . '-' . $dd);
                             } else {
-                                $numValue      = $data->sheets[$sheetnum]['cellsInfo'][$i][$k2 + 1]['raw'];
-                                $utcDays       = floor($numValue - ($data->nineteenFour ? SPREADSHEET_EXCEL_READER_UTCOFFSETDAYS1904 : SPREADSHEET_EXCEL_READER_UTCOFFSETDAYS));
-                                $utcValue      = $utcDays * SPREADSHEET_EXCEL_READER_MSINADAY;
-                                $dateinfo      = gmgetdate($utcValue);
-                                $fractionalDay = $numValue - floor($numValue) + .0000001;
-                                $totalseconds  = floor(SPREADSHEET_EXCEL_READER_MSINADAY * $fractionalDay);
-                                $secs          = $totalseconds % 60;
-                                $totalseconds -= $secs;
-                                $hours         = floor($totalseconds / (60 * 60));
-                                $mins          = floor($totalseconds / 60) % 60;
-                                $record[$worktableColName] = $_CAMILA['db']->BindDate(date('Y-m-d', mktime($hours, $mins, $secs, $dateinfo["mon"], $dateinfo["mday"], $dateinfo["year"])));
+                                $dt = $data->excelToDateTimeObject($value);
+                                $record[$worktableColName] = $_CAMILA['db']->BindDate($dt->format('Y-m-d'));
                             }
-                        } elseif ($orig_types[$k] == 'number' && $data->sheets[$sheetnum]['cellsInfo'][$i][$k2 + 1]['raw'] != '') {
-                            $record[$worktableColName] = $data->sheets[$sheetnum]['cellsInfo'][$i][$k2 + 1]['raw'];
                         } elseif ($types[$k] == 'hyperlink' && $data->hyperlink($i, $k2 + 1, $sheetnum) != '') {
                             $record[$worktableColName] = $data->hyperlink($i, $k2 + 1, $sheetnum);
                         } elseif ($types[$k] == 'datetime' && $data->value($i, $k2 + 1, $sheetnum) != '' && strlen($data->value($i, $k2 + 1, $sheetnum)) == 19) {
@@ -2265,7 +2198,7 @@ class configurator
                             $numValue = $data->value($i, $k2 + 1, $sheetnum);
                             $record[$worktableColName] = $_CAMILA['db']->BindTimeStamp(gmdate("Y-m-d H:i:s", ($numValue - 25569) * 86400));
                         } else {
-                            $record[$worktableColName] = $data->value($i, $k2 + 1, $sheetnum);
+                            $record[$worktableColName] = $data->text($i, $k2 + 1, $sheetnum);
                         }
 
                         if ($defVals[$k] != '' && $record[$worktableColName] == '')

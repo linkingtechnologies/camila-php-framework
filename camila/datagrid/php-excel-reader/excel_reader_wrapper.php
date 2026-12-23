@@ -1,6 +1,6 @@
 <?php
 /*  This File is part of Camila PHP Framework
-    Copyright (C) 2006-2025 Umberto Bresciani
+    Copyright (C) 2006-2026 Umberto Bresciani
 
     Camila PHP Framework is free software: you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by
@@ -18,124 +18,125 @@
 
 require_once CAMILA_VENDOR_DIR . 'autoload.php';
 
-class Spreadsheet_Excel_Reader {
-	
-	var $spreadsheet;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\RichText\RichText;
+use PhpOffice\PhpSpreadsheet\Shared\Date;
+use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 
-	var $colnames = array();
-	var $colindexes = array();
-	var $standardColWidth = 0;
-	var $defaultColWidth = 0;
+/**
+ * Reads .xls and .xlsx files with PhpSpreadsheet. Rows and columns start from 1, sheets from 0.
+ * The class keeps the name the import code already used.
+ */
+class Spreadsheet_Excel_Reader
+{
+    private $spreadsheet;
 
+    /** @var array<int,array{name:string}> */
+    public $boundsheets = array();
+    /** @var array<int,string> */
+    public $sheets = array();
 
-	function val($row,$col,$sheet=0) {
-		$val = '';
-		if ($this->spreadsheet != null) {
-			if ($this->spreadsheet->getSheet($sheet)->getCell([$col, $row], false) != null)
-				$val = $this->spreadsheet->getSheet($sheet)->getCell([$col, $row], false)->getValue();
-		}
-		return $val;
-	}
-	
-	function value($row,$col,$sheet=0) {
-		return $this->val($row,$col,$sheet);
-	}
-	
-	function cell($row,$col,$sheet=0) {
-		$val = '';
-		if ($this->spreadsheet->getSheet($sheet)->getCell([$col, $row], false) != null)
-			$val = $this->spreadsheet->getSheet($sheet)->getCell([$col, $row], false);
-		return $val;
-	}
-	
-	function isDateTimeCell($pCell) {
-		$isDateTime = \PhpOffice\PhpSpreadsheet\Shared\Date::isDateTime($pCell);
-		return $isDateTime;
-	}
-	
-	function excelToDateTimeObject($val) {
-		$date = \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject($val);
-		return $date;
-	}
+    public function __construct($file)
+    {
+        // The content decides the format: an uploaded file may have any name.
+        // Styles are read too: they are what tells a date from a number.
+        $reader = IOFactory::createReaderForFile($file, array(IOFactory::READER_XLS, IOFactory::READER_XLSX));
+        $this->spreadsheet = $reader->load($file);
+        foreach ($this->spreadsheet->getSheetNames() as $i => $name) {
+            $this->boundsheets[$i]['name'] = $name;
+            $this->sheets[$i] = $name;
+        }
+    }
 
-	/*function info($row,$col,$type='',$sheet=0) {
-		$col = $this->getCol($col);
-		if (array_key_exists('cellsInfo',$this->sheets[$sheet])
-				&& array_key_exists($row,$this->sheets[$sheet]['cellsInfo'])
-				&& array_key_exists($col,$this->sheets[$sheet]['cellsInfo'][$row])
-				&& array_key_exists($type,$this->sheets[$sheet]['cellsInfo'][$row][$col])) {
-			return $this->sheets[$sheet]['cellsInfo'][$row][$col][$type];
-		}
-		return "";
-	}*/
+    /* The cell, or null when the sheet or the cell does not exist. */
+    private function cell($row, $col, $sheet)
+    {
+        if (!isset($this->sheets[$sheet])) {
+            return null;
+        }
+        $worksheet = $this->spreadsheet->getSheet($sheet);
+        return $worksheet->cellExists([$col, $row]) ? $worksheet->getCell([$col, $row]) : null;
+    }
 
-	function type($row,$col,$sheet=0) {
-		$val = '';
-		if ($this->spreadsheet->getSheet($sheet)->getCell([$col, $row], false) != null)
-			$val = $this->spreadsheet->getSheet($sheet)->getCell([$col, $row], false)->getDataType();
-		return $val;
+    /* The value of a cell: the result of a formula, plain text for rich text, the serial number of a date. */
+    public function val($row, $col, $sheet = 0)
+    {
+        $cell = $this->cell($row, $col, $sheet);
+        if ($cell === null) {
+            return '';
+        }
+        $value = $cell->getValue();
+        if ($cell->isFormula()) {
+            $value = $cell->getOldCalculatedValue() ?? $cell->getCalculatedValue();
+        }
+        if ($value instanceof RichText) {
+            $value = $value->getPlainText();
+        }
+        return $value ?? '';
+    }
 
-	}
-	
-	/*function raw($row,$col,$sheet=0) {
-		return $this->info($row,$col,'raw',$sheet);
-	}
+    public function value($row, $col, $sheet = 0)
+    {
+        return $this->val($row, $col, $sheet);
+    }
 
-	function rowspan($row,$col,$sheet=0) {
-		$val = $this->info($row,$col,'rowspan',$sheet);
-		if ($val=="") { return 1; }
-		return $val;
-	}
+    /* Like val(), but dates and zero padded numbers (postal codes) as Excel shows them. */
+    public function text($row, $col, $sheet = 0)
+    {
+        $value = $this->val($row, $col, $sheet);
+        if (!is_int($value) && !is_float($value)) {
+            return $value;
+        }
+        $cell = $this->cell($row, $col, $sheet);
+        $format = (string) $cell->getStyle()->getNumberFormat()->getFormatCode();
+        if (Date::isDateTime($cell) || preg_match('/^0{2,}$/', $format)) {
+            return NumberFormat::toFormattedString($value, $format);
+        }
+        return $value;
+    }
 
-	function colspan($row,$col,$sheet=0) {
-		$val = $this->info($row,$col,'colspan',$sheet);
-		if ($val=="") { return 1; }
-		return $val;
-	}
+    public function excelToDateTimeObject($value)
+    {
+        return Date::excelToDateTimeObject($value);
+    }
 
-	function hyperlink($row,$col,$sheet=0) {
-		$link = $this->sheets[$sheet]['cellsInfo'][$row][$col]['hyperlink'];
-		if ($link) {
-			return $link['link'];
-		}
-		return '';
-	}*/
+    public function hyperlink($row, $col, $sheet = 0)
+    {
+        $cell = $this->cell($row, $col, $sheet);
+        return $cell !== null && $cell->hasHyperlink() ? $cell->getHyperlink()->getUrl() : '';
+    }
 
-	function rowcount($sheet=0) {
-		$val = 0;
-		if ($this->spreadsheet != '') {
-			$val = $this->spreadsheet->getSheet($sheet)->getHighestRow();
-		}
-		return $val;
-		/*return $this->sheets[$sheet]['numRows'];*/
-	}
+    public function rowcount($sheet = 0)
+    {
+        return isset($this->sheets[$sheet]) ? $this->spreadsheet->getSheet($sheet)->getHighestRow() : 0;
+    }
 
-	/*function colcount($sheet=0) {
-		return $this->sheets[$sheet]['numCols'];
-	}*/
-
-	var $boundsheets = array();
-	var $colInfo = array();
-   	var $rowInfo = array();
-	
-	var $sheets = array();
-
-	var $data;
-
-	function __construct($file='',$store_extended_info=true,$outputEncoding='') {
-		$reader = new \PhpOffice\PhpSpreadsheet\Reader\Xlsx();
-		//$reader->setInputEncoding('ISO-8859-2');
-		$reader->setReadDataOnly(true);
-		$spreadsheet = $reader->load($file);
-		$this->spreadsheet = $spreadsheet;
-		
-		$sheetNames = $spreadsheet->getSheetNames();
-		foreach ($sheetNames as $sheetIndex => $sheetName) {
-			$this->boundsheets[$sheetIndex]['name']=$sheetName;
-			//fix me
-			$this->sheets[$sheetIndex]=$sheetName;
-		}
-	}
+    /*
+     * The type of a column, from the rows below the title: 'date' when every value is a date,
+     * 'number' when every value is a whole number, otherwise 'string'.
+     */
+    public function columnType($col, $sheet = 0)
+    {
+        $type = '';
+        $rows = $this->rowcount($sheet);
+        for ($row = 2; $row <= $rows; $row++) {
+            $value = $this->val($row, $col, $sheet);
+            if ($value === '') {
+                continue;
+            }
+            $found = 'string';
+            if (is_int($value) || is_float($value)) {
+                if (Date::isDateTime($this->cell($row, $col, $sheet))) {
+                    $found = 'date';
+                } elseif (floor($value) == $value && $this->text($row, $col, $sheet) === $value) {
+                    $found = 'number';
+                }
+            }
+            if ($type !== '' && $type !== $found) {
+                return 'string';
+            }
+            $type = $found;
+        }
+        return $type === '' ? 'string' : $type;
+    }
 }
-
-?>

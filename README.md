@@ -65,7 +65,7 @@ Each module is a **data sheet** (Worktable), analogous to a spreadsheet tab, aut
 - **AdoDB** for database abstraction (MySQL, PostgreSQL, SQLite, and more)
 - **Bulma CSS** + jQuery for the front-end
 - **Composer** for dependency management
-- Export powered by **FPDF**, **php-excel-reader**, **TBS** template engine, and more
+- Export powered by **FPDF**, **PhpSpreadsheet**, **TBS** template engine, and more
 
 ---
 
