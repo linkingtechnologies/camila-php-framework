@@ -66,9 +66,9 @@ Class xml2pdf_tag_qrcode {
                 $this->top += $this->pdf->GetY();
             }
 			if ($this->base64 == 'yes')
-				$qrcode = new QRcode(base64_encode(utf8_encode($this->content)), $this->level);
+				$qrcode = new QRcode(base64_encode(mb_convert_encoding((string) $this->content, 'UTF-8', 'ISO-8859-1')), $this->level);
 			else
-				$qrcode = new QRcode(utf8_encode($this->content), $this->level);
+				$qrcode = new QRcode(mb_convert_encoding((string) $this->content, 'UTF-8', 'ISO-8859-1'), $this->level);
 			//$qrcode = new QRcode($this->content, $this->level); // error level : L, M, Q, H
 			$qrcode->disableBorder();
 			$qrcode->displayFPDF($this->pdf, $this->left, $this->top, $this->size, array(255,255,255), array(0,0,0));

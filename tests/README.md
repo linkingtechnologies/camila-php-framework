@@ -20,6 +20,9 @@ their data are never touched.
 
 Tests marked `adodb` run a second time with `CAMILA_API_DB_ADODB` on.
 
+The application runs with `error_reporting(E_ALL)`, whatever `php.ini` says, and a test fails if PHP
+reports a warning, a notice or a deprecation while it runs, even when the answer is still right.
+
 ## Tests of a plugin
 
 A plugin keeps its tests in its own repository, in `tests/cases/`, and they run with this runner:
@@ -65,7 +68,6 @@ MySQL and PostgreSQL, GrugletDB, separate authentication database
 (`CAMILA_AUTH_DSN`), plugins (their tests are in their repositories), the JavaScript in the browser,
 MCP and OAuth, imports, PDF content.
 
-## Old files left out of the syntax check
+## Syntax check
 
-The list is in `tests/cases/syntax.php`: files that do not parse on PHP 8, plus
-`camila/templates/`, whose files are code templates with placeholders.
+Every PHP file is checked, except `camila/templates/`, whose files are code templates with placeholders.

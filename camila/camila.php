@@ -55,7 +55,7 @@ require_once('i18n.inc.php');
   function camila_get_export_link($type)
   {
       $link = $_SERVER['PHP_SELF'];
-      if ($_SERVER['QUERY_STRING'] != '') {
+      if (($_SERVER['QUERY_STRING'] ?? '') != '') {
           $qs = str_replace('camila_phpform_sent', '_camila_phpform_sent', $_SERVER['QUERY_STRING']);
 
           $link .= '?' . urldecode($qs) . '&camila_' . $type;
@@ -199,6 +199,7 @@ require_once('i18n.inc.php');
       ksort($f);
       reset($f);
       $count = 0;
+      $tFormat = '';
 	  foreach ($f as $k => $v) {
           $fmt.=$v;
           $tFormat.=camila_get_translation('camila.dateformat.placeholder.'.$v);
@@ -470,7 +471,7 @@ require_once('i18n.inc.php');
       $_CAMILA['page']->add_text($text);
 
       //$msg .= " (script <" . $script . ">, linea <" . $line . ">)";
-      $msg = $msg . "\nURL=" . $_SERVER['PHP_SELF'] . "?" . $_SERVER['QUERY_STRING'] . "\n";
+      $msg = $msg . "\nURL=" . $_SERVER['PHP_SELF'] . "?" . ($_SERVER['QUERY_STRING'] ?? '') . "\n";
 
       //while (list($key, $value) = each($_CAMILA)) {
       //    $msg = $msg . $key . "=" . $value . "\n";

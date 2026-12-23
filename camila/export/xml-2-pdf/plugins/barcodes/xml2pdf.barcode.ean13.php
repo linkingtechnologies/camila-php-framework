@@ -88,7 +88,7 @@ class xml2pdf_barcode_ean13 {
             '9'=>array('A','B','B','A','B','A')
             );
         $code = '101';
-        $p = $parities[$txt{0}];
+        $p = $parities[$txt[0]];
         for($i=1 ; $i<=6 ; $i++)
             $code .= $codes[$p[$i-1]][$txt[$i]];
         $code .= '01010';

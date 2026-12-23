@@ -76,7 +76,7 @@ class xml2pdf_barcode_code39 {
      * @param object $pdf
      * @return void
      */
-    public static function Code39($x, $y, $code, $ext = true, $cks = false, $w = 0.4, $h = 20, $wide = true, $pdf, $fontSize = 10) {
+    public static function Code39($x, $y, $code, $ext, $cks, $w, $h, $wide, $pdf, $fontSize = 10) {
 
         if ($code == '')
             return;

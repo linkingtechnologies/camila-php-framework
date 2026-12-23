@@ -40,47 +40,34 @@ Class xml2pdf_tag_body {
      */
     public function __construct($tagProperties) {
         $pdf = Pdf::singleton();
-        $formatArray = array('A3' => array(841.89, 1190.55),
-                             'A4' => array(595.28, 841.89),
-                             'A5' => array(420.94, 595.28),
-                             'LETTER' => array(612, 791),
-                             'LEGAL' => array(612, 1008)/*,
-							 'BUSINESSCARD' => array(3.5*72.27,2*72.27)*/ );
         $unitArray = array('PT'=>1, 'MM'=>72/25.4, 'CM'=>72/2.54, 'IN'=>72);
         
+        $format = null;
+        $orientation = null;
         if(isset($tagProperties['FORMAT'])) {
-            $format = strtoupper($tagProperties['FORMAT']);
-            if(!isset($formatArray[$format])) {
+            $format = strtolower($tagProperties['FORMAT']);
+            if(!in_array($format, array('a3', 'a4', 'a5', 'letter', 'legal'))) {
                 throw new Exception('unknow format page in tag body');
-                die();
             }
-            list($pdf->fwPt, $pdf->fhPt) = $formatArray[$format];
-			//$pdf->defaultPageSize=$tagProperties['FORMAT'];
-			//$pdf->defaultPageSize=$formatArray[$format];
         }
         if(isset($tagProperties['ORIENTATION'])) {
-            $orientation = strtoupper($tagProperties['ORIENTATION']);
-            if($orientation == 'P' || $orientation == 'PORTRAIT') {
-                $pdf->defOrientation = 'p';
-                $pdf->wPt = $pdf->fwPt;
-                $pdf->hPt = $pdf->fhPt;
-            } elseif($orientation == 'L' || $orientation == 'LANDSCAPE') {
-                $pdf->defOrientation = 'l';
-                $pdf->wPt = $pdf->fhPt;
-                $pdf->hPt = $pdf->fwPt;
+            $value = strtoupper($tagProperties['ORIENTATION']);
+            if($value == 'P' || $value == 'PORTRAIT') {
+                $orientation = 'P';
+            } elseif($value == 'L' || $value == 'LANDSCAPE') {
+                $orientation = 'L';
             } else {
                 throw new Exception('unknow orientation page in tag body');
-                die();
             }
         }
         if(isset($tagProperties['UNIT'])) {
             $unit = strtoupper($tagProperties['UNIT']);
             if(!isset($unitArray[$unit])) {
                 throw new Exception('unknow unit scale in tag body');
-                die();
             }
             $pdf->k = $unitArray[$unit];
         }
+        $pdf->setDefaultPage($format, $orientation);
         if(isset($tagProperties['MARGINLEFT'])) {
             if(!is_float((float)$tagProperties['MARGINLEFT'])) {
                 throw new Exception('margins needs a float type in tag body');

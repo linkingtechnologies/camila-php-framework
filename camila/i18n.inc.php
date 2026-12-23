@@ -17,14 +17,14 @@
       $home = defined('CAMILA_HOMEDIR') ? CAMILA_HOMEDIR : (defined('CAMILA_APP_PATH') ? CAMILA_APP_PATH : '');
       if ($home == '')
           return Array();
-      $files = glob($home.'/plugins/*/lang/'.$_CAMILA['lang'].'.lang.php');
+      $files = glob($home.'/plugins/*/lang/'.($_CAMILA['lang'] ?? '').'.lang.php');
       return is_array($files) ? $files : Array();
   }
 
   function camila_translation_init($force=false) {
 
       global $_CAMILA;
-      $tmpFile = CAMILA_TMP_DIR.'/'.$_CAMILA['lang'].'.lang.php';
+      $tmpFile = CAMILA_TMP_DIR.'/'.($_CAMILA['lang'] ?? '').'.lang.php';
 
       // The cached dictionary is rebuilt when a plugin's lang file is newer than it: a plugin that is
       // installed or updated does not have to clear var/tmp by hand.
@@ -33,7 +33,7 @@
           $cachedAt = @filemtime($tmpFile);
           // The framework's and the app's own lang files count too: new framework keys
           // would otherwise stay blank until var/tmp is cleared.
-          $sources = array_merge(Array(CAMILA_DIR.'lang/'.$_CAMILA['lang'].'.lang.php', CAMILA_LANG_DIR.$_CAMILA['lang'].'.lang.php'), camila_plugin_lang_files());
+          $sources = array_merge(Array(CAMILA_DIR.'lang/'.($_CAMILA['lang'] ?? '').'.lang.php', CAMILA_LANG_DIR.($_CAMILA['lang'] ?? '').'.lang.php'), camila_plugin_lang_files());
           foreach ($sources as $pf) {
               if (@filemtime($pf) > $cachedAt) {
                   $stale = true;
@@ -43,8 +43,8 @@
       }
 
       if (!is_readable($tmpFile) || $force || $stale) {
-          $content = @file_get_contents(CAMILA_DIR.'lang/'.$_CAMILA['lang'].'.lang.php')."\r\n";
-          $content .= @file_get_contents(CAMILA_LANG_DIR.$_CAMILA['lang'].'.lang.php');
+          $content = @file_get_contents(CAMILA_DIR.'lang/'.($_CAMILA['lang'] ?? '').'.lang.php')."\r\n";
+          $content .= @file_get_contents(CAMILA_LANG_DIR.($_CAMILA['lang'] ?? '').'.lang.php');
           foreach (camila_plugin_lang_files() as $pf) {
               foreach (preg_split('/\R/', (string)@file_get_contents($pf)) as $line) {
                   if (strpos(ltrim($line, "\xEF\xBB\xBF \t"), 'menu.') === 0)
@@ -60,7 +60,7 @@
           fclose($fh);
       }
 
-      $_CAMILA['i18n'] = new M2Translator($_CAMILA['lang'], CAMILA_TMP_DIR.'/');
+      $_CAMILA['i18n'] = new M2Translator(($_CAMILA['lang'] ?? ''), CAMILA_TMP_DIR.'/');
 
   }
 
@@ -68,7 +68,7 @@
   {
       global $_CAMILA;
 
-      if (!is_object($_CAMILA['i18n']))
+      if (!is_object($_CAMILA['i18n'] ?? null))
           camila_translation_init();
 
       if ($_CAMILA['i18n']->get($string) != '*' . $string . '*')
@@ -116,7 +116,7 @@
   function camila_information_text($msg)
   {
 	  global $_CAMILA;
-	  if (php_sapi_name() == "cli" || $_CAMILA['cli']) {
+	  if (php_sapi_name() == "cli" || ($_CAMILA['cli'] ?? false)) {
 			echo $msg."\n";
 	  } else if (isset($_CAMILA['cli_args']) && $_CAMILA['cli_args'] != '') {
 			$_CAMILA['cli_output'] .= $msg."\n";
@@ -136,7 +136,7 @@
   function camila_warning_text($msg)
   {
 	  global $_CAMILA;
-	  if (php_sapi_name() == "cli" || $_CAMILA['cli']) {
+	  if (php_sapi_name() == "cli" || ($_CAMILA['cli'] ?? false)) {
 			echo $msg."\n";
 	  } else if (isset($_CAMILA['cli_args']) && $_CAMILA['cli_args'] != '') {
 			$_CAMILA['cli_output'] .= $msg."\n";

@@ -164,13 +164,14 @@ define("HAW_SIM_SKIN",    2); // skin-based (phone-) simulator
 function isUTF8($str)
 {
 
-   if (is_array($string))
+   if (is_array($str))
    {
        $enc = implode('', $string);
        return @!((ord($enc[0]) != 239) && (ord($enc[1]) != 187) && (ord($enc[2]) != 191));
    }
    else
    {		 
+$str = (string) $str;
 $length = strlen($str);
  for ($i=0; $i < $length; $i++) {
   $c = ord($str[$i]);
@@ -201,9 +202,9 @@ function HAW_specchar($input, $deck)
   // convert special characters
 
   //Camila Framework - PATCH
-$input = htmlspecialchars($input); // translate &"<> to HTML entities
+$input = htmlspecialchars((string) $input); // translate &"<> to HTML entities
   if (!isUTF8($input))
-      $input = utf8_encode($input);
+      $input = mb_convert_encoding((string) $input, 'UTF-8', 'ISO-8859-1');
 
   return $input;
 

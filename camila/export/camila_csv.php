@@ -45,7 +45,7 @@ class CAMILA_CSV_deck extends CHAW_deck
 							$column = $row->column[$b];
 							if (is_object($column) && $column->get_elementtype()==HAW_PLAINTEXT)
 							{
-								$text = "\"".str_replace('"', '""', $column->get_text())."\"";
+								$text = "\"".str_replace('"', '""', (string) $column->get_text())."\"";
 								echo \ForceUTF8\Encoding::toUTF8($text);
 							}
 							if (is_object($column) && $column->get_elementtype()==HAW_LINK)

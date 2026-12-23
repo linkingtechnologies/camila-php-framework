@@ -101,7 +101,7 @@ class report_field {
       else
       {
 
-        if (strpos($this->value, 'http') == 0) {
+        if (strpos((string) $this->value, 'http') == 0) {
             if ($this->is_valid_URL($this->value)) {
                 $link = new CHAW_link($this->value, $this->value);
                 $row->add_column($link);
@@ -135,12 +135,12 @@ class report_field {
                 $text = new CHAW_text($_CAMILA['db']->UserTimeStamp($this->value , $_CAMILA['date_format'].' H:i:s'));
                 $this->inline = true;
             }
-            elseif(strlen($this->value)==19 && preg_match("/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}/", $this->value)) {
+            elseif(strlen((string) $this->value)==19 && preg_match("/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}/", $this->value)) {
                 $text = new CHAW_text($_CAMILA['db']->UserTimeStamp($this->value , $_CAMILA['date_format'].' H:i:s'));
                 $this->report->fields[$this->field]->metatype = 'T';
                 //$this->inline = false;
             }
-            elseif(strlen($this->value)==10 && preg_match("/^[0-9]{4}-[0-9]{2}-[0-9]{2}/", $this->value)) {
+            elseif(strlen((string) $this->value)==10 && preg_match("/^[0-9]{4}-[0-9]{2}-[0-9]{2}/", $this->value)) {
                 $text = new CHAW_text($_CAMILA['db']->UserDate($this->value , $_CAMILA['date_format']));
                 $this->report->fields[$this->field]->metatype = 'D';
             }
@@ -196,7 +196,7 @@ class report_field {
 
   function is_valid_URL($url)
   {
-     return preg_match('|^http(s)?://[a-z0-9-]+(.[a-z0-9-]+)*(:[0-9]+)?(/.*)?$|i', $url);
+     return preg_match('|^http(s)?://[a-z0-9-]+(.[a-z0-9-]+)*(:[0-9]+)?(/.*)?$|i', (string) $url);
   } 
 
 }

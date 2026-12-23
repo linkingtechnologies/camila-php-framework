@@ -47,10 +47,10 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
       $_CAMILA['adm_user_group'] = ($_CAMILA['user_group'] == '' ? CAMILA_ADM_USER_GROUP : $_CAMILA['user_group']);
       $_CAMILA['user_surname'] = $table['surname'];
       $_CAMILA['user_name'] = $table['name'];
-      $_CAMILA['user_preferences'] = unserialize($table['preferences'], ['allowed_classes' => false]);
+      $_CAMILA['user_preferences'] = unserialize((string) ($table['preferences'] ?? ''), ['allowed_classes' => false]) ?: [];
       $_CAMILA['user_loggedin'] = 1;
       $_CAMILA['skin'] = CAMILA_DEFAULT_JS_SKIN;
-      if ($_CAMILA['user_preferences']['c_sk'] != '')
+      if (($_CAMILA['user_preferences']['c_sk'] ?? '') != '')
           $_CAMILA['skin'] = $_CAMILA['user_preferences']['c_sk'];
 
       $_CAMILA['user_attrib_01'] = $table['attrib_01'];
@@ -151,7 +151,7 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
   ini_set("magic_quotes_runtime", 0);
   //24/04/16:Disabled
   //$old_error_handler = set_error_handler('camila_error_handler');
-  if (!isset($_REQUEST['camila_session_id']))  session_start();
+  if (!isset($_REQUEST['camila_session_id']) && session_status() !== PHP_SESSION_ACTIVE)  session_start();
 
   $_CAMILA['user_level'] = CAMILA_DEFAULT_USER_LEVEL;
   $_CAMILA['user_group'] = '';
@@ -160,8 +160,8 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
   $_CAMILA['skin'] = 0;
   $_CAMILA['user_loggedin'] = 0;
   $_CAMILA['output'] = HAW_OUTPUT_AUTOMATIC;
-  $_SERVER['HTTP_ACCEPT_LANGUAGE'];
-  $_CAMILA['lang'] = substr($_SERVER['HTTP_ACCEPT_LANGUAGE'], 0, 2);
+  
+  $_CAMILA['lang'] = substr($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '', 0, 2);
   if ($_CAMILA['lang'] == '')
 	  $_CAMILA['lang'] = 'it';
 
@@ -177,7 +177,7 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
   if (!CAMILA_LOGIN_MLANG)
 	  $_CAMILA['lang'] = CAMILA_LANG;
 
-  if (isset($_REQUEST['openid_mode']) || (isset($_COOKIE['camila_js_enabled']) && $_COOKIE['camila_js_enabled'] == '1') || (isset($_REQUEST['js']) && $_REQUEST['js'] == 'enabled'))
+  if ((isset($_COOKIE['camila_js_enabled']) && $_COOKIE['camila_js_enabled'] == '1') || (isset($_REQUEST['js']) && $_REQUEST['js'] == 'enabled'))
       $_CAMILA['javascript_enabled'] = 1;
 
 
@@ -193,62 +193,34 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
   // parameter below is commented out, not just the entry point: left active, an extra
   // camila_login_token on a normal login attempt would skip the password check.
   // To re-enable, restore the five commented spots (search "camila_login_token").
-  if (/* isset($_REQUEST['camila_login_token']) || */ isset($_REQUEST['openid_mode']) || (((isset($_REQUEST['camila_s'])) && (isset($_REQUEST['camila_n'])) && (isset($_REQUEST['camila_1'])) && (isset($_REQUEST['camila_2'])) && (isset($_REQUEST['camila_3']))) || (isset($_REQUEST['submit'])) && (isset($_REQUEST['camila_pwloginbox'])) && ($_REQUEST['camila_pwloginbox'] == 'yes'))) {
-
-      $openid_username = '';
-
-      if (isset($_REQUEST['openid_mode'])) {
-          require CAMILA_DIR . 'openid_common.php';
-
-          $consumer = getConsumer();
-
-          // Complete the authentication process using the server's
-          // response.
-          $return_to = getReturnTo();
-          $response = $consumer->complete($return_to);
-
-          // Check the response status.
-          if ($response->status == Auth_OpenID_CANCEL) {
-              // This means the authentication was cancelled.
-              $msg = 'Verification cancelled.';
-          } else if ($response->status == Auth_OpenID_FAILURE) {
-              // Authentication failed; display the error message.
-              $msg = "OpenID authentication failed: " . $response->message;
-          } else if ($response->status == Auth_OpenID_SUCCESS) {
-              // This means the authentication succeeded
-              $ax = new Auth_OpenID_AX_FetchResponse();
-              $obj = $ax->fromSuccessResponse($response);
-              $openid_username = $obj->data['http://axschema.org/contact/email'][0];
-          }
-
-      }
+  if (/* isset($_REQUEST['camila_login_token']) || */ (((isset($_REQUEST['camila_s'])) && (isset($_REQUEST['camila_n'])) && (isset($_REQUEST['camila_1'])) && (isset($_REQUEST['camila_2'])) && (isset($_REQUEST['camila_3']))) || (isset($_REQUEST['submit'])) && (isset($_REQUEST['camila_pwloginbox'])) && ($_REQUEST['camila_pwloginbox'] == 'yes'))) {
 
       if (isset($_REQUEST['p1']))
           $p1 = $_REQUEST['p1'];
       else
-          $p1 = $_REQUEST['camila_1'];
+          $p1 = $_REQUEST['camila_1'] ?? null;
 
       if (isset($_REQUEST['p2']))
           $p2 = $_REQUEST['p2'];
       else
-          $p2 = $_REQUEST['camila_2'];
+          $p2 = $_REQUEST['camila_2'] ?? null;
 
       if (isset($_REQUEST['p3']))
           $p3 = $_REQUEST['p3'];
       else
-          $p3 = $_REQUEST['camila_3'];
+          $p3 = $_REQUEST['camila_3'] ?? null;
 
       if (isset($_REQUEST['name']))
           $name = $_REQUEST['name'];
       else
-          $name = $_REQUEST['camila_n'];
+          $name = $_REQUEST['camila_n'] ?? null;
 
       if (isset($_REQUEST['surname']))
           $surname = $_REQUEST['surname'];
       else
-          $surname = $_REQUEST['camila_s'];
+          $surname = $_REQUEST['camila_s'] ?? null;
 
-      if ((isset($_REQUEST['js']) && $_REQUEST['js'] == 'enabled') || isset($_REQUEST['openid_mode']))
+      if ((isset($_REQUEST['js']) && $_REQUEST['js'] == 'enabled'))
           $_CAMILA['javascript_enabled'] = '1';
       else
           $_CAMILA['javascript_enabled'] = '0';
@@ -273,9 +245,7 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
       //         camila_api_token_lookup_values((string) $_REQUEST['camila_login_token'])));
       //     $query = 'SELECT id, '.$attribs.'visibility_type, level, ' . CAMILA_TABLE_USERS . '.grp, username, surname, name, password, preferences, session_id, token FROM ' . CAMILA_TABLE_USERS . ' WHERE ' . ($camila_token_in === '' ? '1=0' : 'token IN (' . $camila_token_in . ')');
       // }
-      if ($openid_username != '')
-          $query = 'SELECT id, '.$attribs.'visibility_type, level, ' . CAMILA_TABLE_USERS . '.grp, username, surname, name, password, preferences, session_id FROM ' . CAMILA_TABLE_USERS . ' WHERE UPPER(username)=UPPER(' . $dbAuth->qstr($openid_username) . ')';
-      elseif (CAMILA_CHALLENGE_LOGIN)
+      if (CAMILA_CHALLENGE_LOGIN)
           $query = 'SELECT id, '.$attribs.'visibility_type, level, ' . CAMILA_TABLE_USERS . '.grp, username, surname, name, password, preferences, session_id FROM ' . CAMILA_TABLE_USERS . ' WHERE UPPER(name)=UPPER(' . $dbAuth->qstr($name) . ') AND UPPER(surname)=UPPER(' . $dbAuth->qstr($surname) . ')';
       else {
           if (CAMILA_USERNAME_LOGIN) {
@@ -298,7 +268,7 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
       $c3 = '';
       camila_challenge_numbers($c1, $c2, $c3);
 
-      $camila_login_ok = ( /* ($_REQUEST['camila_login_token'] != '' && $result->RecordCount() == 1 ) || */ ($openid_username!= '' && $result->RecordCount() == 1 ) || ((CAMILA_CHALLENGE_LOGIN && (substr($table['password'], $c1 - 1, 1) == $p1) && (substr($table['password'], $c2 - 1, 1) == $p2) && (substr($table['password'], $c3 - 1, 1) == $p3) || (CAMILA_USERNAME_LOGIN && !CAMILA_CHALLENGE_LOGIN && $camilaAuth->checkPasswords($_REQUEST['pwd'], $table['password']) && (strtoupper($table['username']) == strtoupper($_REQUEST['username']))) || (!CAMILA_USERNAME_LOGIN && !CAMILA_CHALLENGE_LOGIN && ($camilaAuth->checkPasswords($_REQUEST['pwd'], $table['password'])) && (strtoupper($table['name']) == strtoupper($_REQUEST['name'])) && (strtoupper($table['surname']) == strtoupper($_REQUEST['surname'])))  ) && $table['password'] != ''));
+      $camila_login_ok = !empty($table) && ( /* ($_REQUEST['camila_login_token'] != '' && $result->RecordCount() == 1 ) || */ ((CAMILA_CHALLENGE_LOGIN && (substr($table['password'], $c1 - 1, 1) == $p1) && (substr($table['password'], $c2 - 1, 1) == $p2) && (substr($table['password'], $c3 - 1, 1) == $p3) || (CAMILA_USERNAME_LOGIN && !CAMILA_CHALLENGE_LOGIN && $camilaAuth->checkPasswords($_REQUEST['pwd'], $table['password']) && (strtoupper($table['username']) == strtoupper($_REQUEST['username']))) || (!CAMILA_USERNAME_LOGIN && !CAMILA_CHALLENGE_LOGIN && ($camilaAuth->checkPasswords($_REQUEST['pwd'], $table['password'])) && (strtoupper($table['name']) == strtoupper($_REQUEST['name'])) && (strtoupper($table['surname']) == strtoupper($_REQUEST['surname'])))  ) && $table['password'] != ''));
 
       // // A token that matched in clear is stored as its hash from now on.
       // if ($camila_login_ok && $_REQUEST['camila_login_token'] != '' && camila_api_token_hashing()
@@ -325,8 +295,8 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
               'lang'     => $_REQUEST['lang'] ?? '',
               'remember' => (isset($_REQUEST['remembersession']) && $_REQUEST['remembersession'] == 'yes'),
               'redirect' => isset($_REQUEST['camila_redirect']) ? camila_safe_redirect_url($_REQUEST['camila_redirect']) : null,
-              'channel'  => isset($_REQUEST['openid_mode']) ? 'openid' : 'web',
-              'method'   => isset($_REQUEST['openid_mode']) ? 'openid' : 'password',
+              'channel'  => 'web',
+              'method'   => 'password',
           );
 
           if (camila_mfa_needed($camila_login_row)) {
@@ -347,15 +317,11 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
           // Audit: what was typed (never the password) and why it was refused.
           $camila_fail_user = isset($_REQUEST['username']) ? (string) $_REQUEST['username']
               : trim((string) $name . ' ' . (string) $surname);
-          if ($openid_username != '')
-              $camila_fail_user = (string) $openid_username;
-          if (isset($_REQUEST['openid_mode']) && $openid_username == '')
-              $camila_fail_reason = 'openid_failed';
-          elseif (!$camila_login_ok)
+          if (!$camila_login_ok)
               $camila_fail_reason = ($result !== false && $result->RecordCount() > 0) ? 'bad_password' : 'unknown_user';
           else
               $camila_fail_reason = 'no_app_user';
-          CamilaLoginAudit::record(CamilaLoginAudit::LOGIN_FAIL, isset($_REQUEST['openid_mode']) ? 'openid' : 'web', $camila_fail_user, null, $camila_fail_reason);
+          CamilaLoginAudit::record(CamilaLoginAudit::LOGIN_FAIL, 'web', $camila_fail_user, null, $camila_fail_reason);
       }
   }
 
@@ -441,11 +407,11 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
       $_CAMILA['adm_user_group'] = ($_CAMILA['user_group'] == '' ? CAMILA_ADM_USER_GROUP : $_CAMILA['user_group']);
       $_CAMILA['user_surname'] = $utable['surname'];
       $_CAMILA['user_name'] = $utable['name'];
-      $_CAMILA['user_preferences'] = unserialize($utable['preferences'], ['allowed_classes' => false]);
+      $_CAMILA['user_preferences'] = unserialize((string) ($utable['preferences'] ?? ''), ['allowed_classes' => false]) ?: [];
       //$_CAMILA['session_countdown'] = ceil($utable['seconds'] / 60);
       $_CAMILA['user_loggedin'] = 1;
       $_CAMILA['skin'] = CAMILA_DEFAULT_JS_SKIN;
-      if ($_CAMILA['user_preferences']['c_sk'] != '')
+      if (($_CAMILA['user_preferences']['c_sk'] ?? '') != '')
           $_CAMILA['skin'] = $_CAMILA['user_preferences']['c_sk'];
       
       if ($_CAMILA['javascript_enabled'] == 1 && $_CAMILA['skin'] == 0)
@@ -497,7 +463,7 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
 
   $_CAMILA['date_format'] = $fmt;
 
-  if ($_REQUEST['camila_share_key'] != '')
+  if (($_REQUEST['camila_share_key'] ?? '') != '')
       $skey = $_REQUEST['camila_share_key'];
   else
       $skey = '___camila___';
@@ -548,7 +514,7 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
       if ($result->fields['parent'] != '')
           $currentparent = $result->fields['parent'];
 
-      if ($_SERVER['QUERY_STRING'] != '')
+      if (($_SERVER['QUERY_STRING'] ?? '') != '')
           $url = $_SERVER['PHP_SELF'] . '?' . $_SERVER['QUERY_STRING'];
       else
           $url = $_SERVER['PHP_SELF'];
@@ -671,7 +637,7 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
   require 'deck_settings.php';
 
   //Authentication required...
-  if (($_CAMILA['page_login']) && (($users == 0) || ($camila_auth_fail)) && (($_CAMILA['page_share_key']!=$_REQUEST['camila_share_key']) || ($_REQUEST['camila_share_key']=='')) ) {
+  if (($_CAMILA['page_login']) && (($users == 0) || ($camila_auth_fail)) && (($_CAMILA['page_share_key']!=($_REQUEST['camila_share_key'] ?? '')) || (($_REQUEST['camila_share_key'] ?? '')=='')) ) {
 
       $_CAMILA['page']->use_simulator(CAMILA_CSS_DIR.'skin0.css');
 
@@ -751,7 +717,7 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
       exit();
   } else {
       if (!(isset($_REQUEST['camila_print']))) {
-          if ($_CAMILA['user_preferences']['c_sk'] != '')
+          if (($_CAMILA['user_preferences']['c_sk'] ?? '') != '')
               $_CAMILA['skin'] = $_CAMILA['user_preferences']['c_sk'];
           if ($_CAMILA['javascript_enabled'] == 1 && $_CAMILA['skin'] == 0)
               $_CAMILA['skin'] = CAMILA_DEFAULT_JS_SKIN;
@@ -824,9 +790,9 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
 
       if ($_CAMILA['user_loggedin'] == 1) {
 
-		if (!$_isTotemUser) $_CAMILA['mainmenu'] = $jarr;
+		if (!$_isTotemUser) $_CAMILA['mainmenu'] = $jarr ?? null;
 
-		$code .= "<script language=\"javascript\" src=\"".CAMILA_DIR."js/jquery/jquery.min.js?v=2025\"></script>\n";
+		$code = "<script language=\"javascript\" src=\"".CAMILA_DIR."js/jquery/jquery.min.js?v=2025\"></script>\n";
 
 		if (!defined('CAMILA_APPLICATION_UI_KIT') || (defined('CAMILA_APPLICATION_UI_KIT') && CAMILA_APPLICATION_UI_KIT == 'bootstrap3')) {
 			$code .="<script src=\"".CAMILA_LIB_DIR."bootstrap/js/bootstrap.min.js\"></script>\n";
@@ -845,7 +811,7 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
       $camila_temp_text->set_br(0);
 
       $camila_menu_has_items = false;
-      if (is_array($_CAMILA['mainmenu']) || is_object($_CAMILA['mainmenu'])) {
+      if (is_array($_CAMILA['mainmenu'] ?? null) || is_object($_CAMILA['mainmenu'] ?? null)) {
           foreach ($_CAMILA['mainmenu'] as $camila_mm_item) {
               if ($camila_mm_item['parent'] == '') {
                   $camila_menu_has_items = true;

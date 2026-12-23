@@ -20,8 +20,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA */
 
 use \ForceUTF8\Encoding;
 
-class form_field
+#[\AllowDynamicProperties]
+  class form_field
 {  
+      var $autosuggest_table = '';
     var $form;
     var $field;
     var $title;

@@ -209,7 +209,7 @@ if (!defined('__CLASS_QRCODE__'))
 			for($j=$s_min; $j<$s_max; $j++)
 				for($i=$s_min; $i<$s_max; $i++)
 					if ($this->final[$i + $j*$this->qr_size+1])
-						imagefilledrectangle($im,($i-$s_min)*$s,($j-$s_min)*$s,($i-$s_min+1)*$s-1,($j-$s_min+1)*$s-1,$c_case);
+						imagefilledrectangle($im,(int)(($i-$s_min)*$s),(int)(($j-$s_min)*$s),(int)(($i-$s_min+1)*$s-1),(int)(($j-$s_min+1)*$s-1),$c_case);
 		 
 			if ($filename)
 			{

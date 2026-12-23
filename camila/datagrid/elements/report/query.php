@@ -80,7 +80,7 @@ class report_query extends report_field {
 
 
 function http_request( 
-    $verb = 'GET',             /* HTTP Request Method (GET and POST supported) */ 
+    $verb,                     /* HTTP Request Method (GET and POST supported) */ 
     $ip,                       /* Target IP/Hostname */ 
     $port = 80,                /* Target TCP port */ 
     $uri = '/',                /* Target URI */ 

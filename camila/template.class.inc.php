@@ -2,6 +2,7 @@
 
 class CamilaTemplate
 {
+	var $basedir = '';
 	private $dir;
 	public $lang;
 	public $db;

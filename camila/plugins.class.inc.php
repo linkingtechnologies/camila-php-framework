@@ -39,7 +39,7 @@ class CamilaPlugins
 		$query = 'SELECT status FROM ' . CAMILA_TABLE_PLUGINS . ' WHERE id = ' . $db->qstr($pluginId);
 		$result = $db->Execute($query);
 		$db->SetFetchMode($old);
-		return $result->fields['status'];
+		return $result->fields['status'] ?? null;
 	}
 
 	public static function getPluginType($db, $pluginId) {

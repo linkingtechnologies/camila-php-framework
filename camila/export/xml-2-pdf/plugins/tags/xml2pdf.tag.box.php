@@ -12,7 +12,7 @@ Class xml2pdf_tag_box {
         $pdf = Pdf::singleton();
 
 
-        $lineColor = $tagProperties['LINECOLOR'];
+        $lineColor = $tagProperties['LINECOLOR'] ?? null;
         if ($lineColor != '') {
             $drawColor = Xml2Pdf::convertColor($lineColor);
             $pdf->SetDrawColor($drawColor['r'], $drawColor['g'], $drawColor['b']);
@@ -20,7 +20,7 @@ Class xml2pdf_tag_box {
         }
 
 
-        $lineWidth = $tagProperties['LINEWIDTH'];
+        $lineWidth = $tagProperties['LINEWIDTH'] ?? null;
         if ($lineWidth != '') {
             $currentLW = $pdf->LineWidth;
             $pdf->SetLineWidth((float) $lineWidth);

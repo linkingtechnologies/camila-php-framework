@@ -32,7 +32,7 @@ class CAMILA_JS_deck extends CHAW_deck
 				case HAW_PLAINTEXT:
 				{
 					$text=$this->element[$i];
-					$content.=!isUTF8(stripslashes($text->text)) ? utf8_encode(stripslashes($text->text)) : stripslashes($text->text);
+					$content.=!isUTF8(stripslashes($text->text)) ? mb_convert_encoding((string) (stripslashes($text->text)), 'UTF-8', 'ISO-8859-1') : stripslashes($text->text);
 				  break;
 				}
 				case HAW_LINK:
@@ -45,56 +45,56 @@ class CAMILA_JS_deck extends CHAW_deck
 			{
 					$table = $this->element[$i];
 
-					echo utf8_encode("var camila_table = new Array();\n");
+					echo mb_convert_encoding("var camila_table = new Array();\n", 'UTF-8', 'ISO-8859-1');
 
 					for ($a = 0; $a < $table->number_of_rows; $a++)
 					{
 						$row = $table->row[$a];
 
-						echo utf8_encode("var camila_row");
-						echo !isUTF8($a) ? utf8_encode($a) : $a;
-						echo utf8_encode(" = new Array();\n");
+						echo mb_convert_encoding("var camila_row", 'UTF-8', 'ISO-8859-1');
+						echo !isUTF8($a) ? mb_convert_encoding((string) $a, 'UTF-8', 'ISO-8859-1') : $a;
+						echo mb_convert_encoding(" = new Array();\n", 'UTF-8', 'ISO-8859-1');
 
 						for ($b = 0; $b < $row->number_of_columns; $b++)
 						{
 						  $column = $row->column[$b];
 
 						  if (is_object($column) && $column->get_elementtype()==HAW_PLAINTEXT) {
-							   echo utf8_encode("camila_row");
-							   echo !isUTF8($a) ? utf8_encode($a) : $a;
-							   echo utf8_encode("[");
-							   echo !isUTF8($b) ? utf8_encode($b) : $b;
-							   echo utf8_encode("] = '");
-							   echo !isUTF8(addslashes($column->text)) ? utf8_encode(addslashes($column->text)) : addslashes($column->text);
-							   echo utf8_encode("';\n");
+							   echo mb_convert_encoding("camila_row", 'UTF-8', 'ISO-8859-1');
+							   echo !isUTF8($a) ? mb_convert_encoding((string) $a, 'UTF-8', 'ISO-8859-1') : $a;
+							   echo mb_convert_encoding("[", 'UTF-8', 'ISO-8859-1');
+							   echo !isUTF8($b) ? mb_convert_encoding((string) $b, 'UTF-8', 'ISO-8859-1') : $b;
+							   echo mb_convert_encoding("] = '", 'UTF-8', 'ISO-8859-1');
+							   echo !isUTF8(addslashes($column->text)) ? mb_convert_encoding((string) (addslashes($column->text)), 'UTF-8', 'ISO-8859-1') : addslashes($column->text);
+							   echo mb_convert_encoding("';\n", 'UTF-8', 'ISO-8859-1');
 							}
 
 							if (is_object($column) && $column->get_elementtype()==HAW_LINK) {
-							   echo utf8_encode("camila_row");
-							   echo !isUTF8($a) ? utf8_encode($a) : $a;
-							   echo utf8_encode("[");
-							   echo !isUTF8($b) ? utf8_encode($b) : $b;
-							   echo utf8_encode("] = '");
-							   echo !isUTF8(addslashes($column->label)) ? utf8_encode(addslashes($column->label)) : addslashes($column->label);
-							   echo utf8_encode("';\n");          
+							   echo mb_convert_encoding("camila_row", 'UTF-8', 'ISO-8859-1');
+							   echo !isUTF8($a) ? mb_convert_encoding((string) $a, 'UTF-8', 'ISO-8859-1') : $a;
+							   echo mb_convert_encoding("[", 'UTF-8', 'ISO-8859-1');
+							   echo !isUTF8($b) ? mb_convert_encoding((string) $b, 'UTF-8', 'ISO-8859-1') : $b;
+							   echo mb_convert_encoding("] = '", 'UTF-8', 'ISO-8859-1');
+							   echo !isUTF8(addslashes($column->label)) ? mb_convert_encoding((string) (addslashes($column->label)), 'UTF-8', 'ISO-8859-1') : addslashes($column->label);
+							   echo mb_convert_encoding("';\n", 'UTF-8', 'ISO-8859-1');          
 							}
 						}
-						echo utf8_encode("camila_table[");
-						echo !isUTF8($a) ? utf8_encode($a) : $a;
-						echo utf8_encode("] = camila_row");
-						echo !isUTF8($a) ? utf8_encode($a) : $a;
-						echo utf8_encode(";\n");
+						echo mb_convert_encoding("camila_table[", 'UTF-8', 'ISO-8859-1');
+						echo !isUTF8($a) ? mb_convert_encoding((string) $a, 'UTF-8', 'ISO-8859-1') : $a;
+						echo mb_convert_encoding("] = camila_row", 'UTF-8', 'ISO-8859-1');
+						echo !isUTF8($a) ? mb_convert_encoding((string) $a, 'UTF-8', 'ISO-8859-1') : $a;
+						echo mb_convert_encoding(";\n", 'UTF-8', 'ISO-8859-1');
 					}
 
 				  break;
 			}
 			}
-			$i++;!isUTF8(stripslashes($text->text)) ? utf8_encode(stripslashes($text->text)) : stripslashes($text->text);
+			$i++;!isUTF8(stripslashes($text->text)) ? mb_convert_encoding((string) (stripslashes($text->text)), 'UTF-8', 'ISO-8859-1') : stripslashes($text->text);
     }
 
-    echo utf8_encode("var camila_content='");
+    echo mb_convert_encoding("var camila_content='", 'UTF-8', 'ISO-8859-1');
     echo $content;
-    echo utf8_encode("';\n");
+    echo mb_convert_encoding("';\n", 'UTF-8', 'ISO-8859-1');
   }
 };
 

@@ -90,7 +90,7 @@ class xml2pdf_barcode_interleaved25 {
         for($i=0; $i<strlen($code); $i=$i+2){
             // choose next pair of digits
             $charBar = $code[$i];
-            $charSpace = $code{$i+1};
+            $charSpace = $code[$i+1];
             // check whether it is a valid digit
             if(!isset($barChar[$charBar])){
                 $pdf->Error('Invalid character in barcode: '.$charBar);
@@ -101,11 +101,11 @@ class xml2pdf_barcode_interleaved25 {
             // create a wide/narrow-sequence (first digit=bars, second digit=spaces)
             $seq = '';
             for($s=0; $s<strlen($barChar[$charBar]); $s++){
-                $seq .= $barChar[$charBar]{$s} . $barChar[$charSpace]{$s};
+                $seq .= $barChar[$charBar][$s] . $barChar[$charSpace][$s];
             }
             for($bar=0; $bar<strlen($seq); $bar++){
                 // set lineWidth depending on value
-                if($seq{$bar} == 'n'){
+                if($seq[$bar] == 'n'){
                     $lineWidth = $narrow;
                 }else{
                     $lineWidth = $wide;

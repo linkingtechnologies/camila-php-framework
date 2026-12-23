@@ -19,7 +19,8 @@ class CamilaFileManagement
 						copyFiles($src . '/' . $file,$dst . '/' . $file);
 				}
 				else {
-					$ext = strtolower(array_pop(explode('.', $file)));
+					$parts = explode('.', $file);
+					$ext = strtolower(array_pop($parts));
 					if ($filterExtension=='' || $filterExtension==$ext)
 						copy($src . '/' . $file,$dst . '/' . $file);
 				}

@@ -117,8 +117,12 @@ function camila_formdeletelink(&$field, &$row, $fields)
 }
 
 
+#[\AllowDynamicProperties]
 class report
 {
+    var $colcount = 0;
+    var $rowcount = 0;
+    var $currvalcount = 0;
     var $stmt;
     //report_field classes
     var $fields;
@@ -206,12 +210,12 @@ class report
         }
         
         if (!((isset($_REQUEST['camila_w1f'])) || (isset($_REQUEST['count']) && $_REQUEST['count'] > 0) || (isset($_REQUEST['camila_count']) && $_REQUEST['camila_count'] > 0))) {
-            foreach ($this->filter as $k => $v) {
+            foreach (is_array($this->filter) || is_object($this->filter) ? $this->filter : [] as $k => $v) {
                 $_REQUEST[$k] = $v;
             }
         }
         
-        if ($_CAMILA['user_preferences']['c_rp'] > 0)
+        if (($_CAMILA['user_preferences']['c_rp'] ?? 0) > 0)
             $this->rows = $_CAMILA['user_preferences']['c_rp'];
         
         //if ($_REQUEST['camila_w1c'] == 'gby') {
@@ -272,7 +276,7 @@ class report
         $count                 = 0;
         
 
-        if ($_REQUEST['camila_save'] == 'Ok') {
+        if (($_REQUEST['camila_save'] ?? '') == 'Ok') {
             setcookie($this->editcolumscookiename, serialize($_REQUEST['camila_f']), time() + CAMILA_SESSION_DURATION, "/", false);	
         }
         
@@ -280,11 +284,11 @@ class report
             $b                    = $a + 1;
             $this->stmtfields[$a] = str_replace('___CAMILA_COMMA___', ',', $this->stmtfields[$a]);
 
-            if (isset($_REQUEST['camila_xml2pdf']) || ($_CAMILA['page']->camila_exporting() && $_REQUEST['camila_visible_cols_only'] != 'y') || (((!isset($_REQUEST['count']) && !isset($_REQUEST['camila_count'])) && $this->defaultfields != '' && strpos(',' . $this->defaultfields . ',', ',' . $this->stmtfields[$a] . ',') !== false) || ((isset($_REQUEST['f' . $b]) && $_REQUEST['f' . $b] == 'y')) || ($_REQUEST['camila_f'] != null && in_array('f' . $b, $_REQUEST['camila_f'])) || ((isset($_REQUEST['camila_f' . $b]) && $_REQUEST['camila_f' . $b] == 'y')))) {
-                $arr = unserialize($_COOKIE[$this->editcolumscookiename], ['allowed_classes' => false]);
+            if (isset($_REQUEST['camila_xml2pdf']) || ($_CAMILA['page']->camila_exporting() && ($_REQUEST['camila_visible_cols_only'] ?? '') != 'y') || (((!isset($_REQUEST['count']) && !isset($_REQUEST['camila_count'])) && $this->defaultfields != '' && strpos(',' . $this->defaultfields . ',', ',' . $this->stmtfields[$a] . ',') !== false) || ((isset($_REQUEST['f' . $b]) && $_REQUEST['f' . $b] == 'y')) || (($_REQUEST['camila_f'] ?? null) != null && in_array('f' . $b, $_REQUEST['camila_f'])) || ((isset($_REQUEST['camila_f' . $b]) && $_REQUEST['camila_f' . $b] == 'y')))) {
+                $arr = unserialize($_COOKIE[$this->editcolumscookiename] ?? '', ['allowed_classes' => false]);
                 //print_r($arr);
  
-                if ((($_CAMILA['page']->camila_exporting() && ($_REQUEST['camila_visible_cols_only'] != 'y')) || $_COOKIE[$this->editcolumscookiename] == '' || $_REQUEST['camila_save'] == 'Ok') || (count($arr) > 0 && ($arr[$b] == 'f' . $b))) {
+                if ((($_CAMILA['page']->camila_exporting() && (($_REQUEST['camila_visible_cols_only'] ?? '') != 'y')) || ($_COOKIE[$this->editcolumscookiename] ?? '') == '' || ($_REQUEST['camila_save'] ?? '') == 'Ok') || (is_array($arr) && count($arr) > 0 && (($arr[$b] ?? '') == 'f' . $b))) {
                     //                      if (!$this->gbyconditionpresent || ($this->gbyconditionpresent && substr($_REQUEST['camila_w'.$this->totalconditions.'f'], 3) == $this->stmtfields[$a])) {
                     if (!$this->gbyconditionpresent || ($this->gbyconditionpresent && in_array($this->stmtfields[$a], $this->gbyconditions))) {
                         
@@ -411,7 +415,7 @@ class report
             $this->urlappend = '?count=' . $this->stmtnumoffields;
         
         for ($b = 1; $b <= $this->stmtnumoffields; $b++) {
-            if (((!isset($_REQUEST['count']) && !isset($_REQUEST['camila_count'])) && $this->defaultfields != '' && strpos(',' . $this->defaultfields . ',', ',' . $this->stmtfields[$b - 1] . ',') !== false) || ((isset($_REQUEST['f' . $b]) && $_REQUEST['f' . $b] == 'y')) || ($_REQUEST['camila_f'] != null && in_array('f' . $b, $_REQUEST['camila_f'])) || ((isset($_REQUEST['camila_f' . $b]) && $_REQUEST['camila_f' . $b] == 'y'))) {
+            if (((!isset($_REQUEST['count']) && !isset($_REQUEST['camila_count'])) && $this->defaultfields != '' && strpos(',' . $this->defaultfields . ',', ',' . $this->stmtfields[$b - 1] . ',') !== false) || ((isset($_REQUEST['f' . $b]) && $_REQUEST['f' . $b] == 'y')) || (($_REQUEST['camila_f'] ?? null) != null && in_array('f' . $b, $_REQUEST['camila_f'])) || ((isset($_REQUEST['camila_f' . $b]) && $_REQUEST['camila_f' . $b] == 'y'))) {
                 $this->urlappend .= '&f' . $b . '=' . 'y';
                 //echo $afields[$b-1];
             }
@@ -544,7 +548,7 @@ class report
         if ($where != '')
             $this->condition = $where;
         
-        $this->urlappend .= $this->condappurl . '&mt=' . $_REQUEST['mt'];
+        $this->urlappend .= $this->condappurl . '&mt=' . ($_REQUEST['mt'] ?? '');
         
         if (isset($_REQUEST['rpp']))
             $this->urlappend .= '&rpp=' . $_REQUEST['rpp'];
@@ -585,7 +589,7 @@ class report
         $this->menuitems[]   = $jarr;
         
         $jarr                = Array();
-        $jarr['url']         = basename($_SERVER['PHP_SELF']) . $this->urlappend . '&f0=' . $_REQUEST['f0'] . '&camila_pagnum=' . ($this->page) . '&camila_editcols=y';
+        $jarr['url']         = basename($_SERVER['PHP_SELF']) . $this->urlappend . '&f0=' . ($_REQUEST['f0'] ?? '') . '&camila_pagnum=' . ($this->page) . '&camila_editcols=y';
         $jarr['visible']     = "yes";
         $jarr['short_title'] = camila_get_translation('camila.report.navbox.addremcols');
         $jarr['parent']      = "index.php";
@@ -727,7 +731,7 @@ class report
             $type = $this->res->MetaType($curr_field->type);
 					
 
-            if (($_CAMILA['db']->databaseType == 'sqlite' || $_CAMILA['db']->databaseType == 'sqlite3') && count($this->tables) == 1 && $this->adoMetaColumns[strtoupper($curr_field->name)]->type != '')
+            if (($_CAMILA['db']->databaseType == 'sqlite' || $_CAMILA['db']->databaseType == 'sqlite3') && count($this->tables) == 1 && ($this->adoMetaColumns[strtoupper($curr_field->name)]->type ?? '') != '')
                 $type = $this->res->MetaType($this->adoMetaColumns[strtoupper($curr_field->name)]->type);
 			
 			//???
@@ -1059,11 +1063,11 @@ class report
 						$_CAMILA['page']->add_text($text);
 					}
                     $link = new CHAW_link($key, $value);
-                    if (is_object($this->additional_links_images[$key]))
+                    if (is_object($this->additional_links_images[$key] ?? null))
                         $link->add_image($this->additional_links_images[$key]);
 					
 					$link->set_css_class('btn '.$this->bootstrapbuttonsize.' btn-default button is-light is-small');
-					if ($this->additional_links_css_classes[$key] != '')
+					if (($this->additional_links_css_classes[$key] ?? '') != '')
                         $link->set_css_class($this->additional_links_css_classes[$key]);
 
                     
@@ -1300,15 +1304,15 @@ class report
 					if ($_CAMILA['db']->databaseType == 'sqlite' || $_CAMILA['db']->databaseType == 'sqlite3') {
 						for($x=1; $x<=$this->filternum; $x++)
 						{
-							if ($_REQUEST['camila_w'.$x.'f'] == '_I_' . $fld[1]->field)
+							if (($_REQUEST['camila_w'.$x.'f'] ?? '') == '_I_' . $fld[1]->field)
 							{
 								$_REQUEST['camila_w'.$x.'f'] = '_C_' . $fld[1]->field;
 							}
-							if ($_REQUEST['camila_w'.$x.'f'] == '_N_' . $fld[1]->field)
+							if (($_REQUEST['camila_w'.$x.'f'] ?? '') == '_N_' . $fld[1]->field)
 							{
 								$_REQUEST['camila_w'.$x.'f'] = '_C_' . $fld[1]->field;
 							}
-							if ($_REQUEST['camila_w'.$x.'f'] == '_D_' . $fld[1]->field)
+							if (($_REQUEST['camila_w'.$x.'f'] ?? '') == '_D_' . $fld[1]->field)
 							{
 								$_REQUEST['camila_w'.$x.'f'] = '_C_' . $fld[1]->field;
 							}
@@ -1394,19 +1398,19 @@ class report
                     $filterstring .= ' ' . camila_get_translation('camila.report.' . $_REQUEST['camila_w' . $i . 'w']) . ' ';
                 //echo $_REQUEST['camila_w' . $i . 'f'];
 				//print_r($fields_array);
-				$fieldname = $_REQUEST['camila_w' . $i . 'f'];
-				$fieldtitle = $fields_array[$fieldname];
+				$fieldname = $_REQUEST['camila_w' . $i . 'f'] ?? '';
+				$fieldtitle = $fields_array[$fieldname] ?? '';
 				//echo '_C_'.substr($fieldname,3);
 				if ($fieldtitle=='')
-					$fieldtitle = $fields_array['_C_'.substr($fieldname,3)];
-                if ($_REQUEST['camila_w' . $i . 'f'] != '') {
+					$fieldtitle = $fields_array['_C_'.substr($fieldname,3)] ?? '';
+                if (($_REQUEST['camila_w' . $i . 'f'] ?? '') != '') {
                     if (substr($_REQUEST['camila_w' . $i . 'c'], 0, 8) != 'cf_bool_')
                         $filterstring .= '"' . $fieldtitle . '" ' . $form->fields['w' . $i . 'c']->options2[$_REQUEST['camila_w' . $i . 'c']];
                     else
                         $filterstring .= $form->fields['w' . $i . 'c']->options2[$_REQUEST['camila_w' . $i . 'c']];
                 }
 
-                if ($_REQUEST['camila_w' . $i . 'v'] != '' && substr($_REQUEST['camila_w' . $i . 'c'], 0, 8) != 'cf_bool_')
+                if (($_REQUEST['camila_w' . $i . 'v'] ?? '') != '' && substr($_REQUEST['camila_w' . $i . 'c'] ?? '', 0, 8) != 'cf_bool_')
 				{
 					$v = $_REQUEST['camila_w' . $i . 'v'];
 					
@@ -1482,7 +1486,7 @@ class report
 				reset($this->fields);
 			//print_r($_REQUEST);
             //while ($fld = each($this->fields)) {
-			foreach ($this->fields as $key => $val) {
+			foreach ($this->fields ?? [] as $key => $val) {
 				$fld = [$key, $val];
                 if ($fld[1]->print && $fld[1]->onprint == '' && substr($fld[1]->field, 0, 10) != 'camilakey_' && substr($fld[1]->field, 0, 8) != 'cf_bool_' && substr($fld[1]->field, 0, 11) != 'cf_formula_' && substr($fld[1]->field, 0, 11) != 'cf_query_' && !($fld[1]->field == 'count(*)' && ($this->gbyconditionpresent))) {
 					//print_r($fld);
@@ -1587,19 +1591,19 @@ class report
 				$filterstring .= ' ' . camila_get_translation('camila.report.' . $_REQUEST['camila_w' . $i . 'w']) . ' ';
 			//echo $_REQUEST['camila_w' . $i . 'f'];
 			//print_r($fields_array);
-			$fieldname = $_REQUEST['camila_w' . $i . 'f'];
-			$fieldtitle = $fields_array[$fieldname];
+			$fieldname = $_REQUEST['camila_w' . $i . 'f'] ?? '';
+			$fieldtitle = $fields_array[$fieldname] ?? '';
 			//echo '_C_'.substr($fieldname,3);
 			if ($fieldtitle=='')
-				$fieldtitle = $fields_array['_C_'.substr($fieldname,3)];
-			if ($_REQUEST['camila_w' . $i . 'f'] != '') {
+				$fieldtitle = $fields_array['_C_'.substr($fieldname,3)] ?? '';
+			if (($_REQUEST['camila_w' . $i . 'f'] ?? '') != '') {
 				if (substr($_REQUEST['camila_w' . $i . 'c'], 0, 8) != 'cf_bool_')
 					$filterstring .= '"' . $fieldtitle . '" ' . camila_get_translation('camila.report.condstring.'.$_REQUEST['camila_w' . $i . 'c']);
 				else
 					$filterstring .= camila_get_translation('camila.report.condstring.'.$_REQUEST['camila_w' . $i . 'c']);
 			}
 
-			if ($_REQUEST['camila_w' . $i . 'v'] != '' && substr($_REQUEST['camila_w' . $i . 'c'], 0, 8) != 'cf_bool_')
+			if (($_REQUEST['camila_w' . $i . 'v'] ?? '') != '' && substr($_REQUEST['camila_w' . $i . 'c'] ?? '', 0, 8) != 'cf_bool_')
 			{
 				$v = $_REQUEST['camila_w' . $i . 'v'];
 

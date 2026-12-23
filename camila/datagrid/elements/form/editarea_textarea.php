@@ -23,7 +23,7 @@
   {
       var $init;
 
-      function __construct(&$form, $field, $title, $required = true, $init, $rows, $cols, $validation)
+      function __construct(&$form, $field, $title, $required, $init, $rows, $cols, $validation)
       {
           parent::__construct($form, $field, $title, $required, $validation);
           $this->cols = $cols;

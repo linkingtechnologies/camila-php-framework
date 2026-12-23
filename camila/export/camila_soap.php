@@ -50,12 +50,12 @@ class CAMILA_SOAP_deck extends CHAW_deck
 							{
 							  $text = '<col>'.$column->get_text().'</col>';
 
-								$xmlData .= !isUTF8($text) ? $text : utf8_encode($text);
+								$xmlData .= !isUTF8($text) ? $text : mb_convert_encoding((string) $text, 'UTF-8', 'ISO-8859-1');
 							}
 							if (is_object($column) && $column->get_elementtype()==HAW_LINK)
 							{
 							  $text = '<col>'.$column->get_label().'</col>';
-							  $xmlData .= !isUTF8($text) ? $text : utf8_encode($text);
+							  $xmlData .= !isUTF8($text) ? $text : mb_convert_encoding((string) $text, 'UTF-8', 'ISO-8859-1');
 							}
 
 						}

@@ -236,8 +236,10 @@ function camila_configurator_template_fieldname_table(&$field, &$row, $fields)
 }
 
 
+#[\AllowDynamicProperties]
 class configurator
 {
+    var $i18n = null;
     
     var $default_maxlength = Array('integer' => 5, 'string' => 255, 'date' => '10', 'hyperlink' => 250);
     var $default_size = Array('integer' => 5, 'string' => 30, 'date' => 10, 'hyperlink' => 30, 'phonenumber' => 30, 'autoincrement' => 5, 'formula' => 1, 'query' => 1);
@@ -544,7 +546,7 @@ class configurator
                     $record['required']               = array_search($required, $yesNoArr);
                     $record['sequence']               = $sequence;
                     $record['maxlength']              = $maxLength;
-                    $record['size']                   = $this->default_size[$record['type']];
+                    $record['size']                   = $this->default_size[$record['type']] ?? null;
                     $record['force_case']             = array_search($forceCase, $forceArr);
                     $record['default_value']          = $defaultValue;
                     $record['field_options']          = $fieldOptions;
@@ -671,7 +673,7 @@ class configurator
                     $record['required']       = 'n';
                     $record['sequence']       = $count;
                     $record['maxlength']      = $this->default_maxlength[$record['type']];
-                    $record['size']           = $this->default_size[$record['type']];
+                    $record['size']           = $this->default_size[$record['type']] ?? null;
                     $insertSQL                = $this->db->AutoExecute(CAMILA_TABLE_WORKC, $record, 'INSERT');
                     if (!$insertSQL) {
 						echo "1.1";
@@ -757,7 +759,7 @@ class configurator
             $record['required']            = 'n';
             $record['sequence']            = $sequence;
             $record['maxlength']           = $this->default_maxlength[$record['type']];
-            $record['size']                = $this->default_size[$record['type']];
+            $record['size']                = $this->default_size[$record['type']] ?? null;
 			$record['help']                = '';
             $insertSQL                     = $_CAMILA['db']->AutoExecute(CAMILA_TABLE_WORKC, $record, 'INSERT');
             if (!$insertSQL) {
@@ -900,7 +902,7 @@ class configurator
 		
 		$currMode = $this->db->SetFetchMode(ADODB_FETCH_ASSOC);
         
-        if ($_REQUEST['camila_phpform_sent'] == 1 && !isset($_REQUEST['camila_worktable_op'])) {
+        if (($_REQUEST['camila_phpform_sent'] ?? 0) == 1 && !isset($_REQUEST['camila_worktable_op'])) {
             $record                = Array();
             $record['order_field'] = $_REQUEST['camila_order_field'];
             $record['order_dir']   = $_REQUEST['camila_order_dir'];
@@ -1051,7 +1053,7 @@ class configurator
         $record['full_title']  = $resultTable->fields['full_title'];
         
         $success4  = true;
-        $updateSQL = $this->db->AutoExecute(CAMILA_TABLE_PLANG, $record, 'UPDATE', 'page_url=' . $this->db->qstr($resultTable->fields['scriptname']) . ' and lang=' . $this->db->qstr($_CAMILA['lang']));
+        $updateSQL = $this->db->AutoExecute(CAMILA_TABLE_PLANG, $record, 'UPDATE', 'page_url=' . $this->db->qstr($resultTable->fields['scriptname']) . ' and lang=' . $this->db->qstr($_CAMILA['lang'] ?? ''));
         
         if (!$updateSQL) {
             camila_information_text(camila_get_translation('camila.worktable.db.error'));
@@ -1089,6 +1091,7 @@ class configurator
     
     function create_script_from_template($id)
     {
+        $script = '';
         
         global $_CAMILA;
         
@@ -1400,9 +1403,9 @@ class configurator
                 if ($result2 === false)
                     camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
 
-                $extid    = $result2->fields['id'];
+                $extid    = $result2->fields['id'] ?? null;
 				//echo 'select id, tablename from ' . CAMILA_TABLE_WORKT . ' where short_title=' . $this->db->qstr($tablename).$extid;
-                $table    = $result2->fields['tablename'];
+                $table    = $result2->fields['tablename'] ?? null;
                 $exttable = false;
 
                 if (substr($tablename, 0, 1) == '[') {
@@ -1425,11 +1428,11 @@ class configurator
 					$fieldOptions = $result2->fields['field_options'];
 
                     //search for col_names
-                    $result3 = $this->db->Execute('select col_name from ' . CAMILA_TABLE_WORKC . ' where (name=' . $this->db->qstr($suggcolname) . ' and wt_id=' . $this->db->qstr($extid) . ' and is_deleted<>' . $this->db->qstr('y') . ')');
+                    $result3 = $this->db->Execute('select col_name from ' . CAMILA_TABLE_WORKC . ' where (name=' . $this->db->qstr((string) $suggcolname) . ' and wt_id=' . $this->db->qstr((string) $extid) . ' and is_deleted<>' . $this->db->qstr('y') . ')');
                     if ($result3 === false)
                         camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
                     
-                    $col_name = $result3->fields['col_name'];
+                    $col_name = $result3->fields['col_name'] ?? null;
                     
                     if ($exttable)
                         $col_name = $suggcolname;
@@ -1438,8 +1441,8 @@ class configurator
                     $infofields = '';
                     $destfields = '';
                     
-                    $query1 = 'select col_name, autosuggest_wt_colname from ' . CAMILA_TABLE_WORKC . ' where (autosuggest_wt_name=' . $this->db->qstr($tablename) . ' and autosuggest_wt_colname <>' . $this->db->qstr($suggcolname) . ' and wt_id=' . $this->db->qstr($id) . ' and is_deleted<>' . $this->db->qstr('y') . ' and sequence >= ' . $sequence . ' ) order by sequence';
-                    $query2 = 'select col_name, autosuggest_wt_colname from ' . CAMILA_TABLE_WORKC . ' where (autosuggest_wt_name=' . $this->db->qstr($tablename) . ' and autosuggest_wt_colname <>' . $this->db->qstr($suggcolname) . ' and wt_id=' . $this->db->qstr($id) . ' and is_deleted<>' . $this->db->qstr('y') . ' and sequence < ' . $sequence . ' ) order by sequence';
+                    $query1 = 'select col_name, autosuggest_wt_colname from ' . CAMILA_TABLE_WORKC . ' where (autosuggest_wt_name=' . $this->db->qstr($tablename) . ' and autosuggest_wt_colname <>' . $this->db->qstr((string) $suggcolname) . ' and wt_id=' . $this->db->qstr($id) . ' and is_deleted<>' . $this->db->qstr('y') . ' and sequence >= ' . $sequence . ' ) order by sequence';
+                    $query2 = 'select col_name, autosuggest_wt_colname from ' . CAMILA_TABLE_WORKC . ' where (autosuggest_wt_name=' . $this->db->qstr($tablename) . ' and autosuggest_wt_colname <>' . $this->db->qstr((string) $suggcolname) . ' and wt_id=' . $this->db->qstr($id) . ' and is_deleted<>' . $this->db->qstr('y') . ' and sequence < ' . $sequence . ' ) order by sequence';
                     
                     $result4 = $this->db->Execute($query1);
                     if ($result4 === false)
@@ -1447,11 +1450,11 @@ class configurator
                     
                     while (!$result4->EOF) {                        
                         $suggcolname = $result4->fields['autosuggest_wt_colname'];
-                        $result3     = $this->db->Execute('select col_name from ' . CAMILA_TABLE_WORKC . ' where (name=' . $this->db->qstr($suggcolname) . ' and wt_id=' . $this->db->qstr($extid) . ' and (is_deleted<>' . $this->db->qstr('y') . ' or is_deleted is null))');
+                        $result3     = $this->db->Execute('select col_name from ' . CAMILA_TABLE_WORKC . ' where (name=' . $this->db->qstr((string) $suggcolname) . ' and wt_id=' . $this->db->qstr((string) $extid) . ' and (is_deleted<>' . $this->db->qstr('y') . ' or is_deleted is null))');
                         if ($result3 === false)
                             camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
                         
-                        $col_name      = $result3->fields['col_name'];
+                        $col_name      = $result3->fields['col_name'] ?? null;
                         $dest_col_name = $result4->fields['col_name'];
                         
                         if ($dest_col_name != '')
@@ -1473,11 +1476,11 @@ class configurator
                     while (!$result4->EOF) {
                         
                         $suggcolname = $result4->fields['autosuggest_wt_colname'];
-                        $result3     = $this->db->Execute('select col_name from ' . CAMILA_TABLE_WORKC . ' where (name=' . $this->db->qstr($suggcolname) . ' and wt_id=' . $this->db->qstr($extid) . ' and (is_deleted<>' . $this->db->qstr('y') . ' or is_deleted is null))');
+                        $result3     = $this->db->Execute('select col_name from ' . CAMILA_TABLE_WORKC . ' where (name=' . $this->db->qstr((string) $suggcolname) . ' and wt_id=' . $this->db->qstr((string) $extid) . ' and (is_deleted<>' . $this->db->qstr('y') . ' or is_deleted is null))');
                         if ($result3 === false)
                             camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
                         
-                        $col_name      = $result3->fields['col_name'];
+                        $col_name      = $result3->fields['col_name'] ?? null;
                         $dest_col_name = $result4->fields['col_name'];
                         
                         if ($dest_col_name != '')
@@ -1638,7 +1641,7 @@ class configurator
     }
     
     
-    function get_form_element($rs,$table,$forceReadonly=false, $t, &$hierarchy_script)
+    function get_form_element($rs,$table,$forceReadonly, $t, &$hierarchy_script)
     {
         //new form_static_listbox($form2, 'sheet', camila_get_translation('camila.worktable.xls.sheetnum'), $sheet_list);
         $required   = $rs['required'] == 'y' ? 'true' : 'false';
@@ -1667,7 +1670,7 @@ class configurator
         }
         
         if ($size == '')
-            $size = $this->default_size[$rs['type']];
+            $size = $this->default_size[$rs['type']] ?? null;
 		
 		if ($size == '')
             $size = $this->default_size['string'];
@@ -2231,15 +2234,15 @@ class configurator
                     $record['uuid'] = camila_generate_uuid();
 
                 $record['created']             = $now;
-                $record['created_by']          = $_CAMILA['user'];
+                $record['created_by']          = $_CAMILA['user'] ?? null;
                 $record['created_src']         = 'import';
-                $record['created_by_surname']  = $_CAMILA['user_surname'];
-                $record['created_by_name']     = $_CAMILA['user_name'];
+                $record['created_by_surname']  = $_CAMILA['user_surname'] ?? null;
+                $record['created_by_name']     = $_CAMILA['user_name'] ?? null;
                 $record['last_upd']            = $now;
-                $record['last_upd_by']         = $_CAMILA['user'];
+                $record['last_upd_by']         = $_CAMILA['user'] ?? null;
                 $record['last_upd_src']        = 'import';
-                $record['last_upd_by_surname'] = $_CAMILA['user_surname'];
-                $record['last_upd_by_name']    = $_CAMILA['user_name'];
+                $record['last_upd_by_surname'] = $_CAMILA['user_surname'] ?? null;
+                $record['last_upd_by_name']    = $_CAMILA['user_name'] ?? null;
                 $record['mod_num']             = 0;
 
                 $insertSQL = $_CAMILA['db']->AutoExecute($table, $record, 'INSERT');

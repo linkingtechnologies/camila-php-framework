@@ -56,7 +56,7 @@
   if ($pos !== false)
     new form_hidden($form, substr($_CAMILA['page_url'], $pos + 1));
 
-  new form_template_file_listbox($form, 'xml2pdf', camila_get_translation('camila.export.template'), CAMILA_TMPL_DIR.'/'.$_CAMILA['lang'], false, $_CAMILA['adm_usergroup'], '', true);
+  new form_template_file_listbox($form, 'xml2pdf', camila_get_translation('camila.export.template'), CAMILA_TMPL_DIR.'/'.$_CAMILA['lang'], false, $_CAMILA['adm_usergroup'] ?? null, '', true);
 
   new form_text_separator($form, camila_get_translation('camila.export.options'));
 

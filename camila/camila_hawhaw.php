@@ -31,8 +31,11 @@ global $i18n;
 $i18n = new CamilaTranslator();
 
 
+#[\AllowDynamicProperties]
 class CHAW_deck extends HAW_deck
 {
+    var $header_cols_count = 0;
+    var $camila_worktable_filter = '';
   var $camila_force_js_update_token = '2021';
   var $camila_num_tables = 0;
   var $camila_headjsscripts = Array();
@@ -588,10 +591,10 @@ if ($father=='')
 
         //Camila Framework: Added
       global $_CAMILA;
-      if ($_CAMILA['user_preferences']['c_tf'] == '')
+      if (($_CAMILA['user_preferences']['c_tf'] ?? '') == '')
         $_CAMILA['user_preferences']['c_tf'] = CAMILA_TABLE_FACE;
 
-      if ($_CAMILA['user_preferences']['c_ts'] == '')
+      if (($_CAMILA['user_preferences']['c_ts'] ?? '') == '')
         $_CAMILA['user_preferences']['c_ts'] = CAMILA_TABLE_SIZE;
 
         if (($_CAMILA['user_preferences']['c_ts'] != '') && ($_CAMILA['user_preferences']['c_tf'] != '')) {
@@ -613,7 +616,7 @@ if ($father=='')
         //Camila Framework: new block START
 
         $_CAMILA['camila_menu_empty'] = true;
-        if (is_array($_CAMILA['mainmenu']) || is_object($_CAMILA['mainmenu'])) {
+        if (is_array($_CAMILA['mainmenu'] ?? null) || is_object($_CAMILA['mainmenu'] ?? null)) {
             foreach ($_CAMILA['mainmenu'] as $camila_mm_item) {
                 if ($camila_mm_item['parent'] == '') {
                     $_CAMILA['camila_menu_empty'] = false;
@@ -622,7 +625,7 @@ if ($father=='')
             }
         }
 
-        if (!$this->camila_exporting() && !isset($_REQUEST['camila_popup']) && intval($_CAMILA['error'])==0) {
+        if (!$this->camila_exporting() && !isset($_REQUEST['camila_popup']) && intval($_CAMILA['error'] ?? 0)==0) {
             $myPreferences = new CHAW_preferences();
             $myPreferences->create($this);
         }
@@ -652,7 +655,7 @@ if ($father=='')
         {
 
 		if (defined('CAMILA_APPLICATION_UI_KIT') && CAMILA_APPLICATION_UI_KIT == 'bulma') {
-			  if (is_array($_CAMILA['mainmenu']) || is_object($_CAMILA['mainmenu']))
+			  if (is_array($_CAMILA['mainmenu'] ?? null) || is_object($_CAMILA['mainmenu'] ?? null))
 		  {
 			  $parents = array();
 			  $titles = array();
@@ -667,6 +670,7 @@ if ($father=='')
 				$urls[$key]=$value['url'];
 			  }
 
+			  $father = null;
 			  $menuHtml = $this->print_menu_children_bulma($parents, $titles, $visible, $urls, $father);
 
 			  $camila_active_top_title = '';
@@ -709,7 +713,7 @@ echo '</nav>';
 }
 else
 {
-		  if (is_array($_CAMILA['mainmenu']) || is_object($_CAMILA['mainmenu']))
+		  if (is_array($_CAMILA['mainmenu'] ?? null) || is_object($_CAMILA['mainmenu'] ?? null))
 		  {
 			  $parents = array();
 			  $titles = array();
@@ -724,6 +728,7 @@ else
 				$urls[$key]=$value['url'];
 			  }
 
+			  $father = null;
 			  $menuHtml = $this->print_menu_children($parents, $titles, $visible, $urls, $father);
 
 			  if ($menuHtml != '') {
@@ -1003,6 +1008,7 @@ class CHAW_file
   var $name;
   var $label;
   var $size;
+  var $maxfilesize;
   var $maxlength;
   var $type;
   var $br;
@@ -1123,7 +1129,7 @@ class CHAW_preferences
 
 		global $prefURL;
 		$prefURL =$_SERVER['PHP_SELF'];
-		if ($_SERVER['QUERY_STRING']!="")
+		if (($_SERVER['QUERY_STRING'] ?? '')!="")
 			$prefURL.="?".urldecode($_SERVER['QUERY_STRING'])."&camila_preferences";
 		else
 			$prefURL.="?camila_preferences";
@@ -1260,6 +1266,9 @@ class CHAW_getpwd
 class CHAW_js
 {
 
+  var $js;
+  var $force;
+
   function __construct($js, $force='false')
   {
     $this->js=$js;
@@ -1284,6 +1293,9 @@ class CHAW_js
 
 class CHAW_tbs
 {
+
+  var $tbs;
+  var $force;
 
   function __construct($tbs, $force='false')
   {
@@ -1483,8 +1495,11 @@ class CHAW_form extends HAW_form
 };
 
 
+#[\AllowDynamicProperties]
 class CHAW_text extends HAW_text
 {
+  var $id = '';
+
   function set_id($id) {
       $this->id = $id;
   }
@@ -2036,6 +2051,8 @@ class CHAW_radio extends HAW_radio
 
 class CHAW_checkbox extends HAW_checkbox
 {
+  var $label;
+  var $cols;
   //Camila Framework Add
   var $br=1;
 

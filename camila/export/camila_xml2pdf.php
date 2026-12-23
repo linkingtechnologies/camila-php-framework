@@ -116,6 +116,9 @@
 
 			  
 			$xmlFirstNode = ''; 
+			// only the name of the first element is needed: the raw template, with includes inside
+			// attributes, is not well formed XML, and what libxml says about it does not matter
+			$libxmlErrors = libxml_use_internal_errors(true);
 			$reader = new XMLReader();
 			$reader->open($xmlfile);
 
@@ -127,8 +130,10 @@
 			}
 
 			$reader->close();
+			libxml_clear_errors();
+			libxml_use_internal_errors($libxmlErrors);
 			
-			if ($_REQUEST['filename'] != '')
+			if (($_REQUEST['filename'] ?? '') != '')
 			  {
 				  $this->title = $this->filter_filename($_REQUEST['filename'], true);
 			  }
@@ -160,25 +165,25 @@
 			  $t->readTemplateFromFile($xmlfile);
 
 
-			  if ($_REQUEST['camila_xml2pdf_checklist_options_0'] != 'y')
+			  if (($_REQUEST['camila_xml2pdf_checklist_options_0'] ?? '') != 'y')
 			  {
 				  $format = camila_get_locale_date_adodb_format();
 				  $text=date($format);
-				  $t->setVariable(camila_get_translation('camila.export.template.date'), isUTF8($text) ? utf8_decode($text) : $text, true);
+				  $t->setVariable(camila_get_translation('camila.export.template.date'), isUTF8($text) ? mb_convert_encoding((string) $text, 'ISO-8859-1', 'UTF-8') : $text, true);
 
 				  $text=date($format.' H:i');
-				  $t->setVariable(camila_get_translation('camila.export.template.timestamp'), isUTF8($text) ? utf8_decode($text) : $text, true);
+				  $t->setVariable(camila_get_translation('camila.export.template.timestamp'), isUTF8($text) ? mb_convert_encoding((string) $text, 'ISO-8859-1', 'UTF-8') : $text, true);
 				  
 				  //2016
-				  $t->setVariable(camila_get_translation('camila.export.template.worktable.filter'), isUTF8($text) ? utf8_decode($_CAMILA['page']->camila_worktable_filter) : $_CAMILA['page']->camila_worktable_filter, true);
+				  $t->setVariable(camila_get_translation('camila.export.template.worktable.filter'), isUTF8($text) ? mb_convert_encoding((string) $_CAMILA['page']->camila_worktable_filter, 'ISO-8859-1', 'UTF-8') : $_CAMILA['page']->camila_worktable_filter, true);
 				  
 				  //2019
 				  foreach ($_CAMILA['page']->camila_worktable_filter_values as $k => $v) {
-					  $t->setVariable(camila_get_translation('camila.export.template.worktable.filter') . ' ' . $k, isUTF8($text) ? utf8_decode($v) : $v, true);
+					  $t->setVariable(camila_get_translation('camila.export.template.worktable.filter') . ' ' . $k, isUTF8($text) ? mb_convert_encoding((string) $v, 'ISO-8859-1', 'UTF-8') : $v, true);
 				  }
 
 				  $sheetName = substr ( $_REQUEST['camila_xml2pdf'] , 0 , strpos($_REQUEST['camila_xml2pdf'], '_'));
-				  $t->setVariable(camila_get_translation('camila.export.template.worktable.name'), isUTF8($text) ? utf8_decode($sheetName) : $sheetName, true);
+				  $t->setVariable(camila_get_translation('camila.export.template.worktable.name'), isUTF8($text) ? mb_convert_encoding((string) $sheetName, 'ISO-8859-1', 'UTF-8') : $sheetName, true);
 			  }
 
 			  $i = 0;
@@ -204,8 +209,8 @@
 
 									  for ($ii = 0; $ii < $form_element->br - 1; $ii++)
 										  $text .= "\n";
-									  $t->setVariable($form_element->label, htmlspecialchars(isUTF8($text) ? utf8_decode($text) : $text, ENT_XML1, 'ISO-8859-1'), true);
-									  $t->setVariable($form_label, htmlspecialchars(isUTF8($text) ? utf8_decode($text) : $text, ENT_XML1, 'ISO-8859-1'), true);
+									  $t->setVariable($form_element->label, htmlspecialchars(isUTF8($text) ? mb_convert_encoding((string) $text, 'ISO-8859-1', 'UTF-8') : $text, ENT_XML1, 'ISO-8859-1'), true);
+									  $t->setVariable($form_label, htmlspecialchars(isUTF8($text) ? mb_convert_encoding((string) $text, 'ISO-8859-1', 'UTF-8') : $text, ENT_XML1, 'ISO-8859-1'), true);
 
 									  break;
 								  }
@@ -217,8 +222,8 @@
 									  }
 									  
 									  $text = html_entity_decode($text);
-									  $t->setVariable($form_element->label, htmlspecialchars(isUTF8($text) ? utf8_decode($text) : $text, ENT_XML1, 'ISO-8859-1'), true);
-									  $t->setVariable($form_label, htmlspecialchars(isUTF8($text) ? utf8_decode($text) : $text, ENT_XML1, 'ISO-8859-1'), true);
+									  $t->setVariable($form_element->label, htmlspecialchars(isUTF8($text) ? mb_convert_encoding((string) $text, 'ISO-8859-1', 'UTF-8') : $text, ENT_XML1, 'ISO-8859-1'), true);
+									  $t->setVariable($form_label, htmlspecialchars(isUTF8($text) ? mb_convert_encoding((string) $text, 'ISO-8859-1', 'UTF-8') : $text, ENT_XML1, 'ISO-8859-1'), true);
 
 									  break;
 								  }
@@ -235,8 +240,8 @@
 									  for ($ii = 0; $ii < $nl; $ii++)
 										  $text .= "\n";
 
-									  $t->setVariable($form_element->name, htmlspecialchars(isUTF8($text) ? utf8_decode($text) : $text, ENT_XML1, 'ISO-8859-1'), true);
-									  $t->setVariable($form_label, htmlspecialchars(isUTF8($text) ? utf8_decode($text) : $text, ENT_XML1, 'ISO-8859-1'), true);
+									  $t->setVariable($form_element->name, htmlspecialchars(isUTF8($text) ? mb_convert_encoding((string) $text, 'ISO-8859-1', 'UTF-8') : $text, ENT_XML1, 'ISO-8859-1'), true);
+									  $t->setVariable($form_label, htmlspecialchars(isUTF8($text) ? mb_convert_encoding((string) $text, 'ISO-8859-1', 'UTF-8') : $text, ENT_XML1, 'ISO-8859-1'), true);
 
 									  break;
 								  }
@@ -308,7 +313,7 @@
 
 						  }
 
-						  if ($_REQUEST['camila_xml2pdf_checklist_options_0'] != 'y')
+						  if (($_REQUEST['camila_xml2pdf_checklist_options_0'] ?? '') != 'y')
 						  {
 							  $row = $table->row[0];
 
@@ -334,8 +339,8 @@
 										  $text = $column->get_label();
 									  }
 
-									  //$t->setVariable($cols[$b], isUTF8($text) ? utf8_decode($text) : $text, true);
-									  $t->setVariable($cols[$b], htmlspecialchars(isUTF8($text) ? utf8_decode($text) : $text, ENT_XML1, 'ISO-8859-1'), true);
+									  //$t->setVariable($cols[$b], isUTF8($text) ? mb_convert_encoding((string) $text, 'ISO-8859-1', 'UTF-8') : $text, true);
+									  $t->setVariable($cols[$b], htmlspecialchars(isUTF8($text) ? mb_convert_encoding((string) $text, 'ISO-8859-1', 'UTF-8') : $text, ENT_XML1, 'ISO-8859-1'), true);
 									  $t->setVariable(camila_get_translation('camila.xml2pdf.table.row.num'),$a,true);
 
 								  }
@@ -387,7 +392,7 @@
 										  $text = $column->get_label();
 									  }
 
-									  $t->setVariable($cols[$b], htmlspecialchars(isUTF8($text) ? utf8_decode($text) : $text, ENT_XML1, 'ISO-8859-1'), true);
+									  $t->setVariable($cols[$b], htmlspecialchars(isUTF8($text) ? mb_convert_encoding((string) $text, 'ISO-8859-1', 'UTF-8') : $text, ENT_XML1, 'ISO-8859-1'), true);
 									  $t->setVariable(camila_get_translation('camila.xml2pdf.table.row.num'),$a,true);
 
 								  }

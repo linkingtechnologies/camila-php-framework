@@ -33,6 +33,10 @@
       // {\info {\title <title>} {\author <author>} {\operator <operator>}}
       
       var $info_table = array();
+      var $margin_left;
+      var $margin_right;
+      var $margin_top;
+      var $margin_bottom;
       var $page_width;
       var $page_height;
       var $page_size;

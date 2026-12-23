@@ -325,7 +325,7 @@ function addTimelineSection(array $events, string $commonIcon = 'ri-calendar-lin
 	
 	function insertLineBreak() {
 		global $_CAMILA;
-		$html.='<br />';
+		$html = '<br />';
 		$_CAMILA['page']->add_raw(new HAW_raw(HAW_HTML, $html));
 	}
 	

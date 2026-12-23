@@ -69,16 +69,16 @@
                                       $column = $row->column[$b];
                                       if (is_object($column) && $column->get_elementtype() == HAW_PLAINTEXT) {
                                           $text = "\"" . str_replace('"', '""', $column->get_text()) . "\"";
-                                          echo isUTF8($text) ? $text : utf8_encode($text);
+                                          echo isUTF8($text) ? $text : mb_convert_encoding((string) $text, 'UTF-8', 'ISO-8859-1');
                                       }
                                       if (is_object($column) && $column->get_elementtype() == HAW_LINK) {
                                           $text = "\"" . str_replace('"', '""', $column->get_label()) . "\"";
-                                          echo isUTF8($text) ? $text : utf8_encode($text);
+                                          echo isUTF8($text) ? $text : mb_convert_encoding((string) $text, 'UTF-8', 'ISO-8859-1');
                                       }
                                       if ($b < $row->number_of_columns - 1)
-                                          echo utf8_encode(",");
+                                          echo mb_convert_encoding(",", 'UTF-8', 'ISO-8859-1');
                                       else
-                                          echo utf8_encode("\n");
+                                          echo mb_convert_encoding("\n", 'UTF-8', 'ISO-8859-1');
                                   }
                               }
 
@@ -100,11 +100,11 @@
 
                                   if (is_object($column) && $column->get_elementtype() == HAW_PLAINTEXT) {
                                       $text = $column->get_text();
-                                      $text = isUTF8($text) ? $text : utf8_encode($text);
+                                      $text = isUTF8($text) ? $text : mb_convert_encoding((string) $text, 'UTF-8', 'ISO-8859-1');
                                   }
                                   if (is_object($column) && $column->get_elementtype() == HAW_LINK) {
                                       $text = $column->get_label();
-                                      $text = isUTF8($text) ? $text : utf8_encode($text);
+                                      $text = isUTF8($text) ? $text : mb_convert_encoding((string) $text, 'UTF-8', 'ISO-8859-1');
                                   }
 
                                   switch($column->metatype) {
@@ -128,11 +128,11 @@
                                       $text = "";
                                       if (is_object($column) && $column->get_elementtype() == HAW_PLAINTEXT) {
                                           $text = $column->get_text();
-                                          $text = isUTF8($text) ? $text : utf8_encode($text);
+                                          $text = isUTF8($text) ? $text : mb_convert_encoding((string) $text, 'UTF-8', 'ISO-8859-1');
                                       }
                                       if (is_object($column) && $column->get_elementtype() == HAW_LINK) {
                                           $text = $column->get_label();
-                                          $text = isUTF8($text) ? $text : utf8_encode($text);
+                                          $text = isUTF8($text) ? $text : mb_convert_encoding((string) $text, 'UTF-8', 'ISO-8859-1');
                                       }
 
                                       switch($column->metatype) {

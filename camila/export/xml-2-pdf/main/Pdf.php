@@ -190,6 +190,25 @@ Class Pdf extends PdfBase {
     }
 
     // }}}
+    // Pdf::setDefaultPage() {{{
+
+    /**
+     * Size and orientation of the pages added from now on: the ones of the body tag.
+     * Call it after the unit is set. A null keeps the current value.
+     *
+     * @param string|null $format a page size FPDF knows, such as a4 or letter
+     * @param string|null $orientation P or L
+     */
+    public function setDefaultPage($format, $orientation) {
+        if ($format !== null) {
+            $this->DefPageSize = $this->_getpagesize($format);
+        }
+        if ($orientation !== null) {
+            $this->DefOrientation = $orientation;
+        }
+    }
+
+    // }}}
     // Pdf::AddPage() {{{
 
     /**

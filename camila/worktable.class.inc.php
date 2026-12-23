@@ -305,7 +305,7 @@ function removeSpaces($str) {
 			if (str_starts_with($table, CAMILA_TABLE_WORKP)) {
 				$worktableId = substr($table, strlen(CAMILA_TABLE_WORKP));
 				if (is_numeric($worktableId)) {
-					if ($_CAMILA['user_visibility_type'] == 'personal' || $_CAMILA['user_visibility_type'] == 'group') {
+					if (($_CAMILA['user_visibility_type'] ?? '') == 'personal' || ($_CAMILA['user_visibility_type'] ?? '') == 'group') {
 
 						$addWhere = '';
 
@@ -426,8 +426,8 @@ function removeSpaces($str) {
 		else
 			$values[]=$_CAMILA['user'];
 		$values[]='application';
-		$values[]=$_CAMILA['user_surname'];
-		$values[]=$_CAMILA['user_name'];
+		$values[]=$_CAMILA['user_surname'] ?? null;
+		$values[]=$_CAMILA['user_name'] ?? null;
 		
 		if (defined('CAMILA_APPLICATION_UUID_ENABLED') && CAMILA_APPLICATION_UUID_ENABLED === true) {
 			$values[]=camila_generate_uuid();
@@ -449,7 +449,7 @@ function removeSpaces($str) {
 		foreach($values as $val) {
 			if ($count>0)
 				$query .= ',';
-			$query .= $this->db->qstr($val);
+			$query .= $this->db->qstr((string) $val);
 			$count++;
 		}
 		$query .= ')';
@@ -636,7 +636,7 @@ function removeSpaces($str) {
 		foreach($values as $val) {
 			if ($count>0)
 				$query .= ',';
-			$query .= $this->db->qstr($val);
+			$query .= $this->db->qstr((string) $val);
 			$count++;
 		}
 		$query .= ')';

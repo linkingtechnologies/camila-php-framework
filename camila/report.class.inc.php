@@ -529,7 +529,7 @@ class CamilaReport
 			
 		}
 
-        return $html;
+        return $html ?? '';
     }
 
     /* The rows of a table graph: those of the query, with the columns of its components. */
@@ -607,7 +607,7 @@ class CamilaReport
 		{
 			while (!$result->EOF) {
 				$a = $result->fields;
-				$arr[$a[0]]=$a[1];
+				$arr[$a[0]]=$a[1] ?? null;
 				$result->MoveNext();
 			}
 		}
@@ -630,7 +630,7 @@ class CamilaReport
 		if (trim($value) === '') return '';
 		$filename = CAMILA_TMP_DIR . '/qr_' . md5($value . $level) . '.png';
 		if (!file_exists($filename)) {
-			$qr = new QRcode(utf8_encode($value), $level);
+			$qr = new QRcode(mb_convert_encoding($value, 'UTF-8', 'ISO-8859-1'), $level);
 			$qr->disableBorder();
 			$qr->displayPNG($sizePx, [255,255,255], [0,0,0], $filename, 0);
 		}
@@ -1006,7 +1006,7 @@ class CamilaReport
 					// Generate table content
 					if ($gCount>1)
 						$html .= '<td width="50%" style="vertical-align: middle;">';
-					$html .= $this->generateTable($result2, $graph, $noCustomCode).'</td>';
+					$html .= $this->generateTable($result2, $graph, $noCustomCode);
 					if ($gCount>1)
 						$html .= '</td>';
 					$notEmptyCount++;
@@ -1015,7 +1015,7 @@ class CamilaReport
 				if ($type === 'text') {
 					if ($gCount>1)
 						$html .= '<td width="50%" style="vertical-align: middle;">';
-					$html .= $this->generateText($result2, $graph, $noCustomCode).'</td>';
+					$html .= $this->generateText($result2, $graph, $noCustomCode);
 					if ($gCount>1)
 						$html .= '</td>';
 					$notEmptyCount++;
@@ -1026,7 +1026,7 @@ class CamilaReport
 			if ($type === 'text' && !isset($report->query)) {
 				if ($gCount>1)
 					$html .= '<td width="50%" style="vertical-align: middle;">';
-				$html .= $this->generateText($result2, $graph, $noCustomCode).'</td>';
+				$html .= $this->generateText($result2, $graph, $noCustomCode);
 				if ($gCount>1)
 					$html .= '</td>';
 				$notEmptyCount++;
@@ -1035,7 +1035,9 @@ class CamilaReport
 		}
 		
 		if (isset($report->id) && $notEmptyCount == 0) {
-			$html .= '<td><p>'.camila_get_translation('camila.nodatafound').'</p></td>';
+			$noData = '<p>'.camila_get_translation('camila.nodatafound').'</p>';
+			// a cell only inside the table that puts the graphs side by side
+			$html .= $gCount>1 ? '<td>'.$noData.'</td>' : $noData;
 		}
 		
 		if ($gCount>1) {
@@ -1064,7 +1066,7 @@ class CamilaReport
      * @param int               $totalWidth Available width in twips (default 9065 ≈ A4 usable width).
      * @param array             $fontStyle  PHPWord font style array applied to all cells.
      */
-	private function generatePhpWordTable($container, $result, $graph, $totalWidth = 9065, $fontStyle)
+	private function generatePhpWordTable($container, $result, $graph, $totalWidth, $fontStyle)
 	{
 		$rows = $this->tableRows($result, $graph);
 		if (!$rows) {

@@ -270,7 +270,7 @@ class xml2pdf_barcode_postnet {
             }
         } else {
             // check for hyphen
-            if ( $zipcode{5} != "-" ) {
+            if ( $zipcode[5] != "-" ) {
                 trigger_error($functionname.
                     "10 digit zip code does not contain hyphen in right place.",
                     E_USER_ERROR);
@@ -302,13 +302,13 @@ class xml2pdf_barcode_postnet {
     public static function CalculateCheckSumDigit($zipcode) {
         // calculate sum of digits
         if( strlen($zipcode) == 10 ) {
-            $sumOfDigits = $zipcode{0} + $zipcode{1} +
-                $zipcode{2} + $zipcode{3} + $zipcode{4} +
-                $zipcode{6} + $zipcode{7} + $zipcode{8} +
-                $zipcode{9};
+            $sumOfDigits = $zipcode[0] + $zipcode[1] +
+                $zipcode[2] + $zipcode[3] + $zipcode[4] +
+                $zipcode[6] + $zipcode[7] + $zipcode[8] +
+                $zipcode[9];
         } else {
-            $sumOfDigits = $zipcode{0} + $zipcode{1} +
-                $zipcode{2} + $zipcode{3} + $zipcode{4};
+            $sumOfDigits = $zipcode[0] + $zipcode[1] +
+                $zipcode[2] + $zipcode[3] + $zipcode[4];
         }
 
         // return checksum digit

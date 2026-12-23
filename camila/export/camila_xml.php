@@ -50,18 +50,18 @@ if ($_REQUEST['camila_export_no_table_data']!='y')
                         
                         if (is_object($column) && $column->get_elementtype() == HAW_PLAINTEXT) {
                             $text = $column->get_text();
-                            $text = isUTF8($text) ? $text : utf8_encode($text);
+                            $text = isUTF8($text) ? $text : mb_convert_encoding((string) $text, 'UTF-8', 'ISO-8859-1');
                         }
                         if (is_object($column) && $column->get_elementtype() == HAW_LINK) {
                             $text = $column->get_label();
-                            $text = isUTF8($text) ? $text : utf8_encode($text);
+                            $text = isUTF8($text) ? $text : mb_convert_encoding((string) $text, 'UTF-8', 'ISO-8859-1');
                         }
                         
                         echo "<col>\n";
                         echo $this->xmlTag('id', null, $b + 1);
-                        echo $this->xmlTag('name', null, isUTF8($column->field) ? $column->field : utf8_encode($column->field));
+                        echo $this->xmlTag('name', null, isUTF8($column->field) ? $column->field : mb_convert_encoding((string) $column->field, 'UTF-8', 'ISO-8859-1'));
                         echo $this->xmlTag('label', null, $text);
-                        echo $this->xmlTag('type', null, isUTF8($column->metatype) ? $column->metatype : utf8_encode($column->metatype));
+                        echo $this->xmlTag('type', null, isUTF8($column->metatype) ? $column->metatype : mb_convert_encoding((string) $column->metatype, 'UTF-8', 'ISO-8859-1'));
                         echo "</col>\n";
                         
                         
@@ -78,11 +78,11 @@ if ($_REQUEST['camila_export_no_table_data']!='y')
                             $text   = "";
                             if (is_object($column) && $column->get_elementtype() == HAW_PLAINTEXT) {
                                 $text = $column->get_text();
-                                $text = isUTF8($text) ? $text : utf8_encode($text);
+                                $text = isUTF8($text) ? $text : mb_convert_encoding((string) $text, 'UTF-8', 'ISO-8859-1');
                             }
                             if (is_object($column) && $column->get_elementtype() == HAW_LINK) {
                                 $text = $column->get_label();
-                                $text = isUTF8($text) ? $text : utf8_encode($text);
+                                $text = isUTF8($text) ? $text : mb_convert_encoding((string) $text, 'UTF-8', 'ISO-8859-1');
                             }
 
                             echo "<col>\n";

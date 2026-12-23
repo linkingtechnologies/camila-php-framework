@@ -42,7 +42,7 @@ function CSV_import($file, $table, $db) {
 
         $xml_parser = xml_parser_create();
 
-        if (($fp = fopen(str_replace('.csv', '.xml', $file), 'r'))) {
+        if (is_file(str_replace('.csv', '.xml', $file)) && ($fp = fopen(str_replace('.csv', '.xml', $file), 'r'))) {
 
             $data = fread($fp, filesize($file));
             fclose($fp);
@@ -51,7 +51,8 @@ function CSV_import($file, $table, $db) {
 
             if (is_array($index['FIELD']))
                 foreach ($index['FIELD'] as $value) {
-                    $metatypes[$vals[$value]['attributes']['NAME']]=$vals[$value]['attributes']['TYPE'];
+                    if (isset($vals[$value]['attributes']))
+                        $metatypes[$vals[$value]['attributes']['NAME']]=$vals[$value]['attributes']['TYPE'];
                 }
 
         } else {
@@ -74,7 +75,7 @@ function CSV_import($file, $table, $db) {
             $count = 0;
 
             foreach ($header as $value) {
-                if ($metatypes[$value] == 'D') {
+                if (($metatypes[$value] ?? '') == 'D') {
                     if ($arr_data[$count] != '')
                          $record[$value] = $db->BindDate(substr($arr_data[$count],$y,4).'-'.substr($arr_data[$count],$m,2).'-'.substr($arr_data[$count],$d,2));
                 } else 
@@ -145,7 +146,7 @@ function XLS_import2($file, $table, $db) {
 	if ($_CAMILA['worktable_configurator_force_lang'] != '')
 		$lang = $_CAMILA['worktable_configurator_force_lang'];
 	
-	if ($_REQUEST['lang'] != '')
+	if (($_REQUEST['lang'] ?? '') != '')
 		$lang = $_REQUEST['lang'];
 	
     $filename=basename($file);

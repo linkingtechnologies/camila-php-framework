@@ -35,6 +35,65 @@ test('export: downloads, and writes no file on the server', function (TestApp $a
     check(!glob("{$app->dir}/*saved*"), 'a file was written in the application folder');
 });
 
+test('export: format and orientation of a template set the size of the pages', function (TestApp $app) {
+    is_dir("{$app->dir}/var/templates/it") || mkdir("{$app->dir}/var/templates/it", 0700, true);
+    $admin = $app->login('admin1');
+    // in points, as written in the PDF
+    $cases = array(
+        "format='A5'" => '420.94 595.28',
+        "format='A5' orientation='L'" => '595.28 420.94',
+        "orientation='landscape'" => '841.89 595.28',
+        "format='letter' orientation='P'" => '612.00 792.00',
+    );
+    $number = 0;
+    foreach ($cases as $attributes => $size) {
+        $name = 'RUBRICA_Page' . $number++ . '.xml';
+        file_put_contents("{$app->dir}/var/templates/it/$name",
+            "<?xml version='1.0' encoding='iso-8859-1'?>\n<pdf>\n<body $attributes unit='mm'>\n<page font='helvetica'>\n"
+            . "<paragraph>Text</paragraph>\n</page>\n</body>\n</pdf>\n");
+        $response = $admin->get("cf_worktable1.php?camila_xml2pdf=$name");
+        check(str_starts_with($response->body, '%PDF'), "$attributes: not a PDF: "
+            . substr(strip_tags($response->body), 0, 300));
+        preg_match_all('#/MediaBox \[0 0 ([\d. ]+)\]#', $response->body, $boxes);
+        same(array($size), array_values(array_unique($boxes[1])), "$attributes: page size");
+    }
+});
+
+test('export: every barcode type of the XML templates draws its bars', function (TestApp $app) {
+    is_dir("{$app->dir}/var/templates/it") || mkdir("{$app->dir}/var/templates/it", 0700, true);
+    $admin = $app->login('admin1');
+    // norm => code, and the text printed under the bars (null: none). Without norm it is EAN13.
+    $cases = array(
+        '' => array('400638133393', '4006381333931'),
+        'EAN13' => array('4006381333931', '4006381333931'),
+        'UPC_A' => array('03600029145', '036000291452'),
+        'CODE39' => array('ABC123', null),
+        'CODE39EXTEND' => array('abc123', null),
+        'INTERLEAVED25' => array('1234567890', null),
+        'POSTNET' => array('12345-6789', '12345-6789'),
+    );
+    $number = 0;
+    foreach ($cases as $norm => [$code, $text]) {
+        $name = 'RUBRICA_Barcode' . $number++ . '.xml';
+        $attribute = $norm === '' ? '' : "norm='$norm'";
+        file_put_contents("{$app->dir}/var/templates/it/$name",
+            "<?xml version='1.0' encoding='iso-8859-1'?>\n<pdf>\n<body format='A4' unit='mm'>\n<page font='helvetica'>\n"
+            . "<barcode $attribute x='20' y='40' width='.5' height='15' position='absolute' barcode='$code' />\n"
+            . "</page>\n</body>\n</pdf>\n");
+        $response = $admin->get("cf_worktable1.php?camila_xml2pdf=$name");
+        check(str_starts_with($response->body, '%PDF'), "$norm: not a PDF: " . substr(strip_tags($response->body), 0, 300));
+        preg_match_all('/stream\n(.*?)\nendstream/s', $response->body, $streams);
+        $drawn = implode("\n", array_map(function ($stream) {
+            return (string) @gzuncompress($stream);
+        }, $streams[1]));
+        // bars are rectangles, or thick lines for POSTNET
+        check(preg_match_all('/ re f$| l S$/m', $drawn) > 10, "$norm: no bars drawn");
+        if ($text !== null) {
+            check(str_contains($drawn, "($text) Tj"), "$norm: \"$text\" is not printed under the bars");
+        }
+    }
+});
+
 test('export: a print template is applied, also after the data folder was renamed', function (TestApp $app) {
     // templates name the data folder "var/", whatever it is called on disk
     is_dir("{$app->dir}/var/templates/it") || mkdir("{$app->dir}/var/templates/it", 0700, true);

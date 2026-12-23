@@ -23,8 +23,8 @@ The template `var/config.php` does not define it.
 
 | Event | Channel | When | `reason` |
 |---|---|---|---|
-| `login_ok` | `web`, `openid` | a web session is created (`camila_login_complete`, the only place) | `password`, `mfa`, `recovery`, `openid` |
-| `login_fail` | `web`, `openid` | web or OpenID login refused | `unknown_user`, `bad_password`, `openid_failed`, `no_app_user` |
+| `login_ok` | `web` | a web session is created (`camila_login_complete`, the only place) | `password`, `mfa`, `recovery` |
+| `login_fail` | `web` | web login refused | `unknown_user`, `bad_password`, `no_app_user` |
 | `mfa_required` | `web` | password right, second factor asked | `verify`, `enroll` |
 | `mfa_fail` | `web` | wrong code | `wrong_code`, `too_many`, `wrong_code_locked` |
 | `mfa_locked` | `web` | code refused because the user is locked | `locked` |

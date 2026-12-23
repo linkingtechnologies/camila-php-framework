@@ -23,7 +23,7 @@
       var $calendar_lang_file = 'l10n/it.js';
       var $form;
 
-      function __construct(&$form, $field, $title, $required = false, $validation)
+      function __construct(&$form, $field, $title, $required, $validation)
       {
           parent::__construct($form, $field, $title, $required, $validation);
           $this->size = 12;

@@ -105,6 +105,11 @@ foreach ($selected as $t) {
             }
             $app->reset($t['flags']);
             ($t['body'])($app);
+            // a warning may leave the answer readable, and still be a mistake
+            if ($errors = $app->phpErrors()) {
+                throw new TestFailure(count($errors) . " PHP errors in the application, among them:\n      "
+                    . implode("\n      ", array_slice($errors, 0, 5)));
+            }
         } else {
             ($t['body'])($root);
         }

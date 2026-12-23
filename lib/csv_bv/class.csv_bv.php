@@ -196,7 +196,7 @@ class csv_bv
 		if ($this->mSkipEmptyRows){
 			
 			
-			if ($arr_row[0] === ''  && count($arr_row) === 1){
+			if (is_array($arr_row) && $arr_row[0] === ''  && count($arr_row) === 1){
 				
 				$this->mRowCount--;
 				$this->mSkippedRowCount++;

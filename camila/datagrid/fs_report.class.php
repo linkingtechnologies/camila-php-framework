@@ -140,7 +140,7 @@
       var $dir_id;
       var $is_root_dir = true;
 
-      function __construct($basedir, $extfsenabled = false, $usergroup, $title, $orderby = 'name', $direction = 'asc', $canupdate = true, $candelete = true, $caninsert = true, $canmove = true)
+      function __construct($basedir, $extfsenabled, $usergroup, $title, $orderby = 'name', $direction = 'asc', $canupdate = true, $candelete = true, $caninsert = true, $canmove = true)
       {
           $this->filter = $filter;
           $this->canupdate = $canupdate;

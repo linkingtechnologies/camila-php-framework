@@ -21,7 +21,7 @@
 
 class form_link_separator extends form_field {
 
-  function __construct(&$form, $text, $textformat = HAW_TEXTFORMAT_BOLD, $link, $css_class)
+  function __construct(&$form, $text, $textformat, $link, $css_class)
   {
     parent::__construct($form, $field, $title);
     $this->process = false;

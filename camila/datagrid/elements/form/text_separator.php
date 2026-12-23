@@ -23,7 +23,7 @@ class form_text_separator extends form_field {
 
   function __construct(&$form, $text, $textformat = HAW_TEXTFORMAT_BOLD)
   {
-    parent::__construct($form, $field, $title);
+    parent::__construct($form, null, null);
     $this->process = false;
     $this->dummy = true;
     $this->updatable = false;

@@ -125,9 +125,9 @@ to know about them.
 
 ### 4.1 Today
 
-`camila/header.php`, block `// tentativo di accesso`: one of five credential
+`camila/header.php`, block `// tentativo di accesso`: one of four credential
 types is checked (username + password, challenge login, name + surname +
-password, `camila_login_token`, OpenID), the matched row is read again by
+password, `camila_login_token`), the matched row is read again by
 username, then in one go:
 
 1. `$_CAMILA['user…']` filled;
@@ -400,7 +400,6 @@ Every way into a Camila session, and what MFA does to it:
 | challenge login (`CAMILA_CHALLENGE_LOGIN`, 3 characters of the password) | full login | second step |
 | name + surname + password (`!CAMILA_USERNAME_LOGIN`) | full login | second step |
 | `camila_login_token` (token in the URL) | **disabled 2026-12-09** (commented out in `header.php`: nothing used it, and a token in a URL leaks into logs and history). When it was active: full login, no password | **refused** for a user who needs MFA (the login fails as for a wrong token): the token is a single static factor and travels in URLs. §12 decision 2 |
-| OpenID (`openid_mode`) | full login on the provider's word | second step (the provider's own MFA is unknown to Camila) |
 | "remember session" cookie (`camila_session_cookie_name()`) | written at login, **never read** anywhere in the framework | no effect; noted so nobody wires it up later without the second factor |
 | SPA requests (`Authorization: <session id>`) | valid after login | unchanged: the session exists only after the second step |
 | OAuth MCP connector (`cf_api.php/oauth/authorize`) | goes through `cf_login.php` | inherits MFA, nothing to change; the pending OAuth request survives the extra step (both live in the session, which is regenerated with its data) |

@@ -4,22 +4,22 @@ Class xml2pdf_tag_roundedbox {
     public function __construct($tagProperties) {
         $pdf = Pdf::singleton();
 
-        $x = $tagProperties['LEFT'];
-        $y = $tagProperties['TOP'];
-        $w = $tagProperties['WIDTH'];
-        $h = $tagProperties['HEIGHT'];
-        $r = $tagProperties['RADIUS'];
-        $style = $tagProperties['STYLE'];
-        $angle = $tagProperties['ANGLE'];
+        $x = $tagProperties['LEFT'] ?? null;
+        $y = $tagProperties['TOP'] ?? null;
+        $w = $tagProperties['WIDTH'] ?? null;
+        $h = $tagProperties['HEIGHT'] ?? null;
+        $r = $tagProperties['RADIUS'] ?? null;
+        $style = $tagProperties['STYLE'] ?? null;
+        $angle = $tagProperties['ANGLE'] ?? null;
 
-        $lineColor = $tagProperties['LINECOLOR'];
+        $lineColor = $tagProperties['LINECOLOR'] ?? null;
         if ($lineColor != '') {
             $drawColor = Xml2Pdf::convertColor($lineColor);
             $pdf->SetDrawColor($drawColor['r'], $drawColor['g'], $drawColor['b']);
 
         }
 
-        $lineWidth = $tagProperties['LINEWIDTH'];
+        $lineWidth = $tagProperties['LINEWIDTH'] ?? null;
         if ($lineWidth != '') {
             $current = $pdf->LineWidth;
             $pdf->SetLineWidth((float) $lineWidth);

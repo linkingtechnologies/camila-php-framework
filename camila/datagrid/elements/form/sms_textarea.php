@@ -23,7 +23,7 @@
   {
       var $maxchars;
 
-      function __construct(&$form, $field, $title, $required = true, $maxchars=160, $rows, $cols, $validation)
+      function __construct(&$form, $field, $title, $required, $maxchars, $rows, $cols, $validation)
       {
           parent::__construct($form, $field, $title, $required, $validation);
           $this->cols = $cols;

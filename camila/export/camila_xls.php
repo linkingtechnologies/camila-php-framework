@@ -71,11 +71,11 @@ class CAMILA_XLS_deck extends CHAW_deck
                         if (is_object($column) && $column->get_elementtype() == HAW_LINK)
                             $text = $column->get_label();
                         
-                        $spreadsheet->getActiveSheet()->setCellValue([$b + 1, $a + 1], ($text));
+                        $spreadsheet->getActiveSheet()->setCellValue([$b + 1, ($a ?? 0) + 1], ($text));
                         
                     }
                     
-                    if (!$_CAMILA['page']->camila_worktable || ($_CAMILA['page']->camila_worktable && ($_REQUEST['camila_worktable_export'] == 'all' || $_REQUEST['camila_worktable_export'] == 'dataonly'))) {
+                    if (!$_CAMILA['page']->camila_worktable || ($_CAMILA['page']->camila_worktable && (($_REQUEST['camila_worktable_export'] ?? '') == 'all' || ($_REQUEST['camila_worktable_export'] ?? '') == 'dataonly'))) {
                         
                         for ($a = 1; $a < $table->number_of_rows; $a++) {
                             $row       = $table->row[$a];
@@ -142,7 +142,7 @@ class CAMILA_XLS_deck extends CHAW_deck
                                             break;
                                         
                                         default:
-                                            $spreadsheet->getActiveSheet()->setCellValue([$b + 1, $a + 1], ($text));
+                                            $spreadsheet->getActiveSheet()->setCellValue([$b + 1, ($a ?? 0) + 1], ($text));
                                     }
                                 }
                             }
@@ -154,7 +154,7 @@ class CAMILA_XLS_deck extends CHAW_deck
             $i++;
         }
         
-        if ($_CAMILA['page']->camila_worktable && ($_REQUEST['camila_worktable_export'] == 'all' || $_REQUEST['camila_worktable_export'] == 'confonly')) {
+        if ($_CAMILA['page']->camila_worktable && (($_REQUEST['camila_worktable_export'] ?? '') == 'all' || ($_REQUEST['camila_worktable_export'] ?? '') == 'confonly')) {
             //$worksheet =& $workbook->addworksheet($_CAMILA['page_short_title'] . ' - ' . camila_get_translation('camila.worktable.worksheet.conf'));
 
             //$aLeft = $workbook->addformat();
@@ -217,7 +217,7 @@ class CAMILA_XLS_deck extends CHAW_deck
                 $colArray[$result->fields['col_name']] = $result->fields['name'];
                 $text = $result->fields['name'];
                 $spreadsheet->getActiveSheet()->setCellValue([$count+1, 1], ($text));
-                if ($_REQUEST['camila_worktable_export'] == 'all' && !$dataFound)
+                if (($_REQUEST['camila_worktable_export'] ?? '') == 'all' && !$dataFound)
 					$spreadsheet->getSheet(0)->setCellValue([$count, 1], $text);
 				
                 $text = $result->fields['sequence'];
@@ -312,7 +312,7 @@ class CAMILA_XLS_deck extends CHAW_deck
             
         }
         
-        if ($_CAMILA['page']->camila_worktable && !$dataFound && $_REQUEST['camila_worktable_export'] == 'dataonly') {
+        if ($_CAMILA['page']->camila_worktable && !$dataFound && ($_REQUEST['camila_worktable_export'] ?? '') == 'dataonly') {
             $id = substr($_SERVER['PHP_SELF'], 12, -4);
             
             $result = $_CAMILA['db']->Execute('select * from ' . CAMILA_TABLE_WORKC . ' where (wt_id=' . $_CAMILA['db']->qstr($id) . ' and is_deleted<>' . $_CAMILA['db']->qstr('y') . ') order by sequence');

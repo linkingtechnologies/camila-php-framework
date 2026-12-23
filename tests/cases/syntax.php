@@ -38,15 +38,6 @@ function all_php_files(string $root): array
     return array_filter($files, 'is_file');
 }
 
-/* Old files that already failed to parse on PHP 8 when the test was written.
-   Nothing new goes here: fix the file, or remove it together with its line. */
-const UNPARSABLE = array(
-    'camila/export/xml-2-pdf/plugins/barcodes/xml2pdf.barcode.ean13.php',
-    'camila/export/xml-2-pdf/plugins/barcodes/xml2pdf.barcode.interleaved25.php',
-    'camila/export/xml-2-pdf/plugins/barcodes/xml2pdf.barcode.postnet.php',
-    'camila/openid_common.php',
-);
-
 /* In a --quick run only what changed since the last commit is checked. */
 test('syntax: PHP files parse', function (string $root) {
     global $quick;
@@ -55,7 +46,7 @@ test('syntax: PHP files parse', function (string $root) {
     foreach ($files ?? all_php_files($root) as $file) {
         $relative = substr(str_replace('\\', '/', $file), strlen($root) + 1);
         // templates are code with placeholders, completed when a page is generated
-        if (in_array($relative, UNPARSABLE, true) || str_starts_with($relative, 'camila/templates/')) {
+        if (str_starts_with($relative, 'camila/templates/')) {
             continue;
         }
         list($code, $output) = run_command(array(PHP_BINARY, '-l', $file));

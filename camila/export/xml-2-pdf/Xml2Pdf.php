@@ -321,9 +321,9 @@ Class Xml2Pdf {
         $array['g'] = substr((string)$color,3,2);
         $array['b'] = substr((string)$color,5,2);
 
-        $array['r'] = hexdec($array['r']);
-        $array['g'] = hexdec($array['g']);
-        $array['b'] = hexdec($array['b']);
+        $array['r'] = hexdec(preg_replace('/[^0-9a-fA-F]/', '', $array['r']));
+        $array['g'] = hexdec(preg_replace('/[^0-9a-fA-F]/', '', $array['g']));
+        $array['b'] = hexdec(preg_replace('/[^0-9a-fA-F]/', '', $array['b']));
         return $array;
     }
 

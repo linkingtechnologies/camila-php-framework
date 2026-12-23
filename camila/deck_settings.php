@@ -24,12 +24,12 @@ $_CAMILA['page']->set_width(CAMILA_WIDTH);
 $_CAMILA['page']->set_height(CAMILA_HEIGHT);*/
 $_CAMILA['page']->link_brackets = false;
 
-if ($_CAMILA['user_preferences']['c_ff'] != '')
+if (($_CAMILA['user_preferences']['c_ff'] ?? '') != '')
     $_CAMILA['page']->set_face($_CAMILA['user_preferences']['c_ff']);
 else
     $_CAMILA['page']->set_face(CAMILA_FACE);
 
-if ($_CAMILA['user_preferences']['c_fs'] != '')
+if (($_CAMILA['user_preferences']['c_fs'] ?? '') != '')
     $_CAMILA['page']->set_size($_CAMILA['user_preferences']['c_fs']);
 else
     $_CAMILA['page']->set_size(CAMILA_SIZE);

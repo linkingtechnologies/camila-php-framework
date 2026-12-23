@@ -32,7 +32,7 @@ class CamilaLoginAudit
 
     // Events
     const LOGIN_OK       = 'login_ok';        // session created (camila_login_complete)
-    const LOGIN_FAIL     = 'login_fail';      // web / OpenID login refused
+    const LOGIN_FAIL     = 'login_fail';      // web login refused
     const MFA_REQUIRED   = 'mfa_required';    // password right, second factor asked
     const MFA_FAIL       = 'mfa_fail';        // wrong code
     const MFA_LOCKED     = 'mfa_locked';      // code refused: the user is locked

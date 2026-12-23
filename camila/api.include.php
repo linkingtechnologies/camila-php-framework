@@ -252,7 +252,8 @@ namespace Tqdev\PhpCrudApi\Cache {
             $filename = $this->getFileName($key);
             $dirname = dirname($filename);
             if (!file_exists($dirname)) {
-                if (!mkdir($dirname, 0755, true)) {
+                // another request may create it in the meantime
+                if (!@mkdir($dirname, 0755, true) && !is_dir($dirname)) {
                     return false;
                 }
             }

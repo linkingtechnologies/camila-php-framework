@@ -28,7 +28,7 @@
       var $override = true;
 	  var $showmaxsizewarning = true;
 
-      function __construct(&$form, $field, $title, $size = 50, $uploadfolder, $maxsize = CAMILA_FM_MAX_UPLOAD_SIZE, $extfsenabled = false, $usergroup = '', $selectuploadfolder = true)
+      function __construct(&$form, $field, $title, $size, $uploadfolder, $maxsize = CAMILA_FM_MAX_UPLOAD_SIZE, $extfsenabled = false, $usergroup = '', $selectuploadfolder = true)
       {
           new form_hidden($form, $field.'_camilauploaded');
 
@@ -64,7 +64,8 @@
               $form->add_text($text);
           }
 
-          foreach ($this->form->fields[$this->field.'_camilauploaded']->value as $key => $value) {
+          $uploaded = $this->form->fields[$this->field.'_camilauploaded']->value;
+          foreach (is_array($uploaded) ? $uploaded : [] as $key => $value) {
               if ($this->extfsenabled)
                   $text = new CHAW_text(substr($value, 0, -CAMILA_FM_PREFIX));
               else

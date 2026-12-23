@@ -35,6 +35,8 @@
       var $deletebutton;
       var $submitbutton;
       var $drawrules = true;
+      var $keys = null;
+      var $mode = null;
       var $method;
       var $preservecontext = false;
       var $drawheadersubmitbutton = false;
@@ -202,7 +204,7 @@
 		  foreach ($this->fields as $key => $val) {
 			$field = [$key, $val];
 
-	          if (!(!$field[1]->updatable  && $_REQUEST[$this->table.'_phpform_sent'] == '1' && count($this->validator->getErrors()) == 0) || $field[1]->forcedraw) {
+	          if (!(!$field[1]->updatable  && ($_REQUEST[($this->table ?? '').'_phpform_sent'] ?? '') == '1' && count($this->validator->getErrors()) == 0) || $field[1]->forcedraw) {
 
                   $field[1]->draw($this->form);
                   if (!$field[1]->hidden && $this->drawrules)

@@ -75,10 +75,10 @@ Class xml2pdf_tag_page extends Xml2PdfTag {
         }
 		
 		if ($this->pageWidth != '' && $this->pageHeight != '') {
-			$this->pdf->AddPage($tagProperties['ORIENTATION'], Array($this->pageWidth, $this->pageHeight));
+			$this->pdf->AddPage($tagProperties['ORIENTATION'] ?? '', Array($this->pageWidth, $this->pageHeight));
 		}
 		else {
-			$this->pdf->AddPage($tagProperties['ORIENTATION']);
+			$this->pdf->AddPage($tagProperties['ORIENTATION'] ?? '');
 		}
         $this->pdf->resetFont();
     } 

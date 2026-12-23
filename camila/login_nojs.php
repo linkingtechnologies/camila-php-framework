@@ -25,7 +25,7 @@ $hidden = new CHAW_hidden('camila_pwloginbox', 'yes');
 $myForm->add_hidden($hidden);
 $myForm->set_css_class("form-signin box");
 $hidden = new CHAW_hidden("camila_redirect", basename($_SERVER['PHP_SELF']));
-if ($_SERVER['QUERY_STRING'] != '')
+if (($_SERVER['QUERY_STRING'] ?? '') != '')
     $hidden = new CHAW_hidden('camila_redirect', basename($_SERVER['PHP_SELF'].'?'.$_SERVER['QUERY_STRING']));
 
 if (basename($_SERVER['PHP_SELF']) != CAMILA_LOGIN_HOME)
@@ -158,12 +158,6 @@ $theSubmission->set_css_class('btn btn-lg btn-primary btn-block button is-primar
 $myForm->add_submit($theSubmission);
 $myForm->add_raw($myParClose);
 
-if (!CAMILA_PRIVATE_SERVER) {
-    $myHtmlCode = "<div class='camilaopenidlogin'><a href='cf_login_openid.php?action=verify&openid_identifier=https%3a%2f%2fwww.google.com%2faccounts%2fo8%2fid'>".camila_get_translation('camila.login.openid.google')."</a><br /></div>";
-    $myGmailLoginBlock = new HAW_raw(HAW_HTML, $myHtmlCode);
-    $myForm->add_raw($myGmailLoginBlock);
-}
-
 // Why the code form gave way to this one (expired, too many codes, lock),
 // or why an open session was closed (header.php, session binding check).
 if (!empty($_CAMILA['mfa_message']) || !empty($_CAMILA['login_message']))
@@ -172,7 +166,7 @@ if (!empty($_CAMILA['mfa_message']) || !empty($_CAMILA['login_message']))
     $text->set_css_class('alert-box');
     $myForm->add_text($text);
 }
-elseif ($_CAMILA['auth_failed'])
+elseif ($_CAMILA['auth_failed'] ?? false)
 {
     $text = new CHAW_text(camila_get_translation('camila.login.wrongpassword'));
 	$text->set_css_class('alert-box');

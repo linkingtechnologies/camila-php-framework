@@ -12,7 +12,7 @@ class CamilaAuth
     function __construct($domain = '')
     {
 		self::configureSessionCookie();
-		session_start();
+		if (session_status() !== PHP_SESSION_ACTIVE) session_start();
 		self::enforceIdleLimit(($domain != '' ? $domain : CAMILA_APPLICATION_NAME) . '_logged_user');
         $this->domainName = $domain;
 		$this->userTable = CAMILA_TABLE_USERS;
@@ -144,7 +144,7 @@ class CamilaAuth
     
     function getUserInfoSqlFromUsername($username)
     {
-        $query = 'SELECT * FROM ' . $this->userTable . ' WHERE lower(username) = ' . $this->db->qstr(strtolower($username));
+        $query = 'SELECT * FROM ' . $this->userTable . ' WHERE lower(username) = ' . $this->db->qstr(strtolower((string) $username));
         return $query;
     }
     
@@ -175,7 +175,7 @@ class CamilaAuth
         $sessionLogin = $this->applicationName . '_logged_user';
         if ($this->domainName != '')
             $sessionLogin = $this->domainName . '_logged_user';
-        $loggedUser = $_SESSION[$sessionLogin];
+        $loggedUser = $_SESSION[$sessionLogin] ?? null;
         return $loggedUser;
     }
 	
@@ -184,7 +184,7 @@ class CamilaAuth
         $sessionLang = $this->applicationName . '_lang';
         if ($this->domainName != '')
             $sessionLang = $this->domainName . '_lang';
-        $lang = $_SESSION[$sessionLang];
+        $lang = $_SESSION[$sessionLang] ?? null;
         return $lang;
     }
 
@@ -267,7 +267,7 @@ class CamilaAuth
 	{
 		$check = false;
 		if (defined('CAMILA_AUTH_PASSWORD_HASHING') && (CAMILA_AUTH_PASSWORD_HASHING)) {
-			$check = password_verify($pass, $dbPass);						
+			$check = password_verify($pass, (string) $dbPass);						
 		}
 		else
 		{

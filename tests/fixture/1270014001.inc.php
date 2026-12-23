@@ -2,8 +2,11 @@
 // Configuration of the throw-away application the tests run against.
 
 date_default_timezone_set('Europe/Rome');
-error_reporting(E_ALL & ~E_WARNING & ~E_DEPRECATED & ~E_NOTICE);
+error_reporting(E_ALL);
 ini_set('display_errors', 1);
+// collected here and checked by the runner after each test
+ini_set('log_errors', '1');
+ini_set('error_log', __DIR__ . '/log/php-errors.log');
 
 define('CAMILA_VAR_ROOTDIR', dirname(__FILE__));
 

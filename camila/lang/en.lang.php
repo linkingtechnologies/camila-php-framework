@@ -228,7 +228,6 @@ camila.login.enter = Login
 camila.login.renewsession = Restore session
 camila.login.remembersession = Stay signed in
 camila.login.changepwd = CHANGE PASSWORD
-camila.login.openid.google = Login with a Google Account
 camila.logout.successful = logged out successfully!
 camila.logout.redirect1 = If you are not redirected in 3 seconds
 camila.logout.redirect2 = to the homepage

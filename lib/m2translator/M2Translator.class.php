@@ -114,8 +114,8 @@ http://www.grundprinzip.de
                 $vals = explode("=", $line,2);
                 //Ignore comments
                 $tmp = trim($line);
-                if ($tmp[0] != "#" && !empty($line))
-                    $this->translations[trim($vals[0])] = trim($vals[1]);
+                if ($tmp !== '' && $tmp[0] != '#')
+                    $this->translations[trim($vals[0])] = trim($vals[1] ?? '');
             }
             
         }

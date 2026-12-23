@@ -131,8 +131,18 @@ class TestApp
             $php .= "define('$constant', true);\n";
         }
         file_put_contents("{$this->dir}/var/flags.php", $php);
+        @unlink("{$this->dir}/var/log/php-errors.log");
         // the API keeps the table structure in a cache there
         remove_tree("{$this->dir}/var/systmp", false);
+    }
+
+    /* What PHP complained about in the application since the last reset: warnings,
+       notices and deprecations too. */
+    public function phpErrors(): array
+    {
+        $file = "{$this->dir}/var/log/php-errors.log";
+        preg_match_all('/^\[[^\]]+\] (PHP .*?)\r?$/m', is_file($file) ? file_get_contents($file) : '', $found);
+        return array_values(array_unique($found[1]));
     }
 
     /* Runs SQL directly on the database: rows as arrays. */

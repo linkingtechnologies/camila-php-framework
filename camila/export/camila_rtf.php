@@ -62,13 +62,13 @@
                                   $prefix = '';
                                   $suffix = '';
 
-                                  $this->rtf->addText(isUTF8($text) ? utf8_decode($text) : $text, $prefix, $suffix);
+                                  $this->rtf->addText(isUTF8($text) ? mb_convert_encoding((string) $text, 'ISO-8859-1', 'UTF-8') : $text, $prefix, $suffix);
 
                                   $text = html_entity_decode($form_element->value);
                                   for ($ii = 0; $ii < $form_element->br; $ii++)
                                       $suffix .= "\\par ";
 
-                                  $this->rtf->addText(isUTF8($text) ? utf8_decode($text) : $text, $prefix, $suffix);
+                                  $this->rtf->addText(isUTF8($text) ? mb_convert_encoding((string) $text, 'ISO-8859-1', 'UTF-8') : $text, $prefix, $suffix);
                                   break;
                               }
 
@@ -83,7 +83,7 @@
 
                                   $text = html_entity_decode($text);
 
-                                  $this->rtf->addText(isUTF8($text) ? utf8_decode($text) : $text, $prefix, $suffix);
+                                  $this->rtf->addText(isUTF8($text) ? mb_convert_encoding((string) $text, 'ISO-8859-1', 'UTF-8') : $text, $prefix, $suffix);
 
                                   break;
                               }
@@ -102,7 +102,7 @@
 
                                   $text = html_entity_decode($form_element->label);
 
-                                  $this->rtf->addText(isUTF8($text) ? utf8_decode($text) : $text, $prefix, $suffix);
+                                  $this->rtf->addText(isUTF8($text) ? mb_convert_encoding((string) $text, 'ISO-8859-1', 'UTF-8') : $text, $prefix, $suffix);
                                   break;
                               }
 
@@ -129,7 +129,7 @@
                       for ($ii = 0; $ii < $link->br; $ii++)
                           $suffix .= "\\par ";
 
-                      $this->rtf->addText(isUTF8($link->label) ? utf8_decode($link->label) : $link->label, '', $suffix);
+                      $this->rtf->addText(isUTF8($link->label) ? mb_convert_encoding((string) $link->label, 'ISO-8859-1', 'UTF-8') : $link->label, '', $suffix);
 
                       break;
                   }
@@ -219,7 +219,7 @@
           for ($ii = 0; $ii < $text->br; $ii++)
               $suffix .= "\\par ";
 
-          $this->rtf->addText(isUTF8($text->text) ? utf8_decode($text->text) : $text->text, $prefix, $suffix);
+          $this->rtf->addText(isUTF8($text->text) ? mb_convert_encoding((string) $text->text, 'ISO-8859-1', 'UTF-8') : $text->text, $prefix, $suffix);
       }
 
       function rtf_formatting_from_text($text) {
@@ -257,7 +257,7 @@
           for ($ii = 0; $ii < $text->br; $ii++)
               $suffix .= "\\par ";
 
-          $code = isUTF8($text->text) ? $prefix . utf8_decode($text->text) . $suffix : $prefix . $text->text . $suffix;
+          $code = isUTF8($text->text) ? $prefix . mb_convert_encoding((string) $text->text, 'ISO-8859-1', 'UTF-8') . $suffix : $prefix . $text->text . $suffix;
           return $code;
 
       }
@@ -269,7 +269,7 @@
           for ($ii = 0; $ii < $link->br; $ii++)
               $suffix .= "\\par ";
 
-          $code = isUTF8($link->label) ? utf8_decode($link->label).$suffix : $link->label.$suffix;
+          $code = isUTF8($link->label) ? mb_convert_encoding((string) $link->label, 'ISO-8859-1', 'UTF-8').$suffix : $link->label.$suffix;
 
           return $code;
 

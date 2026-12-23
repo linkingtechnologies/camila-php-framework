@@ -22,7 +22,7 @@
   $text->set_br(2);
   $_CAMILA['page']->add_text($text);
 
-  if (!$_CAMILA['auth_page'] && $_CAMILA['page']->camila_export_enabled && $_CAMILA['output'] == HAW_OUTPUT_AUTOMATIC && !$_CAMILA['page']->camila_exporting() /*($_CAMILA['page_url'] != CAMILA_LOGIN_HOME)*/ /*&& ($_CAMILA['page_url'] != CAMILA_HOME)*/ && (count($_POST) == 0 || isset($_REQUEST['camila_phpform_sent']))) {
+  if (!($_CAMILA['auth_page'] ?? false) && $_CAMILA['page']->camila_export_enabled && $_CAMILA['output'] == HAW_OUTPUT_AUTOMATIC && !$_CAMILA['page']->camila_exporting() /*($_CAMILA['page_url'] != CAMILA_LOGIN_HOME)*/ /*&& ($_CAMILA['page_url'] != CAMILA_HOME)*/ && (count($_POST) == 0 || isset($_REQUEST['camila_phpform_sent']))) {
 
       //$code = "<div id='camilabottomtoolbar'>";
 	  $code = '<section class="footery">'."\n";
