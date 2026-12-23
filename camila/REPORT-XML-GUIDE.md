@@ -137,6 +137,14 @@ Renders a pie or bar chart image from a **two-column query** (label, value).
 The query must return exactly two columns: the first is used as the label,
 the second as the numeric value.
 
+Charts are drawn by `camila/chart/CamilaChart.php`. `<width>` is kept, while `<height>` is a
+target: the image grows for the legend of a pie and for long bar charts. Bars become
+horizontal when there are more than 10, or when the labels do not fit under them.
+
+A bar chart shows at most 30 bars and a pie at most 24 slices: the smallest values are summed
+into "Altri". Put a `table` graph next to the chart to list every row. In PDF, Word and ODT a
+tall chart is scaled down to stay within one page.
+
 ```sql
 SELECT province, COUNT(*) AS total FROM volunteers GROUP BY province
 ```

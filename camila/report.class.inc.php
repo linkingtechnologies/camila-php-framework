@@ -18,6 +18,7 @@
 require_once(CAMILA_VENDOR_DIR . '/adodb/adodb-php/adodb.inc.php');
 require_once(CAMILA_VENDOR_DIR . '/autoload.php');
 
+require_once(CAMILA_DIR.'chart/CamilaChart.php');
 require_once(CAMILA_DIR.'export/phpgraphlib/phpgraphlib.php');
 require_once(CAMILA_DIR.'export/phpgraphlib/phpgraphlib_pie.php');
 require_once(CAMILA_LIB_DIR.'qrcode/qrcode.class.php');
@@ -230,6 +231,8 @@ class CamilaReport
 
     /** Chart PNG files older than this many days are deleted automatically. 0 = never. */
     public $chartCacheDays = 7;
+    // Tallest image, in pixels at 96 dpi, that fits an A4 page together with its title.
+    private const MAX_CHART_HEIGHT = 820;
 
 
     /**
@@ -651,8 +654,10 @@ class CamilaReport
         $sentinel = CAMILA_TMP_DIR . '/jp_chart_cleanup.txt';
         if (file_exists($sentinel) && (time() - filemtime($sentinel)) < 86400) return;
         $cutoff = time() - $this->chartCacheDays * 86400;
-        foreach (glob(CAMILA_TMP_DIR . '/jp_chart_*.png') ?: [] as $f) {
-            if (filemtime($f) < $cutoff) @unlink($f);
+        foreach (['cc_chart_', 'jp_chart_', 'chart_'] as $prefix) {
+            foreach (glob(CAMILA_TMP_DIR . '/' . $prefix . '*.png') ?: [] as $f) {
+                if (filemtime($f) < $cutoff) @unlink($f);
+            }
         }
         file_put_contents($sentinel, date('Y-m-d H:i:s'));
     }
@@ -712,100 +717,153 @@ class CamilaReport
     }
 
     /**
-     * Renders a pie or bar chart as a PNG using PHP GD (built-in, no extensions needed).
+     * Renders a pie or bar chart as a PNG with CamilaChart (GD and FreeType).
      *
      * Primary chart renderer for all output formats (HTML, PDF, Word, ODT).
-     * Requires composer require amenadiel/jpgraph.
-     * Output is cached in CAMILA_TMP_DIR by content hash.
+     * Output is cached in CAMILA_TMP_DIR by content hash. The image can be taller
+     * than <height>: the pie legend and long bar charts need the room.
      *
      * @param \SimpleXMLElement $graph The <graph> node.
      * @param array             $data  Key→value pairs from queryWorktableDatabase().
-     * @return string Absolute path to the PNG file, or '' if jpgraph is not installed.
+     * @return string Absolute path to the PNG file, or '' on failure.
      */
-    private function createJpgraphPng(\SimpleXMLElement $graph, array $data): string
+    private function createCamilaChartPng(\SimpleXMLElement $graph, array $data): string
     {
         if (empty($data)) return '';
-        if (!file_exists(CAMILA_VENDOR_DIR . '/amenadiel/jpgraph/src/graph/Graph.php')) return '';
 
         $width  = (int)$graph->width  ?: 500;
         $height = (int)$graph->height ?: 400;
         $type   = (string)$graph->type;
         $title  = (string)$graph->title;
 
-        $key      = md5(serialize($data) . $type . $width . $height . $title);
-        $filename = CAMILA_TMP_DIR . '/jp_chart_' . $key . '.png';
+        $key      = md5(serialize($data) . $type . $width . $height . $title . $this->pieSliceThreshold
+            . filemtime(CAMILA_DIR . 'chart/CamilaChart.php'));   // a new renderer redraws
+        $filename = CAMILA_TMP_DIR . '/cc_chart_' . $key . '.png';
         if (file_exists($filename)) return $filename;
 
         try {
             if ($type === 'pie') {
-                $data    = $this->groupSmallSlices($data);
-                $altri   = isset($data['Altri']) ? $data['Altri'] : null;
+                // Largest slice first, "Altri" last.
+                $data  = $this->groupSmallSlices($data);
+                $altri = $data['Altri'] ?? null;
                 unset($data['Altri']);
                 arsort($data);
                 if ($altri !== null) $data['Altri'] = $altri;
-                $count   = count($data);
-                $maxLen  = max(array_map('strlen', array_keys($data))) + 10;
-                $cols    = $maxLen > 22 ? 1 : ($maxLen > 14 ? 2 : min($count, 3));
-                $rows    = (int)ceil($count / $cols);
-                $legH    = $rows * 24 + 20;
-                $totalH  = $height + $legH;
-                $pieSize = min(0.45, (min($width, $height) * 0.38) / min($width, $totalH));
-                $pieY    = ($height * 0.54) / $totalH;
-
-                $g = new \Amenadiel\JpGraph\Graph\PieGraph($width, $totalH);
-                $g->title->Set($title);
-                $g->title->SetFont(FF_ARIAL, FS_BOLD, 12);
-                $p = new \Amenadiel\JpGraph\Plot\PiePlot(array_values($data));
-                $p->SetSliceColors($this->buildPiePalette($count));
-                $p->SetLegends(array_map(fn($k) => "$k (%.1f%%)", array_keys($data)));
-                $p->SetSize($pieSize);
-                $p->SetCenter(0.5, $pieY);
-                $g->legend->SetFont(FF_ARIAL, FS_NORMAL, 9);
-                $g->legend->SetColumns($cols);
-                $g->legend->SetPos(0.5, 0.99, 'center', 'bottom');
-                $g->Add($p);
-            } else {
-                $maxLabelLen  = max(array_map('strlen', array_keys($data)));
-                $labelAngle   = $maxLabelLen > 8 ? 50 : 0;
-                $labelExtra   = $labelAngle > 0
-                    ? (int)($maxLabelLen * 6 * sin(deg2rad($labelAngle))) + 20
-                    : 0;
-                $barH         = $height + $labelExtra;
-
-                $g = new \Amenadiel\JpGraph\Graph\Graph($width, $barH);
-                $g->SetScale('textlin');
-                $g->SetMargin(50, 20, 40, $labelExtra + 20);
-                $g->title->Set($title);
-                $g->title->SetFont(FF_ARIAL, FS_BOLD, 12);
-                $g->xaxis->SetFont(FF_ARIAL, FS_NORMAL, 9);
-                $g->xaxis->SetLabelAngle($labelAngle);
-                $g->yaxis->SetFont(FF_ARIAL, FS_NORMAL, 9);
-                $allInt = array_reduce(array_values($data), fn($c, $v) => $c && (floor($v) == $v), true);
-                $g->yaxis->SetLabelFormat($allInt ? '%d' : '%.1f');
-                $b = new \Amenadiel\JpGraph\Plot\BarPlot(array_values($data));
-                $b->SetWidth(0.6);
-                $b->value->Show();
-                $b->value->SetFont(FF_ARIAL, FS_NORMAL, 9);
-                $b->value->SetFormat($allInt ? '%d' : '%.1f');
-                $g->xaxis->SetTickLabels(array_keys($data));
-                $g->Add($b);
             }
-            @ob_start();
-            $g->Stroke($filename);
-            @ob_end_clean();
+            $fonts = CAMILA_VENDOR_DIR . '/mpdf/mpdf/ttfonts/';
+            $chart = new CamilaChart($type, $data, [
+                'title'    => $title,
+                'width'    => $width,
+                'height'   => $height,
+                'font'     => $fonts . 'DejaVuSans.ttf',
+                'fontBold' => $fonts . 'DejaVuSans-Bold.ttf',
+            ]);
+            $chart->png($filename);
         } catch (\Throwable $e) {
-            @ob_end_clean();
-            error_log('[' . date('Y-m-d H:i:s') . '] jpgraph: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine() . PHP_EOL, 3, CAMILA_LOG_DIR . '/jpgraph_errors.log');
+            error_log('[' . date('Y-m-d H:i:s') . '] CamilaChart: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine() . PHP_EOL, 3, CAMILA_LOG_DIR . '/camilachart_errors.log');
             return '';
         }
 
         return file_exists($filename) ? $filename : '';
     }
 
+    // JpGraph renderer, disabled for now: CamilaChart replaces it.
+    //
+//    /**
+//     * Renders a pie or bar chart as a PNG using PHP GD (built-in, no extensions needed).
+//     *
+//     * Primary chart renderer for all output formats (HTML, PDF, Word, ODT).
+//     * Requires composer require amenadiel/jpgraph.
+//     * Output is cached in CAMILA_TMP_DIR by content hash.
+//     *
+//     * @param \SimpleXMLElement $graph The <graph> node.
+//     * @param array             $data  Key→value pairs from queryWorktableDatabase().
+//     * @return string Absolute path to the PNG file, or '' if jpgraph is not installed.
+//     */
+//    private function createJpgraphPng(\SimpleXMLElement $graph, array $data): string
+//    {
+//        if (empty($data)) return '';
+//        if (!file_exists(CAMILA_VENDOR_DIR . '/amenadiel/jpgraph/src/graph/Graph.php')) return '';
+//
+//        $width  = (int)$graph->width  ?: 500;
+//        $height = (int)$graph->height ?: 400;
+//        $type   = (string)$graph->type;
+//        $title  = (string)$graph->title;
+//
+//        $key      = md5(serialize($data) . $type . $width . $height . $title);
+//        $filename = CAMILA_TMP_DIR . '/jp_chart_' . $key . '.png';
+//        if (file_exists($filename)) return $filename;
+//
+//        try {
+//            if ($type === 'pie') {
+//                $data    = $this->groupSmallSlices($data);
+//                $altri   = isset($data['Altri']) ? $data['Altri'] : null;
+//                unset($data['Altri']);
+//                arsort($data);
+//                if ($altri !== null) $data['Altri'] = $altri;
+//                $count   = count($data);
+//                $maxLen  = max(array_map('strlen', array_keys($data))) + 10;
+//                $cols    = $maxLen > 22 ? 1 : ($maxLen > 14 ? 2 : min($count, 3));
+//                $rows    = (int)ceil($count / $cols);
+//                $legH    = $rows * 24 + 20;
+//                $totalH  = $height + $legH;
+//                $pieSize = min(0.45, (min($width, $height) * 0.38) / min($width, $totalH));
+//                $pieY    = ($height * 0.54) / $totalH;
+//
+//                $g = new \Amenadiel\JpGraph\Graph\PieGraph($width, $totalH);
+//                $g->title->Set($title);
+//                $g->title->SetFont(FF_ARIAL, FS_BOLD, 12);
+//                $p = new \Amenadiel\JpGraph\Plot\PiePlot(array_values($data));
+//                $p->SetSliceColors($this->buildPiePalette($count));
+//                $p->SetLegends(array_map(fn($k) => "$k (%.1f%%)", array_keys($data)));
+//                $p->SetSize($pieSize);
+//                $p->SetCenter(0.5, $pieY);
+//                $g->legend->SetFont(FF_ARIAL, FS_NORMAL, 9);
+//                $g->legend->SetColumns($cols);
+//                $g->legend->SetPos(0.5, 0.99, 'center', 'bottom');
+//                $g->Add($p);
+//            } else {
+//                $maxLabelLen  = max(array_map('strlen', array_keys($data)));
+//                $labelAngle   = $maxLabelLen > 8 ? 50 : 0;
+//                $labelExtra   = $labelAngle > 0
+//                    ? (int)($maxLabelLen * 6 * sin(deg2rad($labelAngle))) + 20
+//                    : 0;
+//                $barH         = $height + $labelExtra;
+//
+//                $g = new \Amenadiel\JpGraph\Graph\Graph($width, $barH);
+//                $g->SetScale('textlin');
+//                $g->SetMargin(50, 20, 40, $labelExtra + 20);
+//                $g->title->Set($title);
+//                $g->title->SetFont(FF_ARIAL, FS_BOLD, 12);
+//                $g->xaxis->SetFont(FF_ARIAL, FS_NORMAL, 9);
+//                $g->xaxis->SetLabelAngle($labelAngle);
+//                $g->yaxis->SetFont(FF_ARIAL, FS_NORMAL, 9);
+//                $allInt = array_reduce(array_values($data), fn($c, $v) => $c && (floor($v) == $v), true);
+//                $g->yaxis->SetLabelFormat($allInt ? '%d' : '%.1f');
+//                $b = new \Amenadiel\JpGraph\Plot\BarPlot(array_values($data));
+//                $b->SetWidth(0.6);
+//                $b->value->Show();
+//                $b->value->SetFont(FF_ARIAL, FS_NORMAL, 9);
+//                $b->value->SetFormat($allInt ? '%d' : '%.1f');
+//                $g->xaxis->SetTickLabels(array_keys($data));
+//                $g->Add($b);
+//            }
+//            @ob_start();
+//            $g->Stroke($filename);
+//            @ob_end_clean();
+//        } catch (\Throwable $e) {
+//            @ob_end_clean();
+//            error_log('[' . date('Y-m-d H:i:s') . '] jpgraph: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine() . PHP_EOL, 3, CAMILA_LOG_DIR . '/jpgraph_errors.log');
+//            return '';
+//        }
+//
+//        return file_exists($filename) ? $filename : '';
+//    }
+
     /**
      * Returns the path to a PNG chart for any output format.
      *
-     * Tries amenadiel/jpgraph first (professional quality), then PHPGraphLib as fallback.
+     * Uses CamilaChart, with PHPGraphLib as fallback.
      *
      * @param \SimpleXMLElement $graph The <graph> node.
      * @param array             $data  Key→value pairs from queryWorktableDatabase().
@@ -814,7 +872,8 @@ class CamilaReport
     private function getChartPng(\SimpleXMLElement $graph, array $data): string
     {
         $this->cleanChartCache();
-        $png = $this->createJpgraphPng($graph, $data);
+        //$png = $this->createJpgraphPng($graph, $data);
+        $png = $this->createCamilaChartPng($graph, $data);
         if ($png !== '') return $png;
         $key      = md5(serialize($data) . (string)$graph->type . (int)$graph->width . (int)$graph->height . (string)$graph->title);
         $filename = CAMILA_TMP_DIR . '/chart_' . $key . '.png';
@@ -932,6 +991,11 @@ class CamilaReport
 						$html .= '<td width="50%" style="vertical-align: middle;">';
 					$png   = $this->getChartPng($graph, $data);
 					$width = (int)$graph->width ?: 500;
+					// A tall chart is narrowed so that it stays within one PDF page.
+					$size = @getimagesize($png);
+					if ($size && $size[1] * $width / $size[0] > self::MAX_CHART_HEIGHT) {
+						$width = (int)floor(self::MAX_CHART_HEIGHT * $size[0] / $size[1]);
+					}
 					$html .= '<div><img src="' . htmlspecialchars($png) . '" width="' . $width . '" /></div>';
 					if ($gCount>1)
 						$html .= '</td>';
@@ -1200,7 +1264,8 @@ class CamilaReport
 	}
 
     /**
-     * Adds an image to a PHPWord container, scaling it down to fit within $maxWidthTwip.
+     * Adds an image to a PHPWord container, scaling it down to fit within $maxWidthTwip
+     * and MAX_CHART_HEIGHT.
      *
      * If the image's natural width (at 96 dpi) exceeds the available width, it is scaled
      * proportionally. The final dimensions are converted from pixels to points (×0.75).
@@ -1230,8 +1295,9 @@ class CamilaReport
 		$maxWidthInches = $maxWidthTwip / $twipPerInch;
 		$maxWidthPx = $maxWidthInches * $dpi;
 
-		if ($widthPx > $maxWidthPx) {
-			$scale = $maxWidthPx / $widthPx;
+		// Within the width of the container and the height of a page.
+		$scale = min(1, $maxWidthPx / $widthPx, self::MAX_CHART_HEIGHT / $heightPx);
+		if ($scale < 1) {
 			$widthPx = round($widthPx * $scale);
 			$heightPx = round($heightPx * $scale);
 		}
@@ -1307,7 +1373,7 @@ class CamilaReport
      * Renders all reports as HTML widgets and appends them to the current Camila page.
      *
      * Supports pie, bar and table graph types.
-     * Pie/bar charts are rendered as PNG via jpgraph (or PHPGraphLib fallback),
+     * Pie/bar charts are rendered as PNG via CamilaChart (or PHPGraphLib fallback),
      * embedded as base64 data URIs.
      * Errors in individual reports are caught and displayed inline.
      */
