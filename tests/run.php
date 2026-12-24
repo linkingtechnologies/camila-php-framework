@@ -109,6 +109,11 @@ if ($database !== 'sqlite') {
     echo "Database: $database\n";
 }
 $start = microtime(true);
+// the time of a test is shown only when it is worth looking at
+$took = function (float $began): string {
+    $seconds = microtime(true) - $began;
+    return $seconds < 5 ? '' : sprintf(' (%.0f s)', $seconds);
+};
 register_shutdown_function(function () use (&$app, $keep) {
     if ($app) {
         $app->destroy($keep);
@@ -121,10 +126,13 @@ foreach ($selected as $t) {
         echo "  skip  {$t['name']} (only " . implode(', ', $t['db']) . ")\n";
         continue;
     }
+    $began = microtime(true);
     try {
         if ($t['app']) {
             if (!$app) {
                 $app = new TestApp($root, 4, $plugins, $database, $dsn);
+                printf("  setup of the test application: %.1f s\n", microtime(true) - $began);
+                $began = microtime(true);
             }
             $app->reset($t['flags']);
             ($t['body'])($app);
@@ -137,10 +145,10 @@ foreach ($selected as $t) {
             ($t['body'])($root);
         }
         $passed++;
-        echo "  ok    {$t['name']}\n";
+        echo "  ok    {$t['name']}" . $took($began) . "\n";
     } catch (Throwable $e) {
         $failed++;
-        echo "  FAIL  {$t['name']}\n      " . $e->getMessage() . "\n";
+        echo "  FAIL  {$t['name']}" . $took($began) . "\n      " . $e->getMessage() . "\n";
         if (!$e instanceof TestFailure) {
             echo '      at ' . basename($e->getFile()) . ':' . $e->getLine() . "\n";
         }

@@ -24,6 +24,9 @@ Tests marked `adodb` run a second time with `CAMILA_API_DB_ADODB` on.
 The application runs with `error_reporting(E_ALL)`, whatever `php.ini` says, and a test fails if PHP
 reports a warning, a notice or a deprecation while it runs, even when the answer is still right.
 
+A run shows the time the test application took to set up, and the time of each test of 5 seconds
+or more.
+
 ## Other databases
 
 * **GrugletDB** needs nothing: `--db=grugletdb`. The API goes through ADOdb, as in the packages,
