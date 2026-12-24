@@ -2,7 +2,6 @@
     "require": {
         "php": "^8.3",
         "ext-curl": "*",
-        "ext-exif": "*",
         "ext-fileinfo": "*",
         "ext-gd": "*",
         "ext-mbstring": "*",
@@ -25,7 +24,6 @@
         "psr/http-message": "*",
         "psr/http-server-handler": "*",
         "psr/http-server-middleware": "*",
-        "psr/log": "^3.0",
         "rospdf/pdf-php": "0.12.67",
         "setasign/fpdf": "^1.9",
         "setasign/fpdi": "^2.6",
@@ -56,5 +54,6 @@
 			"*/README*",
 			"*/CHANGELOG*"
 		]
-	}
+	},
+    "license": ["GPL-3.0-or-later"]
 }

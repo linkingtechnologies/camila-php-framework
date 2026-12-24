@@ -11,7 +11,6 @@ return array(
     'lebedevsergey\\ODT2XHTML\\' => array($vendorDir . '/lebedevsergey/odt2xhtml/src'),
     'ZipStream\\' => array($vendorDir . '/maennchen/zipstream-php/src'),
     'Psr\\SimpleCache\\' => array($vendorDir . '/psr/simple-cache/src'),
-    'Psr\\Log\\' => array($vendorDir . '/psr/log/src'),
     'Psr\\Http\\Server\\' => array($vendorDir . '/psr/http-server-middleware/src', $vendorDir . '/psr/http-server-handler/src'),
     'Psr\\Http\\Message\\' => array($vendorDir . '/psr/http-factory/src', $vendorDir . '/psr/http-message/src'),
     'PhpOffice\\WMF\\' => array($vendorDir . '/phpoffice/wmf/src/WMF'),
