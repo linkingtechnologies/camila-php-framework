@@ -43,9 +43,21 @@ function camila_worktable_page_level($filter)
     return trim((string) $filter) === 'admin' ? 1 : 5;
 }
 
+// A free title for the sheet $id, when a person chooses one. Definitions imported by the installation
+// and by plugins keep theirs: their pages and formulas look for them.
+function camila_worktable_unique_title($db, $title, $id)
+{
+    $worktable     = new CamilaWorkTable();
+    $worktable->db = $db;
+    return $worktable->getUniqueSheetTitle($title, $id);
+}
+
 function camila_configurator_worktable_title_db_onupdate($lform)
 {
     global $_CAMILA;
+
+    // the form saves its fields after this function
+    $lform->fields['short_title']->value = camila_worktable_unique_title($_CAMILA['db'], $lform->fields['short_title']->value, $lform->fields['id']->value);
 
     $result = $_CAMILA['db']->Execute('select scriptname from ' . CAMILA_TABLE_WORKT . ' where id=' . $_CAMILA['db']->qstr($lform->fields['id']->value));
     if ($result === false)
@@ -443,7 +455,7 @@ class configurator
         $record['filename']    = basename($filename);
         $record['sheetnum']    = $sheetnum;
         $record['scriptname']  = 'cf_worktable' . $id . '.php';
-        $record['short_title'] = $name;
+        $record['short_title'] = $this->interactive ? camila_worktable_unique_title($this->db, $name, $id) : $name;
         $record['full_title']  = $desc;
         $record['tablename']   = CAMILA_TABLE_WORKP . $id;
         $record['sequence']    = ($sequence > 0) ? $sequence : $id;
@@ -592,7 +604,7 @@ class configurator
 
                 $record                = Array();
                 $record['id']          = $id;
-                $record['short_title'] = $shortTitle;
+                $record['short_title'] = $this->interactive ? camila_worktable_unique_title($this->db, $shortTitle, $id) : $shortTitle;
                 $record['full_title']  = $fullTitle;
                 $record['order_field'] = array_search($orderField, $fieldArr);
                 $record['order_dir']   = array_search($orderDir, $orderDirArr);
@@ -910,7 +922,7 @@ class configurator
             $record['caninsert']   = $_REQUEST['camila_caninsert'];
             $record['candelete']   = $_REQUEST['camila_candelete'];
             if ($_REQUEST['camila_short_title'] != '')
-                $record['short_title'] = $_REQUEST['camila_short_title'];
+                $record['short_title'] = camila_worktable_unique_title($this->db, $_REQUEST['camila_short_title'], $id);
             if ($_REQUEST['camila_full_title'] != '')
                 $record['full_title'] = $_REQUEST['camila_full_title'];
             

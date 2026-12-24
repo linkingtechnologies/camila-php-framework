@@ -48,6 +48,48 @@ class CamilaWorkTable
 		return $id;
     }
 
+	// The name a sheet answers to in the API: lower case, no accents, spaces and dots as "-".
+	function getSheetApiName($title, $lang='')
+	{
+		if ($lang=='')
+			$lang = CAMILA_LANG;
+		return $this->removeSpaces(strtolower($this->remove_accents((string) $title, $lang)));
+	}
+
+	// Formulas, movements and the API find a sheet by its title. Returns $title, followed by a
+	// number when another sheet already answers to it. Call it before the title is saved: a sheet
+	// keeps the name it already has.
+	function getUniqueSheetTitle($title, $id)
+	{
+		$title = trim((string) $title);
+		if ($title === '')
+			return $title;
+
+		$old = $this->db->SetFetchMode(ADODB_FETCH_ASSOC);
+		$result = $this->db->Execute('SELECT id,short_title FROM ' . $this->wtTable);
+		$this->db->SetFetchMode($old);
+
+		$own = null;
+		$taken = array();
+		while (!$result->EOF) {
+			$name = $this->getSheetApiName($result->fields['short_title']);
+			if ($result->fields['id'] == $id)
+				$own = $name;
+			else
+				$taken[$name] = true;
+			$result->MoveNext();
+		}
+		if ($this->getSheetApiName($title) === $own)
+			return $title;
+
+		$unique = $title;
+		for ($n = 2; isset($taken[$this->getSheetApiName($unique)]); $n++) {
+			// the column of the title holds 50 characters
+			$unique = mb_substr($title, 0, 50 - strlen(" $n")) . " $n";
+		}
+		return $unique;
+	}
+
 	function getWorktableSheets()
     {
 		$old = $this->db->SetFetchMode(ADODB_FETCH_ASSOC);
@@ -111,9 +153,9 @@ class CamilaWorkTable
 			$f = $result->fields;
 			if (!in_array($f['tablename'], $tables)) {
 				$tables[] = $f['tablename'];
-				$mapping .= $f['tablename'] . '=' . $this->removeSpaces(strtolower($this->remove_accents($f['short_title'],$lang))) . ',';
+				$mapping .= $f['tablename'] . '=' . $this->getSheetApiName($f['short_title'],$lang) . ',';
 			}
-			$mapping .= $f['tablename'] . '.' . $f['col_name'] . '=' . $this->removeSpaces(strtolower($this->remove_accents($f['short_title'],$lang))) . '.' . $this->removeSpaces(strtolower($this->remove_accents($f['name'],$lang))) . ',';
+			$mapping .= $f['tablename'] . '.' . $f['col_name'] . '=' . $this->getSheetApiName($f['short_title'],$lang) . '.' . $this->removeSpaces(strtolower($this->remove_accents($f['name'],$lang))) . ',';
 			$result->MoveNext();
 		}
 		$this->db->SetFetchMode($old);
