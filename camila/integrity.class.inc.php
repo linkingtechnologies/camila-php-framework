@@ -35,7 +35,20 @@ class CamilaIntegrity
 	}
 
 	function getChecks() {
+		global $_CAMILA;
 		$conf = $this->loadXmlFromFile();
+		// as in the reports, a check may have a <mysqlQuery> or a <sqliteQuery> beside its <query>:
+		// MySQL, for one, does not join texts with "||"
+		$dbType = $_CAMILA['db']->dataProvider;
+		if ($dbType == 'mysql' || $dbType == 'sqlite') {
+			$variant = $dbType . 'Query';
+			foreach ($conf->checks as $group) {
+				foreach ($group->check as $check) {
+					if (isset($check->$variant))
+						$check->query = (string) $check->$variant;
+				}
+			}
+		}
 		return $conf->checks;
 	}
 	
