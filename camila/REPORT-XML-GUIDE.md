@@ -230,15 +230,27 @@ Applies inline CSS to the HTML `<table>` element (HTML and PDF output only).
 
 ### `<barcodeColumn>` — 1-D barcode in a column
 
-Renders a 1-D barcode (via mPDF) in the specified column of a `table` graph.
-Works in HTML and PDF output only.
+Draws a 1-D barcode, as an image above its value, in the specified column of a `table` graph.
+Works in PDF, Word and ODT output.
 
 ```xml
 <barcodeColumn>2</barcodeColumn>       <!-- 0-based, counts all columns including hidden ones -->
-<barcodeType>code39extend</barcodeType>
-<barcodeSize>0.3</barcodeSize>
-<barcodeHeight>8</barcodeHeight>
+<barcodeType>C39</barcodeType>
+<barcodeSize>0.5</barcodeSize>
+<barcodeHeight>2</barcodeHeight>
 ```
+
+`barcodeType` is `C39` (or `code39`), `C39E` (or `code39extend`), or another type of
+tc-lib-barcode, such as `C128` or `EAN13`. At `barcodeSize` 1 the narrowest bar is 0.381 mm wide;
+at `barcodeHeight` 1 the bars are 10 mm high, times the size. A value the type cannot encode is
+shown as text only.
+
+## PDF output
+
+The PDF is made by `CamilaPdf` on tc-lib-pdf, A4 portrait, with DejaVu Sans. It understands a
+part of HTML and CSS: in `text` graphs and in `headerHtml` keep to tables, simple blocks, bold,
+colours, sizes and images. `<pagebreak />` starts a new page. An image wider than the page is
+narrowed; inside a table cell, give its `width`.
 
 ### `<component>` — a column computed in PHP
 

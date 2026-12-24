@@ -67,7 +67,7 @@ final class CamilaChart
         $this->height = max(150, min(2000, (int) ($options['height'] ?? 0) ?: 400));
         $this->colors = !empty($options['colors']) ? array_values($options['colors']) : self::PALETTE;
 
-        $fontDir = dirname(__DIR__, 2) . '/vendor/mpdf/mpdf/ttfonts/';
+        $fontDir = dirname(__DIR__) . '/fonts/';
         $this->font = (string) ($options['font'] ?? $fontDir . 'DejaVuSans.ttf');
         $this->fontBold = (string) ($options['fontBold'] ?? $fontDir . 'DejaVuSans-Bold.ttf');
         if (!is_file($this->font) || !is_file($this->fontBold)) {

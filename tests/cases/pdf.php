@@ -1,0 +1,70 @@
+<?php
+PHP_SAPI === 'cli' || exit;
+
+// The PDF of the reports (CamilaPdf).
+
+/* The text of a PDF written with DejaVu: glyph numbers, which for ASCII are the code - 29. */
+function report_pdf_text(string $pdf): string
+{
+    $text = '';
+    preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdf, $streams);
+    foreach ($streams[1] as $stream) {
+        $content = @gzuncompress($stream);
+        if ($content === false) {
+            continue;
+        }
+        preg_match_all('/\(((?:\\\\.|[^\\\\)])*)\)\s*Tj/s', $content, $strings);
+        foreach ($strings[1] as $string) {
+            $bytes = preg_replace_callback('/\\\\(.)/s', function ($m) {
+                return array('n' => "\n", 'r' => "\r", 't' => "\t")[$m[1]] ?? $m[1];
+            }, $string);
+            foreach (str_split($bytes, 2) as $glyph) {
+                $code = unpack('n', str_pad($glyph, 2, "\0"))[1] + 29;
+                $text .= $code < 127 ? chr($code) : '?';
+            }
+            $text .= "\n";
+        }
+    }
+    return $text;
+}
+
+test('pdf: a report has every row, its header and footer, and its images', function (TestApp $app) {
+    if (!is_dir("{$app->dir}/var/templates/it")) {
+        mkdir("{$app->dir}/var/templates/it", 0700, true);
+    }
+    $union = function (int $rows, string $select) {
+        return implode(' UNION ALL ', array_map(fn($i) => str_replace('%', (string) $i, $select), range(1, $rows)));
+    };
+    $long = $union(200, "SELECT 'ROW%X' AS 'Name', 1 AS 'Total'");
+    $codes = $union(3, "SELECT 'CODE%' AS 'Barcode', 'CODE%' AS 'QR'");
+    file_put_contents("{$app->dir}/var/templates/it/pdf.xml", "<reports>"
+        . "<report><id>1</id><query>$long</query><graphs>"
+        . "<graph><id>1</id><type>bar</type><title>Bars</title></graph>"
+        . "<graph><id>2</id><type>table</type><title>Long list</title><sum>1</sum></graph></graphs></report>"
+        . "<report><pageBreakBefore>true</pageBreakBefore><id>2</id><query>$codes</query><graphs>"
+        . "<graph><id>1</id><type>table</type><title>Codes</title><barcodeColumn>0</barcodeColumn>"
+        . "<barcodeType>code39extend</barcodeType><barcodeSize>0.5</barcodeSize><barcodeHeight>2</barcodeHeight>"
+        . "<qrcodeColumn>1</qrcodeColumn></graph></graphs></report></reports>");
+    $r = run_in_app($app, <<<'CODE'
+$wt = new CamilaWorkTable();
+$wt->db = $_CAMILA['db'];
+$report = new CamilaReport('it', $wt, __DIR__ . '/var/templates', 'pdf');
+$report->shouldGenerateToc = $report->shouldGenerateHeader = $report->shouldGenerateFooter = true;
+$report->headerHtml = '<table><tr><td>HEADERTEXT</td></tr></table>';
+file_put_contents(__DIR__ . '/report.pdf', $report->renderPdf());
+echo "\nRESULT ", json_encode(glob(CAMILA_TMP_DIR . '/bc_*.png')), "\n";
+CODE);
+    $pdf = file_get_contents("{$app->dir}/report.pdf");
+    $text = report_pdf_text($pdf);
+    $pages = preg_match_all('~/Type /Page\b~', $pdf);
+    check(str_starts_with($pdf, '%PDF-'), 'not a PDF');
+    check($pages > 3, "only $pages pages");
+    preg_match_all('/ROW(\d+)X/', $text, $rows);
+    same(200, count(array_unique($rows[1])), 'rows of the long table');
+    same($pages, substr_count($text, 'HEADERTEXT'), 'pages with the header');
+    same($pages, substr_count($text, 'Report del'), 'pages with the footer');
+    check(str_contains($text, 'Indice') && str_contains($text, 'CODE3'), 'table of contents or codes missing');
+    same(3, count($r), 'barcode images');
+    // chart, three barcodes and three QR codes
+    check(preg_match_all('~/Subtype /Image~', $pdf) >= 7, 'images missing');
+});

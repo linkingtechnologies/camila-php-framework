@@ -16,7 +16,6 @@
         "adodb/adodb-php": "dev-master#51e7797",
         "lebedevsergey/odt2xhtml": "1.0",
         "linkingtechnologies/grugletdb": "0.1.0-alpha.37",
-        "mpdf/mpdf": "*",
         "neitanod/forceutf8": "~2.0",
         "nyholm/psr7": "*",
         "nyholm/psr7-server": "*",
@@ -26,9 +25,11 @@
         "psr/http-message": "*",
         "psr/http-server-handler": "*",
         "psr/http-server-middleware": "*",
+        "psr/log": "^3.0",
         "rospdf/pdf-php": "0.12.67",
         "setasign/fpdf": "^1.9",
         "setasign/fpdi": "^2.6",
+        "tecnickcom/tc-lib-pdf": "^8.95",
         "tinybutstrong/tinybutstrong": "3.15.3"
     },
 	"config": {

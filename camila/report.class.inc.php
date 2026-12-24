@@ -19,11 +19,11 @@ require_once(CAMILA_VENDOR_DIR . '/adodb/adodb-php/adodb.inc.php');
 require_once(CAMILA_VENDOR_DIR . '/autoload.php');
 
 require_once(CAMILA_DIR.'chart/CamilaChart.php');
+require_once(CAMILA_DIR.'pdf/CamilaPdf.php');
 require_once(CAMILA_DIR.'export/phpgraphlib/phpgraphlib.php');
 require_once(CAMILA_DIR.'export/phpgraphlib/phpgraphlib_pie.php');
 require_once(CAMILA_LIB_DIR.'qrcode/qrcode.class.php');
 
-use Mpdf\Mpdf;
 use PhpOffice\PhpWord\PhpWord;
 use PhpOffice\PhpWord\IOFactory;
 use PhpOffice\PhpWord\Shared\Html;
@@ -80,7 +80,7 @@ use PhpOffice\PhpWord\Element\Cell;
  *         <!-- Inline CSS applied to the HTML <table> element (HTML/PDF output only) -->
  *         <style>width:100%</style>
  *
- *         <!-- Render a 1-D barcode in a table column (HTML/PDF output via mPDF <barcode> tag) -->
+ *         <!-- Render a 1-D barcode, as an image, in a table column -->
  *         <barcodeColumn>2</barcodeColumn>       <!-- 0-based column index (all columns, incl. hidden) -->
  *         <barcodeType>code39extend</barcodeType>
  *         <barcodeSize>0.3</barcodeSize>
@@ -100,7 +100,7 @@ use PhpOffice\PhpWord\Element\Cell;
  * </reports>
  * ```
  *
- * Supported output formats: PDF (mPDF), HTML, Word (.docx), ODT.
+ * Supported output formats: PDF (tc-lib-pdf), HTML, Word (.docx), ODT.
  *
  * ── Variable substitution ────────────────────────────────────────────────────
  *
@@ -233,6 +233,8 @@ class CamilaReport
     public $chartCacheDays = 7;
     // Tallest image, in pixels at 96 dpi, that fits an A4 page together with its title.
     private const MAX_CHART_HEIGHT = 820;
+    // Widest chart beside another graph: half of an A4 page.
+    private const HALF_PAGE_WIDTH = 320;
 
 
     /**
@@ -429,7 +431,7 @@ class CamilaReport
      * - <hideFirstColumn>true</hideFirstColumn>  Skips column 0 in header and rows.
      * - <sum>1</sum>                             Appends a numeric totals row.
      * - <style>…</style>                         Inline CSS applied to the <table> element.
-     * - <barcodeColumn>N</barcodeColumn>         Renders a mPDF <barcode> tag in column N.
+     * - <barcodeColumn>N</barcodeColumn>         Renders a barcode image in column N.
      *   <barcodeType>, <barcodeSize>, <barcodeHeight> — barcode parameters.
      * - <qrcodeColumn>N</qrcodeColumn>           Renders a QR code image in column N.
      *   <qrcodeSize> (px, default 80), <qrcodeLevel> (L|M|Q|H, default M),
@@ -478,7 +480,10 @@ class CamilaReport
 					} else {
 						$value = $row[$column];
 						if (isset($graph->barcodeColumn) && $cCount == (int)$graph->barcodeColumn) {
-							$html .= '<td style="text-align:center;line-height: 2;"><barcode code="'.$value.'" type="'.$graph->barcodeType.'" size="'.$graph->barcodeSize.'" height="'.$graph->barcodeHeight.'" /><br/>'.$value.'</td>';
+							$barcode = $this->generateBarcodePng((string)$value, (string)$graph->barcodeType, (float)$graph->barcodeSize, (float)$graph->barcodeHeight);
+							$html .= '<td style="text-align:center;line-height: 2;">'
+								. ($barcode ? '<img src="' . htmlspecialchars($barcode[0]) . '" width="' . $barcode[1] . '" height="' . $barcode[2] . '" /><br/>' : '')
+								. htmlspecialchars((string) $value) . '</td>';
 						} elseif (isset($graph->qrcodeColumn) && $cCount == (int)$graph->qrcodeColumn) {
 							$qrSize    = isset($graph->qrcodeSize)    ? (int)$graph->qrcodeSize    : 80;
 							$qrLevel   = isset($graph->qrcodeLevel)   ? (string)$graph->qrcodeLevel : 'M';
@@ -626,6 +631,37 @@ class CamilaReport
      * @param string $level   Error correction level: L | M | Q | H (default M).
      * @return string Absolute path to the PNG, or '' if $value is empty.
      */
+	/**
+	 * Draws a 1-D barcode.
+	 *
+	 * @param string $type   code39, code39extend or a type of tc-lib-barcode (C39, C39E, C128, EAN13...).
+	 * @param float  $size   Scale: at 1 the narrowest bar is 0.381 mm wide.
+	 * @param float  $height Scale: at 1 the bars are 10 mm high, times the size.
+	 * @return array|null File, width and height in CSS pixels; null if the value cannot be encoded.
+	 */
+	private function generateBarcodePng($value, $type, $size, $height) {
+		if (trim($value) === '') return null;
+		$type = ['CODE39' => 'C39', 'CODE39EXTEND' => 'C39E'][strtoupper($type)] ?? (strtoupper($type) ?: 'C39');
+		$size = $size > 0 ? $size : 1;
+		$height = $height > 0 ? $height : 1;
+		$px = 96 / 25.4; // CSS pixels in a millimetre
+		$module = 0.381 * $size * $px;
+		$heightPx = max(1, (int)round(10 * $size * $height * $px));
+		try {
+			$barcode = new \Com\Tecnick\Barcode\Barcode();
+			// four pixels of the file for each narrowest bar
+			$png = $barcode->getBarcodeObj($type, $value, -4, max(1, (int)round(4 * $heightPx / $module)));
+			$filename = CAMILA_TMP_DIR . '/bc_' . md5($type . '|' . $value . '|' . $size . '|' . $height) . '.png';
+			if (!file_exists($filename)) {
+				file_put_contents($filename, $png->getPngData());
+			}
+		} catch (\Throwable $e) {
+			return null;
+		}
+		$info = getimagesize($filename);
+		return [$filename, max(1, (int)round($info[0] / 4 * $module)), $heightPx];
+	}
+
 	private function generateQrPng($value, $sizePx = 80, $level = 'M') {
 		if (trim($value) === '') return '';
 		$filename = CAMILA_TMP_DIR . '/qr_' . md5($value . $level) . '.png';
@@ -750,7 +786,7 @@ class CamilaReport
                 arsort($data);
                 if ($altri !== null) $data['Altri'] = $altri;
             }
-            $fonts = CAMILA_VENDOR_DIR . '/mpdf/mpdf/ttfonts/';
+            $fonts = CAMILA_DIR . 'fonts/';
             $chart = new CamilaChart($type, $data, [
                 'title'    => $title,
                 'width'    => $width,
@@ -921,17 +957,17 @@ class CamilaReport
      * @param \SimpleXMLElement $report       The <report> node.
      * @param int               $index        0-based position within the file (used for anchor id).
      * @param string            $title        Section heading text.
-     * @param bool              $noCustomCode When true, omits mPDF-specific wrapper tags (e.g. for embedding in Word).
-     * @return string HTML fragment ready for mPDF::WriteHTML().
+     * @param bool              $noCustomCode When true, omits the page breaks of the PDF (e.g. for embedding in Word).
+     * @return string HTML fragment ready for CamilaPdf::render().
      */
     public function generateHtmlContent($report, $index, $title, $noCustomCode = false)
     {
         $html = '';
 		if (!$noCustomCode && isset($report->pageBreakBefore) && (string)$report->pageBreakBefore === 'true') {
-			$html .= '<pagebreak />';
+			$html .= '<br pagebreak="true" />';
 		}
 		if (!$noCustomCode)
-			$html.= '<mpdf><div keep-with-next="true"><nobreak>';
+			$html.= '<div style="page-break-inside: avoid;">';
 		if (isset($report->id)) {
 			$html .= '<h2 id="table' . $index . '" style="page-break-after: avoid;">' . htmlspecialchars($title) . '</h2>';
 		}
@@ -996,6 +1032,10 @@ class CamilaReport
 					if ($size && $size[1] * $width / $size[0] > self::MAX_CHART_HEIGHT) {
 						$width = (int)floor(self::MAX_CHART_HEIGHT * $size[0] / $size[1]);
 					}
+					// beside another graph it has half of the page
+					if ($gCount>1 && !$noCustomCode) {
+						$width = min($width, self::HALF_PAGE_WIDTH);
+					}
 					$html .= '<div><img src="' . htmlspecialchars($png) . '" width="' . $width . '" /></div>';
 					if ($gCount>1)
 						$html .= '</td>';
@@ -1046,7 +1086,7 @@ class CamilaReport
 		}
 		
 		if (!$noCustomCode) {
-			$html.= '</nobreak></div></mpdf>';
+			$html.= '</div>';
 		}
         return $html;
     }
@@ -1314,29 +1354,31 @@ class CamilaReport
     /**
      * Renders all reports to a PDF and sends it inline to the browser.
      *
-     * Uses mPDF. Respects $shouldGenerateToc, $shouldGenerateHeader, $shouldGenerateFooter.
+     * Uses CamilaPdf. Respects $shouldGenerateToc, $shouldGenerateHeader, $shouldGenerateFooter.
      * The output filename defaults to "Report <date>.pdf"; override via $outputFileName.
      */
     public function outputPdfToBrowser()
     {
-        $mpdf = new \Mpdf\Mpdf([
-			'margin_top' => ($this->shouldGenerateHeader) ? 35 : 15,
-			'margin_bottom' => 15,
-			'margin_left' => 15,
-			'margin_right' => 15,
-			'default_font' => 'freesans'
-		]);
+		$date = $this->camilaWT->db->UserDate(date('Y-m-d'), camila_get_locale_date_adodb_format());
+		$name = !empty($this->outputFileName) ? $this->outputFileName : 'Report '.$date.'.pdf';
+		$pdf = $this->renderPdf();
 
-        // Add header and footer
+		header('Content-Type: application/pdf');
+		header('Content-Disposition: inline; filename="'.str_replace(['"', "\r", "\n", '/', '\\'], '-', $name).'"');
+		header('Content-Length: '.strlen($pdf));
+		echo $pdf;
+    }
+
+    /**
+     * Renders all reports to a PDF document.
+     */
+    public function renderPdf(): string
+    {
+		$document = new CamilaPdf();
 		if ($this->shouldGenerateHeader)
-			$mpdf->SetHTMLHeader($this->headerHtml);
-
+			$document->setHeaderHtml($this->headerHtml);
 		if ($this->shouldGenerateFooter)
-			$mpdf->SetFooter('{PAGENO} | |' . CAMILA_APPLICATION_NAME . "\n".'<br/>Report del '.date('m/d/Y') . ' ore ' . date('H:i'));
-		
-		$mpdf->use_kwt = true;
-		
-		$mpdf->setTitle('PDF');
+			$document->setFooter([CAMILA_APPLICATION_NAME, 'Report del '.date('m/d/Y') . ' ore ' . date('H:i')]);
 
         // Initialize the Table of Contents (ToC)
         $tocHtml = '<h1>Indice</h1><ol>';
@@ -1350,25 +1392,16 @@ class CamilaReport
 				$tocHtml .= '<li>' . htmlspecialchars($title) . '</li>';
 			}
             // Add the section title and the table content
-            $contentHtml .= '<div style="white-space: nowrap;">'.$this->generateHtmlContent($report, $index, $count. '. ' . $title).'</div>';
+            $contentHtml .= $this->generateHtmlContent($report, $index, $count. '. ' . $title);
 			if (isset($report->id))
 				$count++;
         }
 
 		if ($this->shouldGenerateToc) {
-			$tocHtml .= '</ol>';
-			$mpdf->WriteHTML($tocHtml);
+			$contentHtml = $tocHtml . '</ol>' . $contentHtml;
 		}
 
-        $mpdf->WriteHTML($contentHtml); // Add the content
-
-        // Output the PDF to the browser (inline)
-		$date = $this->camilaWT->db->UserDate(date('Y-m-d'), camila_get_locale_date_adodb_format());
-		
-		if (!empty($this->outputFileName))
-			$mpdf->Output($this->outputFileName, \Mpdf\Output\Destination::INLINE);
-		else
-			$mpdf->Output('Report '.$date.'.pdf', \Mpdf\Output\Destination::INLINE);
+		return $document->render($contentHtml);
     }
 
     /**
