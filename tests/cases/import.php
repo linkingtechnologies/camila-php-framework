@@ -84,3 +84,25 @@ CODE);
     check(in_array('00123', $r['row'], true), "leading zeros: $row");
     check(preg_grep('/^2026-03-15/', $r['row']) !== array(), "the date: $row " . json_encode($r['result']));
 });
+
+test('import: the rows of a .csv file, with quotes, empty and long lines', function (TestApp $app) {
+    $r = run_in_app($app, <<<'CODE'
+require_once CAMILA_DIR . 'db/import.inc.php';
+$long = str_repeat('x', 5000);
+$file = __DIR__ . '/var/rows.csv';
+file_put_contents($file, "id,nominativo,titolo\r\n"
+    . "1,\"Rossi, Anna\",\"say \"\"hi\"\"\"\r\n"
+    . "\r\n"
+    . "2,\"say \\\"hi\\\"\",\"two\nlines\"\r\n"
+    . "3,$long,\r\n"
+    . "\r\n");
+$_CAMILA['db']->SetFetchMode(ADODB_FETCH_ASSOC);
+$result = CSV_import($file, CAMILA_TABLE_WORKP . '1', $_CAMILA['db']);
+echo "\nRESULT ", json_encode($result), "\n";
+CODE);
+    same(array('result' => 2, 'processed' => 3, 'failed' => 0, 'skipped' => 2), $r, 'the result');
+    $rows = array_map(function ($row) {
+        return array($row['nominativo'], $row['titolo']);
+    }, $app->sql('SELECT nominativo, titolo FROM ' . $app->table('worktable1') . ' ORDER BY id'));
+    same(array(array('Rossi, Anna', 'say "hi"'), array('say "hi"', "two\nlines"), array(str_repeat('x', 5000), '')), $rows, 'the rows');
+});

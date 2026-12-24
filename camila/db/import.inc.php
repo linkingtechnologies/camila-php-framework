@@ -16,20 +16,29 @@
     along with Camila PHP Framework. If not, see <http://www.gnu.org/licenses/>. */
 
 
-require_once(CAMILA_LIB_DIR . '/csv_bv/class.csv_bv.php');
 require_once(CAMILA_DIR.'datagrid/configurator.class.php');
 
+
+// The next row of a CSV file, or false at its end. Empty lines are skipped and counted.
+function camila_csv_row($handle, &$skipped)
+{
+    while (($row = fgetcsv($handle, null, ',', '"', '\\')) !== false) {
+        if ($row !== array(null) && $row !== array('')) {
+            // \" is a quote too
+            return str_replace('\\"', '"', $row);
+        }
+        $skipped++;
+    }
+    return false;
+}
 
 function CSV_import($file, $table, $db) {
 
     $result = Array();
 
-    $csv = new csv_bv($file, ',', '"' , '\\');											
-    $csv->SkipEmptyRows(true);
-    // Remove leading and trailing \s and \t.
-    $csv->TrimFields(false);
-
-    $header = $csv->NextLine();
+    $handle = fopen($file, 'r');
+    $skipped = 0;
+    $header = camila_csv_row($handle, $skipped);
 
     $rs = $db->Execute('select * from ' . $table);
     if (!$rs) {
@@ -70,7 +79,7 @@ function CSV_import($file, $table, $db) {
 
 		$db->beginTrans();
 		
-        while ($arr_data = $csv->NextLine()){
+        while ($arr_data = camila_csv_row($handle, $skipped)){
             $record = array();
             $count = 0;
 
@@ -102,12 +111,12 @@ function CSV_import($file, $table, $db) {
             $result['result'] = 1; //errors
             $result['processed'] = $icount;
             $result['failed'] = $fcount;
-            $result['skipped'] = $csv->SkippedRowCount();
+            $result['skipped'] = $skipped;
         } else {
             $result['result'] = 2; //success
             $result['processed'] = $icount;
             $result['failed'] = $fcount;
-            $result['skipped'] = $csv->SkippedRowCount();
+            $result['skipped'] = $skipped;
         }
     }
 
