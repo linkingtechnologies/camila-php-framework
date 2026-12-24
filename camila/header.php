@@ -554,9 +554,6 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
   } elseif (isset($_REQUEST['camila_json'])) {
       include(CAMILA_DIR . 'export/camila_json.php');
       $_CAMILA['page'] = new CAMILA_JSON_deck($_CAMILA['page_short_title']);
-  } elseif (isset($_REQUEST['camila_hessian'])) {
-      include(CAMILA_DIR . 'export/camila_hessian.php');
-      $_CAMILA['page'] = new CAMILA_HESSIAN_deck($_CAMILA['page_short_title']);
   } elseif (isset($_REQUEST['camila_js'])) {
       include(CAMILA_DIR . 'export/camila_js.php');
       $_CAMILA['page'] = new CAMILA_JS_deck($_CAMILA['page_short_title']);
