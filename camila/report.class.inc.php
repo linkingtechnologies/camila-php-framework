@@ -486,9 +486,9 @@ class CamilaReport
 							$imgPath   = (string)$value === '' ? '' : $this->generateQrPng((string)$value, $qrSize, $qrLevel);
 							$html .= '<td style="text-align:center;padding:' . $qrPadding . 'px;">'
 								. ($imgPath ? '<img src="' . htmlspecialchars($imgPath) . '" width="' . $qrSize . '" height="' . $qrSize . '" /><br/>' : '')
-								. htmlspecialchars($value) . '</td>';
+								. htmlspecialchars((string) $value) . '</td>';
 						} else {
-							$html .= '<td>' . htmlspecialchars($value) . '</td>';
+							$html .= '<td>' . htmlspecialchars((string) $value) . '</td>';
 						}
 
 						// Handle column summing if required by XML

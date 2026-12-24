@@ -367,7 +367,7 @@ class configurator
                 new form_hidden($form2, 'step', '2');
                 new form_hidden($form2, 'filename', $file);
 				
-				if (is_object($form2->fields['sheet'])) {
+				if (isset($form2->fields['sheet'])) {
 					$form2->fields['sheet']->set_br(2);
 				}
 
@@ -1500,7 +1500,7 @@ class configurator
 					}
 					else
 					{
-						$script .= "if (is_object(\$form->fields['$field']))\n";
+						$script .= "if (isset(\$form->fields['$field']))\n";
 						$script .= "{\n";
 						$script .= "\$form->fields['$field']->autosuggest_table = '" . $table . "';\n";
 						$script .= "\$form->fields['$field']->autosuggest_field = '" . $suggfield . "';\n";
@@ -1687,7 +1687,7 @@ class configurator
             case 'autoincrement':
                 //$this->add_require('integer');
                 $script = "new form_integer(\$form, '$field', '$name', $required, $size, $maxlength, '$validation');";
-                $script .= "\nif (is_object(\$form->fields['$field'])) \$form->fields['$field']->defaultvalue = worktable_get_next_autoincrement_value('" . CAMILA_TABLE_WORKP . $rs['wt_id'] . "','$field');";
+                $script .= "\nif (isset(\$form->fields['$field'])) \$form->fields['$field']->defaultvalue = worktable_get_next_autoincrement_value('" . CAMILA_TABLE_WORKP . $rs['wt_id'] . "','$field');";
                 
                 break;
             
@@ -1715,7 +1715,7 @@ class configurator
             case 'datetime':
                 //$this->add_require('datetime');
                 $script = "new form_datetime(\$form, '$field', '$name', $required, '$validation');";
-                $script .= "\nif (is_object(\$form->fields['$field'])) \$form->fields['$field']->hslots = 60;";
+                $script .= "\nif (isset(\$form->fields['$field'])) \$form->fields['$field']->hslots = 60;";
                 break;
             
             case 'string-listofvalues':
@@ -1808,43 +1808,43 @@ class configurator
         
         
         if ($rs['type'] == 'formula' || $rs['type'] == 'query') {
-            $script .= "\nif (is_object(\$form->fields['$field'])) \$form->fields['$field']->updatable = false;";
+            $script .= "\nif (isset(\$form->fields['$field'])) \$form->fields['$field']->updatable = false;";
             
         } else {
 
         if ($rs['readonly'] == 'y' || $forceReadonly)
-                $script .= "\nif (\$_CAMILA['adm_user_group'] != CAMILA_ADM_USER_GROUP && is_object(\$form->fields['$field'])) \$form->fields['$field']->updatable = false;";
+                $script .= "\nif (\$_CAMILA['adm_user_group'] != CAMILA_ADM_USER_GROUP && isset(\$form->fields['$field'])) \$form->fields['$field']->updatable = false;";
         }
 
 		if ($help != '') {
-			$script .= "\nif (is_object(\$form->fields['$field'])) \$form->fields['$field']->help = '".$this->escape($help)."';";
+			$script .= "\nif (isset(\$form->fields['$field'])) \$form->fields['$field']->help = '".$this->escape($help)."';";
 		}
     
         if ($rs['default_value'] == $this->camila_get_translation('camila.date.today'))
-            $script .= "\nif (is_object(\$form->fields['$field'])) \$form->fields['$field']->defaultvalue = date('Y-m-d');";
+            $script .= "\nif (isset(\$form->fields['$field'])) \$form->fields['$field']->defaultvalue = date('Y-m-d');";
         elseif ($rs['default_value'] == $this->camila_get_translation('camila.time.now'))
-            $script .= "\nif (is_object(\$form->fields['$field'])) \$form->fields['$field']->defaultvalue = date('Y-m-d H:i:s');";
+            $script .= "\nif (isset(\$form->fields['$field'])) \$form->fields['$field']->defaultvalue = date('Y-m-d H:i:s');";
         elseif ($rs['default_value'] == $this->camila_get_translation('camila.worktable.field.default.lastval')) {
-            $script .= "\nif (is_object(\$form->fields['$field'])) \$form->fields['$field']->defaultvalue = worktable_get_last_value_from_file('" . $this->escape($rs['name']) . "');";
-            $script .= "\nif (is_object(\$form->fields['$field'])) \$form->fields['$field']->write_value_to_file = worktable_get_safe_temp_filename('" . $this->escape($rs['name']) . "');";
+            $script .= "\nif (isset(\$form->fields['$field'])) \$form->fields['$field']->defaultvalue = worktable_get_last_value_from_file('" . $this->escape($rs['name']) . "');";
+            $script .= "\nif (isset(\$form->fields['$field'])) \$form->fields['$field']->write_value_to_file = worktable_get_safe_temp_filename('" . $this->escape($rs['name']) . "');";
         } elseif ($rs['default_value'] != '')
-            $script .= "\nif (is_object(\$form->fields['$field'])) \$form->fields['$field']->defaultvalue = worktable_parse_default_expression('" . $this->escape($rs['default_value']) . "', \$form);";
+            $script .= "\nif (isset(\$form->fields['$field'])) \$form->fields['$field']->defaultvalue = worktable_parse_default_expression('" . $this->escape($rs['default_value']) . "', \$form);";
         
         $script .= "\n";
         
         if (strpos(strtolower($rs['field_options']), $this->camila_get_translation('camila.worktable.field.autofocus')) !== false) {
-            $script .= "\nif (is_object(\$form->fields['$field'])) \$form->fields['$field']->autofocus = true;";
+            $script .= "\nif (isset(\$form->fields['$field'])) \$form->fields['$field']->autofocus = true;";
         }
 		
 		//2017
 		if (stripos(strtolower($rs['field_options']), $this->camila_get_translation('camila.worktable.field.groupvisibilityfield')) !== false) {
-			$script .= "\nif (is_object(\$form->fields['$field'])) \$form->fields['$field']->defaultvalue = \$_CAMILA['user_group'];";
-			$script .= "\nif (\$_CAMILA['adm_user_group'] != CAMILA_ADM_USER_GROUP && is_object(\$form->fields['$field'])) \$form->fields['$field']->updatable = false;";
+			$script .= "\nif (isset(\$form->fields['$field'])) \$form->fields['$field']->defaultvalue = \$_CAMILA['user_group'];";
+			$script .= "\nif (\$_CAMILA['adm_user_group'] != CAMILA_ADM_USER_GROUP && isset(\$form->fields['$field'])) \$form->fields['$field']->updatable = false;";
 		}
 
 		if (stripos(strtolower($rs['field_options']), $this->camila_get_translation('camila.worktable.field.personalvisibilityfield')) !== false) {
-			$script .= "\nif (is_object(\$form->fields['$field']) && \$_CAMILA['user_visibility_type'] != 'group') \$form->fields['$field']->defaultvalue = \$_CAMILA['user'];";
-			$script .= "\nif (\$_CAMILA['adm_user_group'] != CAMILA_ADM_USER_GROUP && \$_CAMILA['user_visibility_type'] != 'group' && is_object(\$form->fields['$field'])) \$form->fields['$field']->updatable = false;";
+			$script .= "\nif (isset(\$form->fields['$field']) && \$_CAMILA['user_visibility_type'] != 'group') \$form->fields['$field']->defaultvalue = \$_CAMILA['user'];";
+			$script .= "\nif (\$_CAMILA['adm_user_group'] != CAMILA_ADM_USER_GROUP && \$_CAMILA['user_visibility_type'] != 'group' && isset(\$form->fields['$field'])) \$form->fields['$field']->updatable = false;";
 		}
 
         return $script;        

@@ -122,7 +122,7 @@ if (camila_form_in_update_mode('${table}')) {
 	${form_validation_script}
 
     new form_textbox($form, 'id', camila_get_translation('camila.worktable.field.id'));
-    if (is_object($form->fields['id'])) {
+    if (isset($form->fields['id'])) {
         if (($_REQUEST['camila_update'] ?? '') == 'new' && !isset($_REQUEST['camila_phpform_sent'])) {
             $_CAMILA['db_genid'] = $_CAMILA['db']->GenID(CAMILA_APPLICATION_PREFIX.'worktableseq', 100000);
             $form->fields['id']->defaultvalue = $_CAMILA['db_genid'];
@@ -137,7 +137,7 @@ if (camila_form_in_update_mode('${table}')) {
         if (($_REQUEST['camila_update'] ?? '') == 'new' && !isset($_REQUEST['camila_phpform_sent'])) {
             $form->fields['uuid']->defaultvalue = camila_generate_uuid();
         }
-		if (is_object($form->fields['uuid'])) {
+		if (isset($form->fields['uuid'])) {
 			$form->fields['uuid']->updatable = false;
 			$form->fields['uuid']->forcedraw = true;			
 		}		
@@ -178,40 +178,40 @@ if (camila_form_in_update_mode('${table}')) {
     if (($_REQUEST['camila_update'] ?? '') != 'new' && !${is_parent}) {
 
 		new form_datetime($form, 'created', camila_get_translation('camila.worktable.field.created'));
-		if (is_object($form->fields['created'])) $form->fields['created']->updatable = false;
+		if (isset($form->fields['created'])) $form->fields['created']->updatable = false;
 
 		new form_textbox($form, 'created_by', camila_get_translation('camila.worktable.field.created_by'));
-		if (is_object($form->fields['created_by'])) $form->fields['created_by']->updatable = false;
+		if (isset($form->fields['created_by'])) $form->fields['created_by']->updatable = false;
 
 		new form_textbox($form, 'created_by_surname', camila_get_translation('camila.worktable.field.created_by_surname'));
-		if (is_object($form->fields['created_by_surname'])) $form->fields['created_by_surname']->updatable = false;
+		if (isset($form->fields['created_by_surname'])) $form->fields['created_by_surname']->updatable = false;
 
 		new form_textbox($form, 'created_by_name', camila_get_translation('camila.worktable.field.created_by_name'));
-		if (is_object($form->fields['created_by_name'])) $form->fields['created_by_name']->updatable = false;
+		if (isset($form->fields['created_by_name'])) $form->fields['created_by_name']->updatable = false;
 
 		new form_static_listbox($form, 'created_src', camila_get_translation('camila.worktable.field.created_src'), camila_get_translation('camila.worktable.options.recordmodsrc'));
-		if (is_object($form->fields['created_src'])) $form->fields['created_src']->updatable = false;
+		if (isset($form->fields['created_src'])) $form->fields['created_src']->updatable = false;
 
 		new form_datetime($form, 'last_upd', camila_get_translation('camila.worktable.field.last_upd'));
-		if (is_object($form->fields['last_upd'])) $form->fields['last_upd']->updatable = false;
+		if (isset($form->fields['last_upd'])) $form->fields['last_upd']->updatable = false;
 
 		new form_textbox($form, 'last_upd_by', camila_get_translation('camila.worktable.field.last_upd_by'));
-		if (is_object($form->fields['last_upd_by'])) $form->fields['last_upd_by']->updatable = false;
+		if (isset($form->fields['last_upd_by'])) $form->fields['last_upd_by']->updatable = false;
 
 		new form_textbox($form, 'last_upd_by_surname', camila_get_translation('camila.worktable.field.last_upd_by_surname'));
-		if (is_object($form->fields['last_upd_by_surname'])) $form->fields['last_upd_by_surname']->updatable = false;
+		if (isset($form->fields['last_upd_by_surname'])) $form->fields['last_upd_by_surname']->updatable = false;
 
 		new form_textbox($form, 'last_upd_by_name', camila_get_translation('camila.worktable.field.last_upd_by_name'));
-		if (is_object($form->fields['last_upd_by_name'])) $form->fields['last_upd_by_name']->updatable = false;
+		if (isset($form->fields['last_upd_by_name'])) $form->fields['last_upd_by_name']->updatable = false;
 
 		new form_textbox($form, 'last_upd_by_name', camila_get_translation('camila.worktable.field.last_upd_by_name'));
-		if (is_object($form->fields['last_upd_by_name'])) $form->fields['last_upd_by_name']->updatable = false;
+		if (isset($form->fields['last_upd_by_name'])) $form->fields['last_upd_by_name']->updatable = false;
 
 		new form_static_listbox($form, 'last_upd_src', camila_get_translation('camila.worktable.field.last_upd_src'), camila_get_translation('camila.worktable.options.recordmodsrc'));
-		if (is_object($form->fields['last_upd_src'])) $form->fields['last_upd_src']->updatable = false;
+		if (isset($form->fields['last_upd_src'])) $form->fields['last_upd_src']->updatable = false;
 
 		new form_textbox($form, 'mod_num', camila_get_translation('camila.worktable.field.mod_num'));
-		if (is_object($form->fields['mod_num'])) $form->fields['mod_num']->updatable = false;
+		if (isset($form->fields['mod_num'])) $form->fields['mod_num']->updatable = false;
 
 	}
 

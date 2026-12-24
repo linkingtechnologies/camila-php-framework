@@ -26,6 +26,7 @@ use \ForceUTF8\Encoding;
       var $autosuggest_table = '';
     var $form;
     var $field;
+    var $inline_field; // the other name an inline edit may ask for (see form_sql_listbox)
     var $title;
     var $size;
     var $maxlength;
@@ -39,6 +40,7 @@ use \ForceUTF8\Encoding;
     var $defaultvalue;
 
     var $updatable = true;
+    var $forcedraw = false;
     var $process = true;
     var $cleanable = true;
     var $dummy = false;

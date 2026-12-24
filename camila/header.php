@@ -786,7 +786,7 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
 
 		if (!$_isTotemUser) $_CAMILA['mainmenu'] = $jarr ?? null;
 
-		$code = "<script language=\"javascript\" src=\"".CAMILA_DIR."js/jquery/jquery.min.js?v=2025\"></script>\n";
+		$code = "<script language=\"javascript\" src=\"".CAMILA_DIR."js/jquery/jquery.min.js?v=3.8.0\"></script>\n";
 
 		if (!defined('CAMILA_APPLICATION_UI_KIT') || (defined('CAMILA_APPLICATION_UI_KIT') && CAMILA_APPLICATION_UI_KIT == 'bootstrap3')) {
 			$code .="<script src=\"".CAMILA_LIB_DIR."bootstrap/js/bootstrap.min.js\"></script>\n";

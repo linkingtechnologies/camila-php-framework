@@ -80,7 +80,7 @@ use \ForceUTF8\Encoding;
                               case HAW_HIDDEN: {
                                   $text = html_entity_decode($form_element->value);
                                   $_array[$form_element->name] = \ForceUTF8\Encoding::toUTF8($text);
-                                  if (substr($form_element->name, strlen($form_element->name) - 13) == '_phpform_sent' && $_REQUEST[$form_element->name] == '1')
+                                  if (substr($form_element->name, strlen($form_element->name) - 13) == '_phpform_sent' && ($_REQUEST[$form_element->name] ?? '') == '1')
                                       $this->updating = true;
                                   break;
                               }
@@ -118,10 +118,10 @@ use \ForceUTF8\Encoding;
           global $_CAMILA;
 
           if ($this->updating) {
-              $_array['result'] = $_CAMILA['update_result'];
-              $_array['error_desc'] = $_CAMILA['validation_errors'];
+              $_array['result'] = $_CAMILA['update_result'] ?? null;
+              $_array['error_desc'] = $_CAMILA['validation_errors'] ?? null;
           } else {
-              if ($_array['name'] == '')
+              if (($_array['name'] ?? '') == '')
                   $_array['result'] = 'KO';
               else
                   $_array['result'] = 'OK';
