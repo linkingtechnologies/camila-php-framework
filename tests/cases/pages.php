@@ -31,7 +31,6 @@ test('pages: the links of a sheet and its exports raise no PHP message', functio
     }
     check(count($seen) > 10, 'only ' . count($seen) . ' pages were found');
 
-    // SOAP is left out: it needs a library the framework does not ship
     foreach (array('csv', 'xls', 'ods', 'rtf', 'pdf', 'json', 'xml', 'gva', 'rest', 'js', 'print') as $format) {
         $admin->get("cf_worktable1.php?camila_$format=Esporta&camila_export_filename=out&camila_pagnum=-1");
     }

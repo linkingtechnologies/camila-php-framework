@@ -186,7 +186,7 @@ class CHAW_deck extends HAW_deck
 
   function camila_exporting()
   {
-    if (isset($_REQUEST["camila_inline"]) || isset($_REQUEST["camila_print"]) || isset($_REQUEST["camila_soap"]) || isset($_REQUEST["camila_js"]) || isset($_REQUEST["camila_txt"]) || isset($_REQUEST["camila_pdf"]) || isset($_REQUEST["camila_xls"]) || isset($_REQUEST["camila_csv"]) || isset($_REQUEST["camila_rtf"]) || isset($_REQUEST["camila_xml2pdf"]) || isset($_REQUEST["camila_bookmark"]) || isset($_REQUEST["camila_json"]) || isset($_REQUEST["camila_xml"]) || isset($_REQUEST["camila_ods"]))
+    if (isset($_REQUEST["camila_inline"]) || isset($_REQUEST["camila_print"]) || isset($_REQUEST["camila_js"]) || isset($_REQUEST["camila_txt"]) || isset($_REQUEST["camila_pdf"]) || isset($_REQUEST["camila_xls"]) || isset($_REQUEST["camila_csv"]) || isset($_REQUEST["camila_rtf"]) || isset($_REQUEST["camila_xml2pdf"]) || isset($_REQUEST["camila_bookmark"]) || isset($_REQUEST["camila_json"]) || isset($_REQUEST["camila_xml"]) || isset($_REQUEST["camila_ods"]))
       return true;
     else
       return false;

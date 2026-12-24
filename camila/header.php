@@ -551,9 +551,6 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
 
   if (isset($_REQUEST['camila_preferences'])) {
       include(CAMILA_DIR . 'preferences.inc.php');
-  } elseif (isset($_REQUEST['camila_soap'])) {
-      include(CAMILA_DIR . 'export/camila_soap.php');
-      $_CAMILA['page'] = new CAMILA_SOAP_deck($_CAMILA['page_short_title']);
   } elseif (isset($_REQUEST['camila_json'])) {
       include(CAMILA_DIR . 'export/camila_json.php');
       $_CAMILA['page'] = new CAMILA_JSON_deck($_CAMILA['page_short_title']);
