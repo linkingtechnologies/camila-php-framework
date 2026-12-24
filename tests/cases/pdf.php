@@ -32,8 +32,11 @@ test('pdf: a report has every row, its header and footer, and its images', funct
     if (!is_dir("{$app->dir}/var/templates/it")) {
         mkdir("{$app->dir}/var/templates/it", 0700, true);
     }
+    // many rows out of nothing, in groups: GrugletDB unites at most 64 SELECTs at once
     $union = function (int $rows, string $select) {
-        return implode(' UNION ALL ', array_map(fn($i) => str_replace('%', (string) $i, $select), range(1, $rows)));
+        $groups = array_chunk(array_map(fn($i) => str_replace('%', (string) $i, $select), range(1, $rows)), 50);
+        return implode(' UNION ALL ', array_map(
+            fn($i) => 'SELECT * FROM (' . implode(' UNION ALL ', $groups[$i]) . ") AS g$i", array_keys($groups)));
     };
     $long = $union(200, "SELECT 'ROW%X' AS 'Name', 1 AS 'Total'");
     $codes = $union(3, "SELECT 'CODE%' AS 'Barcode', 'CODE%' AS 'QR'");

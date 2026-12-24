@@ -349,6 +349,8 @@ abstract class CLI extends Base
 		$camilaApp = new CamilaApp();
 
 		$db = NewADOConnection(CAMILA_DB_DSN);
+		require_once __DIR__ .'/../db/charset.inc.php';
+		camila_db_prepare($db);
 
 		$camilaApp->db = $db;
 		$camilaApp->lang = $lang;

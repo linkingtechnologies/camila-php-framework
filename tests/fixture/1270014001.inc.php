@@ -14,6 +14,8 @@ define('CAMILA_VAR_ROOTDIR', dirname(__FILE__));
 if (is_file(CAMILA_VAR_ROOTDIR . '/flags.php')) {
     require CAMILA_VAR_ROOTDIR . '/flags.php';
 }
+// The database of this run (written by TestApp): sets $dsn, and what its driver needs.
+require CAMILA_VAR_ROOTDIR . '/database.php';
 foreach (array(
     'CAMILA_API_DB_ADODB' => false,
     'CAMILA_MFA_ENABLED' => false,
@@ -30,9 +32,9 @@ define('CAMILA_HOMEDIR', dirname(CAMILA_VAR_ROOTDIR));
 define('CAMILA_HOMEURL', '');
 define('CAMILA_HELPURL', '');
 
-$dbpath = str_replace('+', '%20', urlencode(CAMILA_VAR_ROOTDIR . '/db/camila.db'));
-define('CAMILA_DB_DSN', "sqlite3://$dbpath");
-define('CAMILA_AUTH_DSN', "sqlite3://$dbpath");
+define('CAMILA_DB_DSN', $dsn);
+define('CAMILA_AUTH_DSN', $dsn);
+unset($dsn);
 
 define('CAMILA_CLI_REMOTE_KEY', 'test-only');
 define('CAMILA_APPLICATION_NAME', 'Camila tests');

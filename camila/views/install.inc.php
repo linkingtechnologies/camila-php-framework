@@ -127,6 +127,8 @@ if ($accessCheck) {
 		{
 			$camilaApp = new CamilaApp();
 			$db = NewADOConnection(CAMILA_DB_DSN);
+			require_once __DIR__ . '/../db/charset.inc.php';
+			camila_db_prepare($db);
 			$camilaApp->db = $db;
 			$camilaApp->lang = $_REQUEST['lang'];		
 			$camilaApp->resetTables(CAMILA_TABLES_DIR);

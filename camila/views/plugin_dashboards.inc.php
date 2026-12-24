@@ -199,6 +199,10 @@ if (!function_exists('camila_build_namespaced_menu_datauri')) {
         }
         foreach ($xml->tab as $tab) {
             $tab->url = '?dashboard=' . $pluginName . '--' . (string)$tab->id;
+            // the other pages of the tab are compared with the same, prefixed, id
+            if (trim((string)$tab->pages) !== '') {
+                $tab->pages = implode(',', array_map(fn($id) => $pluginName . '--' . trim($id), explode(',', (string)$tab->pages)));
+            }
         }
         return 'data://text/plain;base64,' . base64_encode($xml->asXML());
     }
@@ -218,7 +222,16 @@ if (!function_exists('camila_print_target_tab_bar')) {
         $savedQueryString = $_SERVER['QUERY_STRING'] ?? null;
 
         $_SERVER['QUERY_STRING'] = 'dashboard=' . rawurlencode($activeDashboardId);
+        // the <pages> of a tab are matched against the request parameter
+        $hadRequest   = array_key_exists('dashboard', $_REQUEST);
+        $savedRequest = $_REQUEST['dashboard'] ?? null;
+        $_REQUEST['dashboard'] = $activeDashboardId;
         $result = $camilaUI->printHomeMenu($menuXmlFile);
+        if ($hadRequest) {
+            $_REQUEST['dashboard'] = $savedRequest;
+        } else {
+            unset($_REQUEST['dashboard']);
+        }
 
         if ($hadQueryString) {
             $_SERVER['QUERY_STRING'] = $savedQueryString;

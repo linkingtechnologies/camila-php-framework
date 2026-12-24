@@ -31,7 +31,6 @@ function create_table($schemaFile, $prefix, $db, $drop=true) {
     $dbTable = $schema->obj;
     $adoDB = $schema->db;
 
-    $stmt = sprintf($adoDB->_dropSeqSQL, $dbTable->name);
 	//2017
 	$stmt = 'DROP TABLE ' . $dbTable->name;
 

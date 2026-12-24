@@ -1,6 +1,6 @@
 <?php
-// A throw-away application under app/apptest<random>/, with its own SQLite
-// database and a few PHP built-in servers in front of it.
+// A throw-away application under app/apptest<random>/, with its own database
+// (SQLite, GrugletDB or MySQL) and a few PHP built-in servers in front of it.
 
 class TestApp
 {
@@ -12,9 +12,16 @@ class TestApp
     public $flags = array();   // switches of the current test
     public $plugins;    // name => source folder of the plugins installed, in order
     private $servers = array();   // port => process
+    public $database;   // sqlite, grugletdb or mysql
+    private $mysql = array();   // connection settings, from the DSN
 
-    public function __construct(string $root, int $servers, array $plugins = array())
+    public function __construct(string $root, int $servers, array $plugins = array(),
+        string $database = 'sqlite', string $dsn = '')
     {
+        $this->database = $database;
+        if ($database === 'mysql') {
+            $this->mysql = parse_url($dsn) + array('dsn' => $dsn);
+        }
         $this->root = $root;
         $this->plugins = $plugins;
         $this->name = 'apptest' . bin2hex(random_bytes(3));
@@ -36,6 +43,7 @@ class TestApp
         copy("$fixture/1270014001.inc.php", "{$this->dir}/var/1270014001.inc.php");
         copy("$fixture/01_Rubrica.xlsx", "{$this->dir}/defs/xls/it/01_Rubrica.xlsx");
         file_put_contents("{$this->dir}/lang/it.lang.php", "<?php\n");
+        file_put_contents("{$this->dir}/var/database.php", $this->databaseConfig());
 
         // the same entry files an application template has
         foreach (array('index' => 'index', 'cf_login' => 'cf_login', 'cf_logout' => 'cf_logout',
@@ -67,7 +75,7 @@ class TestApp
         foreach ($this->sql('SELECT id FROM ' . $this->table('camila_worktables') . ' WHERE id > 1') as $row) {
             copy("{$this->dir}/cf_worktable1.php", "{$this->dir}/cf_worktable{$row['id']}.php");
         }
-        copy($this->dbFile(), "{$this->dir}/var/db/pristine.db");
+        $this->snapshot();
         // the pages of the sheets are generated files: a reconfiguration rewrites them
         copy_tree("{$this->dir}/var/worktables", "{$this->dir}/var/db/pristine-worktables");
     }
@@ -118,6 +126,112 @@ class TestApp
         return "{$this->dir}/var/db/camila.db";
     }
 
+    /* var/database.php of the application: $dsn, and what the driver needs. */
+    private function databaseConfig(): string
+    {
+        if ($this->database === 'mysql') {
+            return "<?php\n\$dsn = " . var_export($this->mysql['dsn'], true) . ";\n";
+        }
+        if ($this->database === 'grugletdb') {
+            // as the packages do: PDO cannot open GrugletDB, so the API goes through ADOdb
+            return <<<'PHP'
+<?php
+require_once __DIR__ . '/../../../vendor/adodb/adodb-php/adodb.inc.php';
+require_once __DIR__ . '/../../../vendor/linkingtechnologies/grugletdb/drivers/adodb/register.php';
+$dsn = 'grugletdb://' . str_replace('+', '%20', urlencode(__DIR__ . '/db/grugletdb'));
+defined('CAMILA_API_DB_ADODB') || define('CAMILA_API_DB_ADODB', true);
+
+PHP;
+        }
+        return "<?php\n\$dsn = 'sqlite3://' . str_replace('+', '%20', urlencode(__DIR__ . '/db/camila.db'));\n";
+    }
+
+    /* Keeps the database as it is now, for reset(). */
+    private function snapshot(): void
+    {
+        if ($this->database === 'sqlite') {
+            copy($this->dbFile(), "{$this->dir}/var/db/pristine.db");
+        } elseif ($this->database === 'grugletdb') {
+            copy_tree("{$this->dir}/var/db/grugletdb", "{$this->dir}/var/db/pristine-grugletdb");
+        } else {
+            foreach ($this->tables() as $table) {
+                $this->sql("CREATE TABLE `keep_$table` LIKE `$table`");
+                $this->sql("INSERT INTO `keep_$table` SELECT * FROM `$table`");
+            }
+        }
+    }
+
+    private function restore(): void
+    {
+        if ($this->database === 'sqlite') {
+            copy("{$this->dir}/var/db/pristine.db", $this->dbFile());
+        } elseif ($this->database === 'grugletdb') {
+            remove_tree("{$this->dir}/var/db/grugletdb", true);
+            copy_tree("{$this->dir}/var/db/pristine-grugletdb", "{$this->dir}/var/db/grugletdb");
+        } else {
+            foreach ($this->tables() as $table) {
+                $this->sql("DROP TABLE `$table`");
+            }
+            foreach ($this->tables('keep_') as $kept) {
+                $table = substr($kept, strlen('keep_'));
+                $this->sql("CREATE TABLE `$table` LIKE `$kept`");
+                $this->sql("INSERT INTO `$table` SELECT * FROM `$kept`");
+            }
+        }
+    }
+
+    /* Names of the tables of the database. On MySQL, which other applications may
+       share, only those of this one, after $before. */
+    public function tables(string $before = ''): array
+    {
+        if ($this->database === 'sqlite') {
+            return array_column($this->sql("SELECT name FROM sqlite_master WHERE type='table'"), 'name');
+        }
+        if ($this->database === 'grugletdb') {
+            return array_values($this->gruglet()->MetaTables('TABLES'));
+        }
+        $like = str_replace('_', '\\_', $before . $this->name . '_') . '%';
+        return array_map('current', $this->sql("SHOW TABLES LIKE '$like'"));
+    }
+
+    /* Names of the columns of a table, in their order. */
+    public function columns(string $table): array
+    {
+        if ($this->database === 'sqlite') {
+            return array_column($this->sql("PRAGMA table_info($table)"), 'name');
+        }
+        if ($this->database === 'grugletdb') {
+            return array_values($this->gruglet()->MetaColumnNames($table, true));
+        }
+        return array_column($this->sql("SHOW COLUMNS FROM `$table`"), 'Field');
+    }
+
+    /* Names of the indexes of a table. */
+    public function indexes(string $table): array
+    {
+        if ($this->database === 'sqlite') {
+            return array_column($this->sql(
+                "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='$table'"), 'name');
+        }
+        if ($this->database === 'grugletdb') {
+            return array_keys((array) $this->gruglet()->MetaIndexes($table));
+        }
+        return array_values(array_unique(array_column($this->sql("SHOW INDEX FROM `$table`"), 'Key_name')));
+    }
+
+    /* A connection of the runner's own to the GrugletDB of the application. */
+    private function gruglet()
+    {
+        require_once "{$this->root}/vendor/autoload.php";
+        require_once "{$this->root}/vendor/linkingtechnologies/grugletdb/drivers/adodb/register.php";
+        $db = ADONewConnection('grugletdb');
+        if (!$db->Connect("{$this->dir}/var/db/grugletdb")) {
+            throw new RuntimeException('GrugletDB: ' . $db->ErrorMsg());
+        }
+        $db->SetFetchMode(ADODB_FETCH_ASSOC);
+        return $db;
+    }
+
     public function table(string $suffix): string
     {
         return "{$this->name}_$suffix";
@@ -126,7 +240,7 @@ class TestApp
     /* Back to the state right after setup, with the given switches on. */
     public function reset(array $flags = array()): void
     {
-        copy("{$this->dir}/var/db/pristine.db", $this->dbFile());
+        $this->restore();
         remove_tree("{$this->dir}/var/worktables", true);
         copy_tree("{$this->dir}/var/db/pristine-worktables", "{$this->dir}/var/worktables");
         $this->flags = $flags;
@@ -152,6 +266,29 @@ class TestApp
     /* Runs SQL directly on the database: rows as arrays. */
     public function sql(string $query): array
     {
+        if ($this->database === 'grugletdb') {
+            $db = $this->gruglet();
+            $result = $db->Execute($query);
+            if ($result === false) {
+                throw new RuntimeException($db->ErrorMsg() . ": $query");
+            }
+            $rows = $result->GetAll();
+            $db->Close();
+            return $rows;
+        }
+        if ($this->database === 'mysql') {
+            mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+            $db = mysqli_init();
+            // numbers as numbers, as SQLite gives them
+            $db->options(MYSQLI_OPT_INT_AND_FLOAT_NATIVE, true);
+            $db->real_connect($this->mysql['host'], urldecode($this->mysql['user'] ?? ''),
+                urldecode($this->mysql['pass'] ?? ''), ltrim($this->mysql['path'], '/'), $this->mysql['port'] ?? 3306);
+            $db->set_charset('utf8mb4');
+            $result = $db->query($query);
+            $rows = $result instanceof mysqli_result ? $result->fetch_all(MYSQLI_ASSOC) : array();
+            $db->close();
+            return $rows;
+        }
         $db = new SQLite3($this->dbFile());
         $db->busyTimeout(5000);
         $db->enableExceptions(true);
@@ -224,6 +361,11 @@ class TestApp
         }
         $this->servers = array();
         if (!$keep) {
+            if ($this->database === 'mysql') {
+                foreach (array_merge($this->tables(), $this->tables('keep_')) as $table) {
+                    $this->sql("DROP TABLE `$table`");
+                }
+            }
             remove_tree($this->dir, true);
         }
     }

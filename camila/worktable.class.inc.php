@@ -496,7 +496,8 @@ function removeSpaces($str) {
 		foreach($values as $val) {
 			if ($count>0)
 				$query .= ',';
-			$query .= $this->db->qstr((string) $val);
+			// no value is NULL: MySQL refuses an empty text as a number or a date
+			$query .= $val === null ? 'NULL' : $this->db->qstr((string) $val);
 			$count++;
 		}
 		$query .= ')';
@@ -683,7 +684,8 @@ function removeSpaces($str) {
 		foreach($values as $val) {
 			if ($count>0)
 				$query .= ',';
-			$query .= $this->db->qstr((string) $val);
+			// no value is NULL: MySQL refuses an empty text as a number or a date
+			$query .= $val === null ? 'NULL' : $this->db->qstr((string) $val);
 			$count++;
 		}
 		$query .= ')';

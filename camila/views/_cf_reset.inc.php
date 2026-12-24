@@ -168,6 +168,8 @@ header('Cache-Control: no-cache');
 
 $camilaReset = new CamilaAppReset();
 $db = NewADOConnection(CAMILA_DB_DSN);
+require_once __DIR__ . '/../db/charset.inc.php';
+camila_db_prepare($db);
 $camilaReset->db = $db;
 $camilaReset->lang = $_REQUEST['lang'];
 if (isset($_REQUEST['plugin'])) {

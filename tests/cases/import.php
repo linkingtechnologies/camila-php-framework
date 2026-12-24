@@ -88,13 +88,13 @@ CODE);
 test('import: the rows of a .csv file, with quotes, empty and long lines', function (TestApp $app) {
     $r = run_in_app($app, <<<'CODE'
 require_once CAMILA_DIR . 'db/import.inc.php';
-$long = str_repeat('x', 5000);
+$long = str_repeat('x', 5000);   // fits only the free text column: MySQL enforces the lengths
 $file = __DIR__ . '/var/rows.csv';
-file_put_contents($file, "id,nominativo,titolo\r\n"
+file_put_contents($file, "id,nominativo,note\r\n"
     . "1,\"Rossi, Anna\",\"say \"\"hi\"\"\"\r\n"
     . "\r\n"
     . "2,\"say \\\"hi\\\"\",\"two\nlines\"\r\n"
-    . "3,$long,\r\n"
+    . "3,Long,$long\r\n"
     . "\r\n");
 $_CAMILA['db']->SetFetchMode(ADODB_FETCH_ASSOC);
 $result = CSV_import($file, CAMILA_TABLE_WORKP . '1', $_CAMILA['db']);
@@ -102,7 +102,44 @@ echo "\nRESULT ", json_encode($result), "\n";
 CODE);
     same(array('result' => 2, 'processed' => 3, 'failed' => 0, 'skipped' => 2), $r, 'the result');
     $rows = array_map(function ($row) {
-        return array($row['nominativo'], $row['titolo']);
-    }, $app->sql('SELECT nominativo, titolo FROM ' . $app->table('worktable1') . ' ORDER BY id'));
-    same(array(array('Rossi, Anna', 'say "hi"'), array('say "hi"', "two\nlines"), array(str_repeat('x', 5000), '')), $rows, 'the rows');
+        return array($row['nominativo'], $row['note']);
+    }, $app->sql('SELECT nominativo, note FROM ' . $app->table('worktable1') . ' ORDER BY id'));
+    same(array(array('Rossi, Anna', 'say "hi"'), array('say "hi"', "two\nlines"), array('Long', str_repeat('x', 5000))), $rows, 'the rows');
+});
+
+// no page is running: the positions of day, month and year come from the translations
+test('import: a date typed as text, in a workbook uploaded through the API', function (TestApp $app) {
+    $sheet = run_in_app($app, <<<'CODE'
+require_once CAMILA_DIR . 'app.class.inc.php';
+use PhpOffice\PhpSpreadsheet\IOFactory;
+
+$_CAMILA['worktable_configurator_force_lang'] = 'it';
+$dir = __DIR__ . '/var/import-date';
+mkdir("$dir/xls/it", 0700, true);
+$book = IOFactory::load(__DIR__ . '/../../tests/fixture/01_Rubrica.xlsx');
+$book->getSheet(1)->setCellValue('L4', 'Data');   // "Note" becomes a date
+IOFactory::createWriter($book, 'Xls')->save("$dir/xls/it/73_rubrica.xls");
+$app = new CamilaApp();
+$app->db = $_CAMILA['db'];
+$app->lang = 'it';
+$app->resetWorkTables($dir);
+
+$rows = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+$rows->getActiveSheet()->fromArray(array('Nominativo', 'Note'));
+$rows->getActiveSheet()->setCellValue('A2', 'Rossi');
+$rows->getActiveSheet()->setCellValueExplicit('B2', '21/03/1980', 's');
+IOFactory::createWriter($rows, 'Xlsx')->save(__DIR__ . '/var/dates.xlsx');
+$db = $_CAMILA['db'];
+$db->SetFetchMode(ADODB_FETCH_ASSOC);
+// a title of its own: the fixture's sheet has the same one
+$db->Execute('update ' . CAMILA_TABLE_WORKT . " set short_title='DATE' where filename=" . $db->qstr('73_rubrica.xls'));
+$row = $db->Execute('select tablename from ' . CAMILA_TABLE_WORKT . ' where filename=' . $db->qstr('73_rubrica.xls'))->fields;
+echo "\nRESULT ", json_encode(array('table' => $row['tablename'])), "\n";
+CODE);
+    $response = $app->visitor()->request('POST', 'cf_api.php/tables/date/import',
+        array('file' => new CURLFile("{$app->dir}/var/dates.xlsx", 'application/octet-stream', 'dates.xlsx')),
+        array('X-API-Key: token-admin1'));
+    same(200, $response->status, $response->body);
+    same(1, $response->json()['imported'], 'imported: ' . $response->body);
+    same('1980-03-21', substr((string) $app->value("SELECT note FROM {$sheet['table']}"), 0, 10), 'the date');
 });

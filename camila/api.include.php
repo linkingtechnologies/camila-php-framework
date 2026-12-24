@@ -2824,7 +2824,19 @@ namespace Tqdev\PhpCrudApi\Database {
             global $_CAMILA;
             $sequence = CAMILA_APPLICATION_PREFIX . 'worktableseq';
             if (!in_array($_CAMILA['db']->databaseType, ['sqlite', 'sqlite3'])) {
-                return $_CAMILA['db']->GenID($sequence, 100000);
+                $db = $_CAMILA['db'];
+                if ($db->dataProvider !== 'mysql') {
+                    return $db->GenID($sequence, 100000);
+                }
+                // On MySQL ADOdb creates a missing counter in several steps, and a request
+                // that finds it half made gets id 0: one request at a time asks for an id.
+                $lock = 'MD5(CONCAT(DATABASE(), ' . $db->qstr('/' . $sequence) . '))';
+                $db->Execute("SELECT GET_LOCK($lock, 10)");
+                try {
+                    return $db->GenID($sequence, 100000);
+                } finally {
+                    $db->Execute("SELECT RELEASE_LOCK($lock)");
+                }
             }
             // A savepoint works both inside the batch transaction and on its own.
             $this->pdo->exec('SAVEPOINT camila_genid');
@@ -3215,6 +3227,8 @@ namespace Tqdev\PhpCrudApi\Database {
 
         private function query(string $sql, array $parameters): \PDOStatement
         {
+            global $_CAMILA;
+            $parameters = camila_db_storable($_CAMILA['db'], $parameters);
 			$stmt = $this->pdo->prepare($sql);
             //echo "- $sql -- " . json_encode($parameters, JSON_UNESCAPED_UNICODE) . "\n";
             $stmt->execute($parameters);

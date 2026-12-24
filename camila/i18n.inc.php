@@ -24,7 +24,11 @@
   function camila_translation_init($force=false) {
 
       global $_CAMILA;
-      $tmpFile = CAMILA_TMP_DIR.'/'.($_CAMILA['lang'] ?? '').'.lang.php';
+      // No page has chosen a language (API, command line): the application's own. Without
+      // one nothing is translated, not even where day, month and year are in a date.
+      if (($_CAMILA['lang'] ?? '') === '')
+          $_CAMILA['lang'] = defined('CAMILA_LANG') ? CAMILA_LANG : 'it';
+      $tmpFile = CAMILA_TMP_DIR.'/'.$_CAMILA['lang'].'.lang.php';
 
       // The cached dictionary is rebuilt when a plugin's lang file is newer than it: a plugin that is
       // installed or updated does not have to clear var/tmp by hand.

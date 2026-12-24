@@ -905,7 +905,13 @@ class configurator
     }
     
     
-    /* SQLite only: stops with an error page when the table exists and has rows. */
+    /* SQLite, and GrugletDB, which has its semantics: the table of a sheet is updated by copy. */
+    function uses_sqlite_sql()
+    {
+        return in_array($this->db->databaseType, array('sqlite', 'sqlite3', 'grugletdb'));
+    }
+
+    /* SQLite and GrugletDB only: stops with an error page when the table exists and has rows. */
     function stop_if_rows_left_in($table)
     {
         $result = $this->db->Execute("select count(*) as c from sqlite_master where type='table' and name=" . $this->db->qstr($table));
@@ -1016,11 +1022,11 @@ class configurator
         fwrite($f, $schema);
         fclose($f);
         
-        if (!$rebuild && $colsApplied > 0 && ($this->db->databaseType == 'sqlite' || $this->db->databaseType == 'sqlite3')) {
+        if (!$rebuild && $colsApplied > 0 && $this->uses_sqlite_sql()) {
             // A temporary table that still has rows is left by an update that failed,
             // and may be the only copy of the rows of the sheet: it is not dropped.
             $this->stop_if_rows_left_in('temp_' . CAMILA_TABLE_WORKP . $id);
-            $sql0   = sprintf($this->db->_dropSeqSQL, 'temp_' . CAMILA_TABLE_WORKP . $id);
+            $sql0   = 'DROP TABLE IF EXISTS temp_' . CAMILA_TABLE_WORKP . $id;
             $result = $this->db->Execute($sql0);
             //if ($result === false)
             //    camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
@@ -1030,7 +1036,7 @@ class configurator
                 camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
         }
         
-        $result = create_table($filename, '', $this->db, (($colsApplied > 0 && $this->db->databaseType != 'sqlite' && $this->db->databaseType != 'sqlite3') && !$rebuild) ? false : true);
+        $result = create_table($filename, '', $this->db, (($colsApplied > 0 && !$this->uses_sqlite_sql()) && !$rebuild) ? false : true);
         
         if ($result['result'] == 2) {
             $record                        = Array();
@@ -1042,7 +1048,7 @@ class configurator
             echo $filename . ' - KO - ' . $result['sql'] . ' - ' . $result['statements'];
         
         
-        if (!$rebuild && $colsApplied > 0 && ($this->db->databaseType == 'sqlite' || $this->db->databaseType == 'sqlite3')) {
+        if (!$rebuild && $colsApplied > 0 && $this->uses_sqlite_sql()) {
             $sql    = 'pragma table_info (temp_' . CAMILA_TABLE_WORKP . $id . ')';
             $result = $this->db->Execute($sql);
             if ($result === false)
@@ -1060,7 +1066,7 @@ class configurator
             if ($result === false)
                 camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
             
-            $sql3   = sprintf($this->db->_dropSeqSQL, 'temp_' . CAMILA_TABLE_WORKP . $id);
+            $sql3   = 'DROP TABLE IF EXISTS temp_' . CAMILA_TABLE_WORKP . $id;
             $result = $this->db->Execute($sql3);
             if ($result === false)
                 camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
@@ -2398,7 +2404,7 @@ class configurator
                 if ($result === false)
                     camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $_CAMILA['db']->ErrorMsg());
                 
-                $stmt   = sprintf($_CAMILA['db']->_dropSeqSQL, $table);
+                $stmt   = 'DROP TABLE IF EXISTS ' . $table;
                 $result = $_CAMILA['db']->Execute($stmt);
                 //if ($result === false)
                 //    camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $_CAMILA['db']->ErrorMsg());

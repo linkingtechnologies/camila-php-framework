@@ -59,7 +59,8 @@ function worktable_delete_column(TestApp $app, TestVisitor $admin, string $colum
         $admin->get('cf_worktable_wizard_step2.php?camila_custom=1')->body, $links);
     foreach ($links[1] as $link) {
         $link = html_entity_decode($link);
-        if (str_contains(urldecode($link), "i:$id;")) {
+        // the link carries the id serialized as the driver returned it: a number or a string
+        if (preg_match('/camilakey_id";(i:|s:\d+:")' . $id . '"?;/', urldecode($link))) {
             worktable_confirm($admin, $link);
             return;
         }
@@ -87,7 +88,7 @@ function worktable_api_columns(TestVisitor $admin): array
 
 function worktable_table_columns(TestApp $app): array
 {
-    return array_column($app->sql('PRAGMA table_info(' . $app->table('worktable1') . ')'), 'name');
+    return $app->columns($app->table('worktable1'));
 }
 
 function worktable_rows(TestApp $app): array
@@ -132,9 +133,8 @@ test('worktables: a new column keeps the rows, and can be written and read', fun
     same(3, count(worktable_rows($app)), 'rows after the second column');
 
     // the copy used to rebuild the table does not stay, and the index is there again
-    $names = array_column($app->sql('SELECT name FROM sqlite_master'), 'name');
-    check(!in_array('temp_' . $app->table('worktable1'), $names, true), 'the temporary table is still there');
-    check(in_array($app->table('worktable1') . '_uuid', $names, true), 'the index is gone');
+    check(!in_array('temp_' . $app->table('worktable1'), $app->tables(), true), 'the temporary table is still there');
+    check(in_array($app->table('worktable1') . '_uuid', $app->indexes($app->table('worktable1')), true), 'the index is gone');
 });
 
 test('worktables: a removed column leaves the sheet, its values stay in the table', function (TestApp $app) {
@@ -196,7 +196,7 @@ test('worktables: after a failed update the copy of the rows is not dropped', fu
     $app->sql("DROP TABLE temp_$table");
     worktable_apply($admin);
     check(in_array('nuovocampo', worktable_table_columns($app), true), 'the column was not added');
-});
+}, array('db' => array('sqlite', 'grugletdb')));   // MySQL alters the table, without a copy
 
 test('worktables: rebuild empties the sheet and keeps its columns',function (TestApp $app) {
     $admin = worktable_admin($app);
@@ -223,8 +223,7 @@ test('worktables: a deleted sheet loses its table and its definition', function 
     same(1, count(worktable_rows($app)), 'deleted without a confirmation');
 
     worktable_confirm($admin, $path);
-    $names = array_column($app->sql('SELECT name FROM sqlite_master'), 'name');
-    check(!in_array($app->table('worktable1'), $names, true), 'the table is still there');
+    check(!in_array($app->table('worktable1'), $app->tables(), true), 'the table is still there');
     same(0, (int) $app->value('SELECT COUNT(*) FROM ' . $app->table('camila_worktables') . ' WHERE id = 1'), 'sheet');
     same(0, (int) $app->value('SELECT COUNT(*) FROM ' . $app->table('camila_worktables_cols') . ' WHERE wt_id = 1'), 'columns');
     same(404, $admin->api('GET', 'records/rubrica', null, 'token-admin1')->status, 'the API still serves it');
@@ -249,4 +248,16 @@ test('worktables: replacing every column keeps the rows', function (TestApp $app
         return $row;
     }, worktable_rows($app)), 'the rows changed');
     worktable_add_row($admin, array('nuovo-campo' => 'scritto'));
+});
+
+test('worktables: a missing value of a row added by a program is NULL', function (TestApp $app) {
+    $r = run_in_app($app, <<<'CODE'
+$_CAMILA['user'] = 'admin1';
+$wt = new CamilaWorkTable();
+$wt->db = $_CAMILA['db'];
+$added = $wt->insertRow('RUBRICA', 'it', array('Nominativo', 'Note'), array('a', null)) !== false;
+echo "\nRESULT ", json_encode(array('added' => $added)), "\n";
+CODE);
+    check($r['added'], 'the row was not added');
+    same(1, (int) $app->value('SELECT COUNT(*) FROM ' . $app->table('worktable1') . ' WHERE note IS NULL'), 'rows');
 });
