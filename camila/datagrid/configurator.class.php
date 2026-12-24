@@ -905,6 +905,18 @@ class configurator
     }
     
     
+    /* SQLite only: stops with an error page when the table exists and has rows. */
+    function stop_if_rows_left_in($table)
+    {
+        $result = $this->db->Execute("select count(*) as c from sqlite_master where type='table' and name=" . $this->db->qstr($table));
+        if ($result !== false && intval($result->fields['c']) > 0)
+            $result = $this->db->Execute('select count(*) as c from ' . $table);
+        if ($result === false)
+            camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
+        if (intval($result->fields['c']) > 0)
+            camila_error_page(camila_get_translation('camila.worktable.rowsleft') . ' ' . $table);
+    }
+
     function configure_table($id, $rebuild = false, $returl = '')
     {
         
@@ -938,10 +950,12 @@ class configurator
         if ($resultTable === false)
             camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
 
-        $result = $this->db->Execute('select count(*) as c from ' . CAMILA_TABLE_WORKC . ' where (wt_id=' . $this->db->qstr($id) . ' and applied_to_database = ' . $this->db->qstr('y') . ' and is_deleted<>' . $this->db->qstr('y') . ')');
+        // Removed columns count too: any applied column means the table already exists, with rows
+        // to keep, even when every column applied before has been removed.
+        $result = $this->db->Execute('select count(*) as c from ' . CAMILA_TABLE_WORKC . ' where (wt_id=' . $this->db->qstr($id) . ' and applied_to_database = ' . $this->db->qstr('y') . ')');
         if ($result === false)
             camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
-        
+
         $colsApplied = intval($result->fields['c']);
         
         $result = $this->db->Execute('select count(*) as c from ' . CAMILA_TABLE_WORKC . ' where (wt_id=' . $this->db->qstr($id) . ' and applied_to_database = ' . $this->db->qstr('n') . ' and is_deleted<>' . $this->db->qstr('y') . ')');
@@ -1003,6 +1017,9 @@ class configurator
         fclose($f);
         
         if (!$rebuild && $colsApplied > 0 && ($this->db->databaseType == 'sqlite' || $this->db->databaseType == 'sqlite3')) {
+            // A temporary table that still has rows is left by an update that failed,
+            // and may be the only copy of the rows of the sheet: it is not dropped.
+            $this->stop_if_rows_left_in('temp_' . CAMILA_TABLE_WORKP . $id);
             $sql0   = sprintf($this->db->_dropSeqSQL, 'temp_' . CAMILA_TABLE_WORKP . $id);
             $result = $this->db->Execute($sql0);
             //if ($result === false)

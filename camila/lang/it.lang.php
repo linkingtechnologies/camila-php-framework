@@ -61,6 +61,7 @@ camila.worktable.xls.submit = Carica
 camila.worktable.xls.sheetnum = Numero foglio del file Excel
 camila.worktable.xls.successful = File Excel analizzato con successo!
 camila.worktable.db.error = Si è verificato un errore imprevisto durante l'elaborazione.
+camila.worktable.rowsleft = Configurazione non applicata: un aggiornamento precedente non è andato a buon fine e le righe della scheda potrebbero trovarsi solo nella tabella temporanea. Recuperarle prima di riprovare. Tabella:
 camila.worktable.name = Nome Scheda Dati
 camila.worktable.name.predefault = NOME
 camila.worktable.desc = Descrizione Scheda Dati

@@ -15,6 +15,7 @@ Each package keeps its own licence file. `composer licenses` prints the list wit
 | PHP-CRUD-API v2 | `camila/api.include.php` | Maurits van der Schee | MIT (`licenses/MIT.txt`) |
 | php-cli | `camila/cli/` | Andreas Gohr | MIT (`licenses/MIT.txt`) |
 | PHPGraphLib | `camila/export/phpgraphlib/` | 2013 Elliott Brueggeman | MIT (`camila/export/phpgraphlib/LICENSE.txt`) |
+| ADOdb XML Schema, modified copy (see the file header) | `camila/db/adodb-xmlschema03.inc.php` | ars Cognita Inc., John Lim and the ADOdb community | BSD 3-Clause or LGPL 2.1 or later (`licenses/BSD-3-Clause.txt`) |
 | XML2PDF | `camila/export/xml-2-pdf/` | 2006 Guillaume Luchet | BSD (`camila/export/xml-2-pdf/LICENSE`) |
 | EvalMath | `camila/datagrid/evalmath/` | 2005 Miles Kaufmann | BSD 3-Clause (`licenses/BSD-3-Clause.txt`) |
 | Validator | `camila/datagrid/validator/` | 2003 Kevin Burke | LGPL (`licenses/LGPL-3.0.txt`) |

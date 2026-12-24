@@ -171,9 +171,8 @@ Class Xml2Pdf {
     private function _parse() {
         $xml_parser = xml_parser_create(XML_ENCODING);
 
-        xml_set_object ($xml_parser, $this);
-        xml_set_character_data_handler ($xml_parser, '_parseContent');
-        xml_set_element_handler($xml_parser, '_parseOpeningTag', '_parseClosingTag');
+        xml_set_character_data_handler($xml_parser, array($this, '_parseContent'));
+        xml_set_element_handler($xml_parser, array($this, '_parseOpeningTag'), array($this, '_parseClosingTag'));
 
         if(!xml_parse ($xml_parser, $this->_xml)) {
             throw new Exception(sprintf('xml error %s at line %d',

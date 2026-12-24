@@ -10104,7 +10104,7 @@ namespace Tqdev\PhpCrudApi {
 		private $responder;
 		private $status = [];
 
-		public function __construct(Router $router, Responder $responder, GenericDB $db, ReflectionService $reflection, Cache $cache, Config $config, callable $registerPublicRoute = null)
+		public function __construct(Router $router, Responder $responder, GenericDB $db, ReflectionService $reflection, Cache $cache, Config $config, ?callable $registerPublicRoute = null)
 		{
 			$this->responder = $responder;
 			$router->register('GET', '/status/plugins', array($this, 'pluginStatus'));

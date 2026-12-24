@@ -61,6 +61,7 @@ camila.worktable.xls.submit = Upload
 camila.worktable.xls.sheetnum = Excel Sheet No.
 camila.worktable.xls.successful = Excel file read successfully!
 camila.worktable.db.error = An error has occurred during file processing
+camila.worktable.rowsleft = Configuration not applied: an earlier update failed, and the rows of the sheet may only be in the temporary table. Recover them before trying again. Table:
 camila.worktable.name = File Card title
 camila.worktable.name.predefault = TITLE
 camila.worktable.desc = File Card description

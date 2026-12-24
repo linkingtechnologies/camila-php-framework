@@ -7,7 +7,7 @@ php tests/run.php --filter=api only the tests whose name contains "api"
 php tests/run.php --keep       leave the test application on disk, with its logs
 ```
 
-PHP 8.3 with the curl, sqlite3 and pdo_sqlite extensions. No packages to
+PHP 8.3 or 8.4 with the curl, sqlite3 and pdo_sqlite extensions. No packages to
 install: there is no test library, `run.php` is all of it.
 
 ## What a run does

@@ -171,7 +171,34 @@ test('worktables: a removed column leaves the sheet, its values stay in the tabl
     same('nuovo', $app->value('SELECT nuovocampo1 FROM ' . $app->table('worktable1') . " WHERE id = $written"), 'written elsewhere');
 });
 
-test('worktables: rebuild empties the sheet and keeps its columns', function (TestApp $app) {
+test('worktables: after a failed update the copy of the rows is not dropped', function (TestApp $app) {
+    $admin = worktable_admin($app);
+    worktable_add_row($admin, array('nominativo' => 'Rossi'));
+    worktable_add_row($admin, array('nominativo' => 'Verdi'));
+    $table = $app->table('worktable1');
+    // a column the definition does not know makes the copy into the new table fail
+    $app->sql("ALTER TABLE $table ADD COLUMN estranea TEXT");
+
+    $apply = 'cf_worktable_wizard_step3.php?' . http_build_query(array('camila_custom' => 1, 'camila_returl' => 'index.php'));
+    worktable_add_column($admin);
+    check(str_contains($admin->get($apply)->body, 'estranea'), 'the copy did not fail');
+    same(array(), worktable_rows($app), 'the failure was not the expected one');
+    same(2, (int) $app->value("SELECT COUNT(*) FROM temp_$table"), 'no copy of the rows');
+
+    // trying again, even with a new row in the sheet, stops before touching anything
+    $app->sql("INSERT INTO $table (id, nominativo) VALUES (100, 'Neri')");
+    $again = $admin->get($apply)->body;
+    check(str_contains($again, "temp_$table"), 'no message with the name of the table');
+    same(array('Rossi', 'Verdi'), array_column($app->sql("SELECT nominativo FROM temp_$table ORDER BY id"), 'nominativo'), 'copy lost');
+    same(array('Neri'), array_column(worktable_rows($app), 'nominativo'), 'the sheet changed');
+
+    // once the rows are recovered and the copy removed, the update goes through
+    $app->sql("DROP TABLE temp_$table");
+    worktable_apply($admin);
+    check(in_array('nuovocampo', worktable_table_columns($app), true), 'the column was not added');
+});
+
+test('worktables: rebuild empties the sheet and keeps its columns',function (TestApp $app) {
     $admin = worktable_admin($app);
     worktable_add_row($admin, array('nominativo' => 'Rossi'));
     $columns = worktable_table_columns($app);
@@ -201,4 +228,25 @@ test('worktables: a deleted sheet loses its table and its definition', function 
     same(0, (int) $app->value('SELECT COUNT(*) FROM ' . $app->table('camila_worktables') . ' WHERE id = 1'), 'sheet');
     same(0, (int) $app->value('SELECT COUNT(*) FROM ' . $app->table('camila_worktables_cols') . ' WHERE wt_id = 1'), 'columns');
     same(404, $admin->api('GET', 'records/rubrica', null, 'token-admin1')->status, 'the API still serves it');
+});
+
+test('worktables: replacing every column keeps the rows', function (TestApp $app) {
+    $admin = worktable_admin($app);
+    worktable_add_row($admin, array('nominativo' => 'Rossi', 'ruolo' => 'capo'));
+    worktable_add_row($admin, array('nominativo' => 'Verdi'));
+    $before = worktable_rows($app);
+
+    $defined = $app->sql('SELECT col_name FROM ' . $app->table('camila_worktables_cols') . " WHERE wt_id = 1 AND is_deleted <> 'y'");
+    foreach (array_column($defined, 'col_name') as $column) {
+        worktable_delete_column($app, $admin, $column);
+    }
+    worktable_add_column($admin);
+    $body = $admin->get('cf_worktable_wizard_step3.php?camila_custom=1&camila_returl=index.php')->body;
+    check(!str_contains($body, ' - KO - '), 'the table could not be created');
+
+    same($before, array_map(function ($row) {
+        unset($row['nuovocampo']);
+        return $row;
+    }, worktable_rows($app)), 'the rows changed');
+    worktable_add_row($admin, array('nuovo-campo' => 'scritto'));
 });
