@@ -35,19 +35,19 @@
       function create_page()
       {
 
-          $tqx_pieces = explode(";", $_REQUEST['tqx']);
+          $tqx_pieces = explode(";", $_REQUEST['tqx'] ?? '');
           foreach ($tqx_pieces as $p) {
               $arr = explode(":", $p);
-              $this->_gva_tqx[$arr[0]] = $arr[1]; 
+              $this->_gva_tqx[$arr[0]] = $arr[1] ?? ''; 
           };
 
-          if ($this->_gva_tqx['reqId'] != '')
+          if (($this->_gva_tqx['reqId'] ?? '') != '')
               $this->_gva_reqId = $this->_gva_tqx['reqId'];
 
-          if ($this->_gva_tqx['out'] != '')
+          if (($this->_gva_tqx['out'] ?? '') != '')
               $this->_gva_out = $this->_gva_tqx['out'];
 
-          if ($this->_gva_tqx['responseHandler'] != '')
+          if (($this->_gva_tqx['responseHandler'] ?? '') != '')
               $this->_gva_responseHandler = $this->_gva_tqx['responseHandler'];
 
 
@@ -92,6 +92,7 @@
 
                               $a = 0;
                               $row = $table->row[$a];
+                              $text = null;
                               for ($b = 0; $b < $row->number_of_columns; $b++) {
                                   $column = $row->column[$b];
 
@@ -107,14 +108,14 @@
                                       $text = isUTF8($text) ? $text : mb_convert_encoding((string) $text, 'UTF-8', 'ISO-8859-1');
                                   }
 
-                                  switch($column->metatype) {
+                                  switch($column->metatype ?? '') {
                                       case 'I':
                                       case 'N':
-                                          $cols[] = array('id' => $b, 'label' => $text, 'type' => 'number', 'name' => $column->field);
+                                          $cols[] = array('id' => $b, 'label' => $text, 'type' => 'number', 'name' => $column->field ?? null);
                                           break;
 
                                       default:
-                                          $cols[] = array('id' => $b, 'label' => $text, 'type' => 'string', 'name' => $column->field);
+                                          $cols[] = array('id' => $b, 'label' => $text, 'type' => 'string', 'name' => $column->field ?? null);
                                   }
                               }
 
@@ -135,7 +136,7 @@
                                           $text = isUTF8($text) ? $text : mb_convert_encoding((string) $text, 'UTF-8', 'ISO-8859-1');
                                       }
 
-                                      switch($column->metatype) {
+                                      switch($column->metatype ?? '') {
                                           case 'I':
                                               $r[] = array('v' => (int)$text);
                                               break;

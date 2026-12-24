@@ -36,7 +36,7 @@ class CAMILA_XML_deck extends CHAW_deck
 
                     $table = $this->element[$i];
 
-if ($_REQUEST['camila_export_no_table_data']!='y')
+if (($_REQUEST['camila_export_no_table_data'] ?? '')!='y')
 {
                     echo "<cols>\n";
                     
@@ -121,7 +121,7 @@ if ($_REQUEST['camila_export_no_table_data']!='y')
     function xmlTag($element, $attribs, $contents = NULL)
     {
         $out = '<' . $element;
-        foreach ($attribs as $name => $val)
+        foreach ($attribs ?? array() as $name => $val)
             $out .= ' ' . $name . '="' . $this->xmlsafe($val, 1) . '"';
         if ($contents === '' || is_null($contents))
             $out .= '/>';

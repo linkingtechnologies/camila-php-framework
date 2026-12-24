@@ -35,6 +35,7 @@ function camila_formupdatelink(&$field, &$row, $fields)
     
     $arr       = array();
     $inline_id = '';
+    $kf        = '';
     foreach ($fields as $key) {
         if (substr($key->field, 0, strlen('camilakey_')) == 'camilakey_' && substr($key->field, 0, strlen('camilakey_del_')) != 'camilakey_del_') {
             if (strpos($key->field, '__') !== false)
@@ -96,6 +97,7 @@ function camila_formdeletelink(&$field, &$row, $fields)
 {
     global $_CAMILA;
     $arr = array();
+    $kf  = '';
     foreach ($fields as $key) {
         if (substr($key->field, 0, strlen('camilakey_del_')) == 'camilakey_del_') {
             if (strpos($key->field, '__') !== false)
@@ -106,7 +108,7 @@ function camila_formdeletelink(&$field, &$row, $fields)
         }
     }
     
-    if ($_SERVER['QUERY_STRING'] != '')
+    if (($_SERVER['QUERY_STRING'] ?? '') != '')
         $url = basename($_SERVER['PHP_SELF']) . "?" . $_SERVER['QUERY_STRING'] . "&camila_delete=" . serialize($arr) . '&camila_token=' . camila_token(serialize($arr)) . '&camila_returl=' . urlencode($_CAMILA['returl']);
     else
         $url = basename($_SERVER['PHP_SELF']) . "?camila_delete=" . serialize($arr) . '&camila_returl=' . urlencode($_CAMILA['returl']) . '&camila_token=' . camila_token(serialize($arr));
@@ -120,6 +122,8 @@ function camila_formdeletelink(&$field, &$row, $fields)
 #[\AllowDynamicProperties]
 class report
 {
+    var $lastorderbyvalue;
+    var $key;
     var $colcount = 0;
     var $rowcount = 0;
     var $currvalcount = 0;
@@ -1095,7 +1099,7 @@ class report
         if ($this->rows > 0 && !$_CAMILA['page']->camila_exporting()) {
 
             if ($this->page > 2) {
-                $myLink = new CHAW_link(camila_get_translation('camila.report.navbox.first'), basename($_SERVER['PHP_SELF']) . $this->urlappend . '&f0=' . $_REQUEST['f0'] . '&camila_pagnum=1');
+                $myLink = new CHAW_link(camila_get_translation('camila.report.navbox.first'), basename($_SERVER['PHP_SELF']) . $this->urlappend . '&f0=' . ($_REQUEST['f0'] ?? '') . '&camila_pagnum=1');
                 $myLink->set_br(0);
 				$myLink->set_css_class('btn '.$this->bootstrapbuttonsize.' btn-default button is-light is-small');
                 $_CAMILA['page']->add_link($myLink);
@@ -1108,7 +1112,7 @@ class report
             }
             
             if ($this->page > 1) {
-                $myLink = new CHAW_link(camila_get_translation('camila.report.navbox.prev'), basename($_SERVER['PHP_SELF']) . $this->urlappend . '&f0=' . $_REQUEST['f0'] . '&camila_pagnum=' . ($this->page - 1));
+                $myLink = new CHAW_link(camila_get_translation('camila.report.navbox.prev'), basename($_SERVER['PHP_SELF']) . $this->urlappend . '&f0=' . ($_REQUEST['f0'] ?? '') . '&camila_pagnum=' . ($this->page - 1));
 				$myLink->set_br(0);
 				$myLink->set_css_class('btn '.$this->bootstrapbuttonsize.' btn-default button is-light is-small');
                 $_CAMILA['page']->add_link($myLink);
@@ -1119,7 +1123,7 @@ class report
             $_CAMILA['page']->add_text($text);
             
             if ( /*$this->rowsloaded >= $this->rows*/ $this->page < ceil($this->totalrows / $this->rows)) {
-                $myLink = new CHAW_link(camila_get_translation('camila.report.navbox.next'), basename($_SERVER['PHP_SELF']) . $this->urlappend . '&f0=' . $_REQUEST['f0'] . '&camila_pagnum=' . ($this->page + 1));
+                $myLink = new CHAW_link(camila_get_translation('camila.report.navbox.next'), basename($_SERVER['PHP_SELF']) . $this->urlappend . '&f0=' . ($_REQUEST['f0'] ?? '') . '&camila_pagnum=' . ($this->page + 1));
                 $myLink->set_br(0);
 				$myLink->set_css_class('btn '.$this->bootstrapbuttonsize.' btn-default button is-light is-small');
                 $_CAMILA['page']->add_link($myLink);
@@ -1133,7 +1137,7 @@ class report
 					$myLink->set_css_class('btn '.$this->bootstrapbuttonsize.' btn-default button is-light is-small');
 					$_CAMILA['page']->add_text($text);
                 }
-                $myLink = new CHAW_link(camila_get_translation('camila.report.navbox.last'), basename($_SERVER['PHP_SELF']) . $this->urlappend . '&f0=' . $_REQUEST['f0'] . '&camila_pagnum=' . ceil($this->totalrows / $this->rows));
+                $myLink = new CHAW_link(camila_get_translation('camila.report.navbox.last'), basename($_SERVER['PHP_SELF']) . $this->urlappend . '&f0=' . ($_REQUEST['f0'] ?? '') . '&camila_pagnum=' . ceil($this->totalrows / $this->rows));
                 $myLink->set_br(0);
 				$myLink->set_css_class('btn '.$this->bootstrapbuttonsize.' btn-default button is-light is-small');
                 $_CAMILA['page']->add_link($myLink);
@@ -1146,7 +1150,7 @@ class report
 				$_CAMILA['page']->add_text($text);
 			}
             
-            $myLink = new CHAW_link(camila_get_translation('camila.report.navbox.allpages') . ' (' . $this->totalrows . ' ' . camila_get_translation('camila.report.navbox.rows') . ')', basename($_SERVER['PHP_SELF']) . $this->urlappend . '&f0=' . $_REQUEST['f0'] . '&camila_pagnum=-1');
+            $myLink = new CHAW_link(camila_get_translation('camila.report.navbox.allpages') . ' (' . $this->totalrows . ' ' . camila_get_translation('camila.report.navbox.rows') . ')', basename($_SERVER['PHP_SELF']) . $this->urlappend . '&f0=' . ($_REQUEST['f0'] ?? '') . '&camila_pagnum=-1');
             $myLink->set_br(0);
 			$myLink->set_css_class('btn '.$this->bootstrapbuttonsize.' btn-default button is-light is-small');
             if ($this->page > 0)
@@ -1169,7 +1173,7 @@ class report
 				$_CAMILA['page']->add_raw($myDivOpen);
 			}
 			
-            $myLink = new CHAW_link(camila_get_translation('camila.report.navbox.countorderby'), basename($_SERVER['PHP_SELF']) . $this->urlappend . '&f0=' . $_REQUEST['f0'] . '&camila_pagnum=-1&camila_countorderby');
+            $myLink = new CHAW_link(camila_get_translation('camila.report.navbox.countorderby'), basename($_SERVER['PHP_SELF']) . $this->urlappend . '&f0=' . ($_REQUEST['f0'] ?? '') . '&camila_pagnum=-1&camila_countorderby');
             $myLink->set_br(0);
 			$myLink->set_css_class('dropdown-item');
             if ($this->page > 0 && !$this->gbyconditionpresent)
@@ -1192,7 +1196,7 @@ class report
 
         if (!$_CAMILA['page']->camila_exporting()) {
             if ($this->defaultfields != '') {          
-                $myLink = new CHAW_link(camila_get_translation('camila.report.navbox.addremcols'), basename($_SERVER['PHP_SELF']) . $this->urlappend . '&f0=' . $_REQUEST['f0'] . '&camila_pagnum=' . ($this->page) . '&camila_editcols=y');
+                $myLink = new CHAW_link(camila_get_translation('camila.report.navbox.addremcols'), basename($_SERVER['PHP_SELF']) . $this->urlappend . '&f0=' . ($_REQUEST['f0'] ?? '') . '&camila_pagnum=' . ($this->page) . '&camila_editcols=y');
                 $myLink->set_br(0);
 				$myLink->set_css_class('dropdown-item');
                 if ($this->page > 0 && !$this->gbyconditionpresent)
@@ -1230,12 +1234,12 @@ class report
 						$_CAMILA['page']->add_text($text);
 					}
                     $link = new CHAW_link($key, $value);
-                    if (is_object($this->additional_links_images[$key]))
+                    if (is_object($this->additional_links_images[$key] ?? null))
                         $link->add_image($this->additional_links_images[$key]);
 					
 					$link->set_css_class('btn '.$this->bootstrapbuttonsize.' btn-default button is-light is-small');
 
-					if ($this->additional_links_css_classes[$key] != '') {
+					if (($this->additional_links_css_classes[$key] ?? '') != '') {
 						$link->set_css_class($this->additional_links_css_classes[$key]);
 					}
 
@@ -1644,17 +1648,13 @@ class report
         $select_all = new CHAW_js('<div class="camilacheckall" id="camilacheckall"><a id="CheckAll_' . $this->key . '" href="">' . camila_get_translation('camila.form.checkall') . '</a> ' . camila_get_translation('camila.form.checkallseparator') . ' <a id="UncheckAll_' . $this->key . '" href="">' . camila_get_translation('camila.form.uncheckall') . '</a></div>');
         $form->add_userdefined($select_all);
         
-        $arr = unserialize($_COOKIE[$this->editcolumscookiename], ['allowed_classes' => false]);
-        
-        if (($_COOKIE[$this->editcolumscookiename] == '') || (count($arr) > 0 && ($arr[$b] == 'f' . $b))) {
-            $new_stmt .= $this->stmtfields[$a] . ',';
-            $count++;
-        }
+        // 'count', the hidden field below: 1 until a choice of columns has been saved
+        $count = ($_COOKIE[$this->editcolumscookiename] ?? '') == '' ? 1 : null;
         
         for ($a = 0; $a < $this->stmtnumoffields; $a++) {
             $b = $a + 1;
             
-            if (is_array($_COOKIE[$this->editcolumscookiename]) && $_COOKIE[$this->editcolumscookiename] == '') {
+            if (is_array($_COOKIE[$this->editcolumscookiename] ?? '') && $_COOKIE[$this->editcolumscookiename] == '') {
                 if ((((isset($_REQUEST['f' . $b]) && $_REQUEST['f' . $b] == 'y')) || (in_array('f' . $b, $_REQUEST['camila_f'])) || ((isset($_REQUEST['camila_f' . $b]) && $_REQUEST['camila_f' . $b] == 'y'))))
                     $myCheckbox = new CHAW_checkbox('camila_f' . '[' . $b . ']', 'f' . $b, $this->map($this->stmtfields[$a]), HAW_SELECTED);
                 else
@@ -1664,9 +1664,9 @@ class report
                 
                 $myCheckbox->cols = 2;
             } else {
-                $arr = unserialize($_COOKIE[$this->editcolumscookiename], ['allowed_classes' => false]);
+                $arr = unserialize((string) ($_COOKIE[$this->editcolumscookiename] ?? ''), ['allowed_classes' => false]);
                 
-                if ($arr[$b] == 'f' . $b)
+                if (($arr[$b] ?? '') == 'f' . $b)
                     $myCheckbox = new CHAW_checkbox('camila_f' . '[' . $b . ']', 'f' . $b, $this->map($this->stmtfields[$a]), HAW_SELECTED);
                 else
                     $myCheckbox = new CHAW_checkbox('camila_f' . '[' . $b . ']', 'f' . $b, $this->map($this->stmtfields[$a]));

@@ -280,6 +280,9 @@ function camila_editBox(actualParent) {
 
 
 function camila_inline_editbox_init() {
+	// pages built from a new deck, such as error pages and preferences, come without jQuery
+	if (!window.jQuery || !jQuery.fn.editableform)
+		return;
 	$.fn.editableform.buttons = '<button type="submit" class="editable-submit">OK</button>'+
     '<button type="button" class="editable-cancel">Annulla</button>';
     tips = xGetElementsByClassName("cf_editText");

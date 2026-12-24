@@ -85,6 +85,8 @@ require_once(CAMILA_DIR . 'datagrid/form.class.php');
 
       var $caninsert = true;
       var $candelete = false;
+      var $canupdate;
+      var $formupdatelinktext = '';
       
       var $_data_inserted = false;
       var $_data_updated = false;
@@ -612,7 +614,7 @@ $(document).ready(function(){
 
           global $_CAMILA;
 
-          if ($this->selform == 0 || isset($_REQUEST['camila_delete']) || isset($_GET['camila_update']) || $_REQUEST[$this->table.'_sess_mode'] == 'update' || $_REQUEST[$this->table.'_sess_mode'] == 'insert') {
+          if ($this->selform == 0 || isset($_REQUEST['camila_delete']) || isset($_GET['camila_update']) || ($_REQUEST[$this->table.'_sess_mode'] ?? '') == 'update' || $_REQUEST[$this->table.'_sess_mode'] == 'insert') {
               if (!isset($_REQUEST['camila_popup']) && !$_CAMILA['page']->camila_exporting() && (isset ($_REQUEST['camila_returl']) && $_REQUEST['camila_returl'] != '') && (!is_object($this->validator) || count($this->validator->getErrors()) == 0)) {
 	              $text = new CHAW_text('');
 				  $text->set_br(2);
@@ -624,7 +626,7 @@ $(document).ready(function(){
 	          }
 
 
-			  if (isset($_GET['camila_update']) || $_REQUEST[$this->table.'_sess_mode'] == 'update') {
+			  if (isset($_GET['camila_update']) || ($_REQUEST[$this->table.'_sess_mode'] ?? '') == 'update') {
 				  if (property_exists($this, 'recordReadOnlyIfNotNullFields') && is_array($this->recordReadOnlyIfNotNullFields)) {
 					  if (!($_CAMILA['adm_user_group'] == CAMILA_ADM_USER_GROUP)) {
 						$ro = false;
@@ -662,7 +664,8 @@ $(document).ready(function(){
               $selformprocessed = $this->selform->process();
           elseif (isset($_REQUEST['camila_update']) || isset ($_REQUEST['camila_delete'])) {
 	          if( isset($_REQUEST['camila_update']) ) {
-                  $this->keyvalue = unserialize(stripslashes($_REQUEST['camila_update']), ['allowed_classes' => false]);
+                  // 'new' is not a serialized key: unserialize() gave false, with a notice
+                  $this->keyvalue = $_REQUEST['camila_update'] === 'new' ? false : unserialize(stripslashes($_REQUEST['camila_update']), ['allowed_classes' => false]);
                   $signed = $_REQUEST['camila_update'];
               } else {
                   $this->keyvalue = unserialize(stripslashes($_REQUEST['camila_delete']), ['allowed_classes' => false]);

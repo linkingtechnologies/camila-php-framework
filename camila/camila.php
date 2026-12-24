@@ -421,7 +421,7 @@ require_once('i18n.inc.php');
       $camila_show_trace = defined('CAMILA_SHOW_ERRORS') && CAMILA_SHOW_ERRORS;
 
       $_CAMILA['page'] = new CHAW_deck('Errore');
-      $_CAMILA['page']->use_simulator('css/skin0.css');
+      $_CAMILA['page']->use_simulator(CAMILA_CSS_DIR.'skin0.css');
       include(CAMILA_DIR . 'deck_settings.php');
 
       if ($err_text != '') {

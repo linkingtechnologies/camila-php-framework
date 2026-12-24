@@ -27,6 +27,7 @@
           global $_CAMILA;
 
           $mySelect = new CHAW_select($this->key);
+          $files = array();
 		  
 			if (is_dir($this->basedir)) {
 				$dir = $this->basedir;

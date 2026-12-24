@@ -1601,7 +1601,7 @@ class CHAW_text extends HAW_text
       //  printf("%s\n", HAW_specchar($this->text, $deck));
 
       //Camila Framework - New block START
-      $pieces = explode("\n", $this->text);
+      $pieces = explode("\n", (string) $this->text);
       $pcount=0;
       foreach ($pieces as $an_element)
       {
@@ -1698,6 +1698,11 @@ class CHAW_text extends HAW_text
 
 class CHAW_image extends HAW_image
 {
+
+  var $css_class;
+  var $id;
+  var $field;
+  var $metatype;
 
   function set_id($id) {
       $this->id = $id;

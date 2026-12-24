@@ -29,10 +29,12 @@ require_once(CAMILA_VENDOR_DIR . 'rospdf/pdf-php/src/Cezpdf.php');
 
       function create_page() {
 
+          $suffix = '';
+
           if (isset($_REQUEST['camila_page_orient']) && $_REQUEST['camila_page_orient'] == "o")
-              $this->pdf = new Cezpdf($_REQUEST['camila_page_dim'],'landscape');
+              $this->pdf = new Cezpdf($_REQUEST['camila_page_dim'] ?? '','landscape');
           else
-              $this->pdf = new Cezpdf($_REQUEST['camila_page_dim']);
+              $this->pdf = new Cezpdf($_REQUEST['camila_page_dim'] ?? '');
 
           //$this->pdf->addInfo('Creator',value);
           //$this->pdf->addInfo('Title',value);
@@ -192,7 +194,7 @@ require_once(CAMILA_VENDOR_DIR . 'rospdf/pdf-php/src/Cezpdf.php');
                           }
                           $options = Array('cols'=>$cols_attr,'xPos'=>'left','xOrientation'=>'right','width'=>$width);
                       }
-                      $this->pdf->ezTable($data,$cols,null,$options);
+                      $this->pdf->ezTable($data,$cols,'',$options);
                       break;
                   }
               }
@@ -211,16 +213,6 @@ require_once(CAMILA_VENDOR_DIR . 'rospdf/pdf-php/src/Cezpdf.php');
           $smallsize = 2 * CAMILA_RTF_FONT_SMALL;
           $prefix = '';
           $suffix = '';
-
-          if ($text->attrib & HAW_TEXTFORMAT_SMALL) {
-//              $prefix .= "\\fs" . $smallsize;
-//              $suffix .= "\\fs" . $size;
-          }
-
-          if ($text->attrib & HAW_TEXTFORMAT_BIG) {
-//              $prefix .= "\\fs" . $bigsize;
-//              $suffix .= "\\fs" . $size;
-          }
 
 //          if ($text->attrib & HAW_TEXTFORMAT_BOLD) {
 //              $prefix .= '<b>';
@@ -249,9 +241,11 @@ require_once(CAMILA_VENDOR_DIR . 'rospdf/pdf-php/src/Cezpdf.php');
 //          for ($ii = 1; $ii < $text->br; $ii++)
 //              $suffix .= "\n";
 
-            $this->textpending .= $this->pdf_html_from_text($text);
+          // a string, instead of a text element, only asks to write what is pending
+          if (is_object($text))
+              $this->textpending .= $this->pdf_html_from_text($text);
 
-          if ($text->br > 0 || $forceflush) {
+          if ($forceflush || $text->br > 0) {
               $this->pdf->ezText($this->textpending);
 
               $this->textpending = '';

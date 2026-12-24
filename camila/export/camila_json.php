@@ -28,10 +28,10 @@ function create_page()
 {
     global $_CAMILA;
 
-    $this->custom_properties = Array('camila_record_count'=>$_CAMILA['report_record_count'],'camila_last_page'=>$_CAMILA['report_last_page']);
+    $this->custom_properties = Array('camila_record_count'=>$_CAMILA['report_record_count'] ?? null,'camila_last_page'=>$_CAMILA['report_last_page'] ?? null);
 
 //    if ($_REQUEST['camila_response_handler'] != '')
-        $this->_gva_responseHandler = $_REQUEST['camila_response_handler'];
+        $this->_gva_responseHandler = $_REQUEST['camila_response_handler'] ?? null;
     parent::create_page();
 }
 

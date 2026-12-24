@@ -4988,6 +4988,7 @@ class HAW_radio
 */
 class HAW_checkbox
 {
+  var $label;
   var $name;
   var $value;
   var $state;

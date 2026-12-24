@@ -19,6 +19,8 @@
 
 
 class report_icon extends report_field {
+  var $imagepath = '';
+
     
   function __construct($field, $title)
   {

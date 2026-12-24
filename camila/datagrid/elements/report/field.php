@@ -76,7 +76,7 @@ class report_field {
       $ar = Array();
       $ar[0]=$myLink;
       if (/*isset($_REQUEST['f0']) && $_REQUEST['f0']*/ $orderby == $this->field) {
-          if ($_REQUEST['d']=='1' || $this->report->direction == 'desc')
+          if (($_REQUEST['d'] ?? '')=='1' || $this->report->direction == 'desc')
               $image = new CHAW_image(CAMILA_IMG_DIR.'wbmp/icon_sort_up.wbmp', CAMILA_IMG_DIR.'png/icon_sort_up.png', '^');
           else
               $image = new CHAW_image(CAMILA_IMG_DIR.'wbmp/icon_sort_down.wbmp', CAMILA_IMG_DIR.'png/icon_sort_down.png', 'v');

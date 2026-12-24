@@ -66,6 +66,7 @@ class form_static_listbox extends form_field {
         }
         else {
             //while( $tok = each($this->options) ) {
+			$value = '';
 			foreach ($this->options as $key => $val) {
 			$tok = [$key, $val];
 		//$mySelect->add_option($tok[1][1], $tok[1][0], $selected);

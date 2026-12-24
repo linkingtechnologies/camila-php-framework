@@ -19,10 +19,10 @@
 
 require_once(CAMILA_DIR.'ui.class.inc.php');
 
-if ($_CAMILA['user_preferences']['c_ff'] == '')
+if (($_CAMILA['user_preferences']['c_ff'] ?? '') == '')
     $_CAMILA['user_preferences']['c_ff'] = CAMILA_FACE;
 
-if ($_CAMILA['user_preferences']['c_tf'] == '')
+if (($_CAMILA['user_preferences']['c_tf'] ?? '') == '')
     $_CAMILA['user_preferences']['c_tf'] = CAMILA_TABLE_FACE;
 
 $_CAMILA['page']= new CHAW_deck();
@@ -69,10 +69,10 @@ $text = new CHAW_text('');
 $text->set_br(2);
 $myForm->add_text($text);
 
-if ($_CAMILA['user_preferences']['c_fs'] == '')
+if (($_CAMILA['user_preferences']['c_fs'] ?? '') == '')
     $_CAMILA['user_preferences']['c_fs'] = CAMILA_SIZE;
 
-if ($_CAMILA['user_preferences']['c_ts'] == '')
+if (($_CAMILA['user_preferences']['c_ts'] ?? '') == '')
     $_CAMILA['user_preferences']['c_ts'] = CAMILA_TABLE_SIZE;
 
 $text = new CHAW_text(camila_get_translation('camila.prefs.fontsize'));
@@ -121,7 +121,7 @@ $text->set_br(2);
 $myForm->add_text($text);
 
 
-if (!intval($_CAMILA['user_preferences']['c_rp']))
+if (!intval($_CAMILA['user_preferences']['c_rp'] ?? 0))
     $_CAMILA['user_preferences']['c_rp'] = CAMILA_REPORT_RPP;
 
 $myInput = new CHAW_input('camila_rows_per_page', $_CAMILA['user_preferences']['c_rp'], camila_get_translation('camila.prefs.tables.rowsperpage'));

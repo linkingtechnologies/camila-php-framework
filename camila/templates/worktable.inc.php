@@ -123,7 +123,7 @@ if (camila_form_in_update_mode('${table}')) {
 
     new form_textbox($form, 'id', camila_get_translation('camila.worktable.field.id'));
     if (is_object($form->fields['id'])) {
-        if ($_REQUEST['camila_update'] == 'new' && !isset($_REQUEST['camila_phpform_sent'])) {
+        if (($_REQUEST['camila_update'] ?? '') == 'new' && !isset($_REQUEST['camila_phpform_sent'])) {
             $_CAMILA['db_genid'] = $_CAMILA['db']->GenID(CAMILA_APPLICATION_PREFIX.'worktableseq', 100000);
             $form->fields['id']->defaultvalue = $_CAMILA['db_genid'];
         }
@@ -134,7 +134,7 @@ if (camila_form_in_update_mode('${table}')) {
 	new form_hidden($form, 'uuid', camila_get_translation('camila.worktable.field.uuid'));
 
 	if (defined('CAMILA_APPLICATION_UUID_ENABLED') && CAMILA_APPLICATION_UUID_ENABLED === true) {
-        if ($_REQUEST['camila_update'] == 'new' && !isset($_REQUEST['camila_phpform_sent'])) {
+        if (($_REQUEST['camila_update'] ?? '') == 'new' && !isset($_REQUEST['camila_phpform_sent'])) {
             $form->fields['uuid']->defaultvalue = camila_generate_uuid();
         }
 		if (is_object($form->fields['uuid'])) {
@@ -157,7 +157,7 @@ if (camila_form_in_update_mode('${table}')) {
 		
 	}
 	
-	if($_REQUEST['camila_update'] == 'new') {
+	if(($_REQUEST['camila_update'] ?? '') == 'new') {
 		if (isset($_GET['pid'])) {
 
 			$result = $_CAMILA['db']->Execute('select '.$_GET['pf'].' as value FROM ${table_prefix}'.$_GET['pt'].' WHERE id = ' . $_CAMILA['db']->qstr($_GET['pid']));
@@ -175,7 +175,7 @@ if (camila_form_in_update_mode('${table}')) {
 
 
 
-    if ($_REQUEST['camila_update'] != 'new' && !${is_parent}) {
+    if (($_REQUEST['camila_update'] ?? '') != 'new' && !${is_parent}) {
 
 		new form_datetime($form, 'created', camila_get_translation('camila.worktable.field.created'));
 		if (is_object($form->fields['created'])) $form->fields['created']->updatable = false;
@@ -223,7 +223,7 @@ if (camila_form_in_update_mode('${table}')) {
     
     $form->draw();
 	
-	if($_REQUEST['camila_update'] != 'new') {
+	if(($_REQUEST['camila_update'] ?? '') != 'new') {
 		${form_parent_buttons_script}
 	}
 

@@ -126,6 +126,7 @@ function camila_init(strings,splash,printmode)
         xAniOpac('camilasplash', 0, 3000, function(){xGetElementById('camilasplash').style.display = 'none';});
     }
 	
+    if (window.jQuery) {
 	    var scrollContainer = $(".table-responsive");
         //bind events
 //        $(".cf-table-arrow-left").click({direction: "prev"}, scrollContainer.scrollLeft());
@@ -140,6 +141,7 @@ $(".cf-table-arrow-right").click(function () {
   var leftPos = $('.table-responsive').scrollLeft();
   $(".table-responsive").animate({scrollLeft: leftPos + 200}, 800);
 });
+    }
 
 }
 
@@ -602,7 +604,10 @@ function xTableCursorRS(tblId, rowStyle, cellStyle, lockStyle) // object prototy
       for (r = _s.r; r <= _e.r; ++r) {
         for (c = _s.c; c <= _e.c; ++c) {
 
-          camila_selectedIds += xFirstChild(t.rows[r].cells[0]).id + ",";
+          // only the tables of a sheet have an element with the row key in the first cell
+          var first = xFirstChild(t.rows[r].cells[0]);
+          if (first)
+            camila_selectedIds += first.id + ",";
 
           xAddClass(t.rows[r].cells[c], lockStyle);
         }
