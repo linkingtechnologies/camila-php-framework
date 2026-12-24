@@ -143,3 +143,93 @@ CODE);
     same(1, $response->json()['imported'], 'imported: ' . $response->body);
     same('1980-03-21', substr((string) $app->value("SELECT note FROM {$sheet['table']}"), 0, 10), 'the date');
 });
+
+// a cell left empty is NULL however the row arrives, as the form and the API write it
+test('import: a cell left empty stays empty, and a decimal keeps its comma', function (TestApp $app) {
+    $r = run_in_app($app, <<<'CODE'
+require_once CAMILA_DIR . 'app.class.inc.php';
+require_once CAMILA_DIR . 'db/import.inc.php';
+require_once CAMILA_DIR . 'worktable.class.inc.php';
+use PhpOffice\PhpSpreadsheet\IOFactory;
+
+$db = $_CAMILA['db'];
+$_CAMILA['worktable_configurator_force_lang'] = 'it';
+$dir = __DIR__ . '/var/import-empty';
+mkdir("$dir/xls/it", 0700, true);
+// a sheet with a number, a decimal, a date and a date with a time after its name
+$book = IOFactory::load(__DIR__ . '/../../tests/fixture/01_Rubrica.xlsx');
+$conf = $book->getSheet(1);
+$conf->setCellValue('B18', 'TIPI');
+foreach (array('C4' => 'Numero Intero', 'D4' => 'Numero Decimale', 'E4' => 'Data', 'F4' => 'Data e ora',
+    'B14' => null, 'B15' => null, 'F14' => null, 'F15' => null) as $cell => $value) {
+    $conf->setCellValue($cell, $value);
+}
+IOFactory::createWriter($book, 'Xls')->save("$dir/xls/it/75_types.xls");
+$a = new CamilaApp();
+$a->db = $db;
+$a->lang = 'it';
+$a->resetWorkTables($dir);
+
+$db->SetFetchMode(ADODB_FETCH_ASSOC);
+$sheet = $db->Execute('select id, tablename from ' . CAMILA_TABLE_WORKT . ' where filename=' . $db->qstr('75_types.xls'))->fields;
+$columns = array_slice($db->GetAll('select name, col_name from ' . CAMILA_TABLE_WORKC
+    . ' where wt_id=' . $db->qstr($sheet['id']) . ' order by sequence'), 0, 6);
+$names = array_column($columns, 'name');
+$cols = array_column($columns, 'col_name');   // name, integer, decimal, date, date and time, text
+
+$_CAMILA['user'] = 'admin1';
+$_CAMILA['user_name'] = $_CAMILA['user_surname'] = '';
+$r = array('table' => $sheet['tablename'], 'id' => $sheet['id'], 'columns' => $cols);
+
+$rows = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+$rows->getActiveSheet()->fromArray(array($names, array('xlsx-empty', null, null, null, null, null)));
+$rows->getActiveSheet()->fromArray(array('xlsx-values', 0, '1.234,5', null, null, 'x'), null, 'A3', true);
+IOFactory::createWriter($rows, 'Xlsx')->save(__DIR__ . '/var/empty.xlsx');
+$configurator = new configurator();
+$configurator->db = $db;
+$r['xlsx'] = $configurator->importXlsData($sheet['id'], __DIR__ . '/var/empty.xlsx', 'empty.xlsx', 0);
+
+file_put_contents(__DIR__ . '/var/empty.csv', 'id,' . implode(',', $cols) . "\r\n"
+    . "900,csv-empty,,,,,\r\n"
+    . "901,csv-values,0,\"1,5\",,,x\r\n");
+$r['csv'] = CSV_import(__DIR__ . '/var/empty.csv', $sheet['tablename'], $db);
+
+$wt = new CamilaWorkTable();
+$wt->db = $db;
+$r['program'] = $wt->insertRow('TIPI', 'it', $names, array('program-empty', '', '', '', '', '')) !== false;
+echo "\nRESULT ", json_encode($r), "\n";
+CODE);
+    list($name, $int, $decimal, $date, $time, $text) = $r['columns'];
+    $saved = array();
+    foreach ($app->sql("SELECT $name AS n, $int AS i, $decimal AS f, $date AS d, $time AS t, $text AS s FROM {$r['table']}") as $row) {
+        $name = strtolower(array_shift($row));
+        // 0 and 1.5 are the same numbers however the driver returns them
+        foreach (array('i', 'f') as $column) {
+            if (is_numeric($row[$column])) {
+                $row[$column] = (float) $row[$column];
+            }
+        }
+        $saved[$name] = array_values($row);
+    }
+    ksort($saved);
+    $empty = array(null, null, null, null, null);
+    same(array(
+        'csv-empty' => $empty,
+        'csv-values' => array(0.0, 1.5, null, null, 'x'),
+        'program-empty' => $empty,
+        'xlsx-empty' => $empty,
+        'xlsx-values' => array(0.0, 1234.5, null, null, 'x'),
+    ), $saved, 'saved, ' . json_encode($r));
+
+    // the list and the form of a row whose decimal is empty open without warnings
+    copy("{$app->dir}/cf_worktable1.php", "{$app->dir}/cf_worktable{$r['id']}.php");
+    $admin = $app->login('admin1');
+    $list = $admin->get("cf_worktable{$r['id']}.php")->body;
+    preg_match_all('#href=["\']([^"\']*camila_update=[^"\']*)#', $list, $links);
+    check(count($links[1]) > 1, 'no link to edit a row');
+    foreach ($links[1] as $link) {
+        if (!str_contains($link, 'camila_update=new')) {
+            same(200, $admin->get(html_entity_decode($link))->status, $link);
+        }
+    }
+});

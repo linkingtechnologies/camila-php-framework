@@ -266,8 +266,11 @@ class report
 
             if ($_REQUEST['camila_w' . $count . 'c'] == 'gby') {
                 
-                $this->gbyconditions[]     = substr($_REQUEST['camila_w' . $count . 'f'], 3);
-                $this->gbyconditionpresent = true;
+                $gby = substr($_REQUEST['camila_w' . $count . 'f'], 3);
+                if ($this->is_column_name($gby)) {
+                    $this->gbyconditions[]     = $gby;
+                    $this->gbyconditionpresent = true;
+                }
             }
             
             $count++;
@@ -353,7 +356,7 @@ class report
 		while (isset($_REQUEST['camila_w' . $count . 'f']) || isset($_REQUEST['camila_w' . $count . 'f'])) {
             //if ($_REQUEST['camila_w' . $count . 'f'] != '-' && $_REQUEST['camila_w' . $count . "v"] != "-") {
                 //echo $_REQUEST['camila_w' . $count . 'c'];
-                if ($_REQUEST['camila_w' . $count . 'c'] == 'gby') {
+                if ($_REQUEST['camila_w' . $count . 'c'] == 'gby' && $this->is_column_name(substr($_REQUEST['camila_w' . $count . 'f'], 3))) {
 					$this->isThereGroupBy = true;
 					$this->isThereGroupByOrder = substr($_REQUEST['camila_w' . $count . 'f'],3);
                 }
@@ -433,11 +436,10 @@ class report
                 $oby = $_REQUEST['camila_f0'];
             //$dict = NewDataDictionary($_CAMILA['db']);
             //$this->orderby = $dict->NameQuote($oby);
-            $this->orderby = $oby;
-            
-            
             if ($this->order_mapping != null && (array_key_exists($oby, $this->order_mapping)))
                 $this->orderby = /*$_CAMILA['db']->Quote(*/ $this->order_mapping[$oby] /*)*/ ;
+            elseif ($this->is_column_name($oby))
+                $this->orderby = $oby;
         }
         $count = 1;
         $where = '';
@@ -452,96 +454,20 @@ class report
                     $this->condappurl .= '&camila_w' . $count . "w=" . $_REQUEST['camila_w' . $count . "w"];
                 
                 if ($_REQUEST['camila_w' . $count . 'c'] != 'gby') {
-                    if ($count > 1)
-                        $where .= ' ' . $_REQUEST['camila_w' . $count . 'w'] . ' ';
-                    
-                    $type = '';
-                    
-                    $field = $_REQUEST['camila_w' . $count . 'f'];
-                    if (substr($field, 0, 1) == '_' && substr($field, 2, 1) == '_') {
-                        $field = (substr($_REQUEST['camila_w' . $count . 'f'], 3));
-                        $type  = substr($_REQUEST['camila_w' . $count . 'f'], 1, 1);
+                    if ($where != '') {
+                        $connector = strtolower((string) ($_REQUEST['camila_w' . $count . 'w'] ?? ''));
+                        $where .= $connector === 'or' ? ' or ' : ' and ';
                     }
-                    
+
+                    $field = (string) $_REQUEST['camila_w' . $count . 'f'];
+                    // "_D_name": the letter is the type the page announced
+                    if (substr($field, 0, 1) == '_' && substr($field, 2, 1) == '_')
+                        $field = substr($field, 3);
+
                     if (strpos($field, '__') !== false)
                         $field = substr($field, 0, strpos($field, '__')) . '.' . substr($field, strpos($field, '__') + 2);
-                    
-                    $value = $_REQUEST['camila_w' . $count . 'v'];
-                    if ($type == 'D' && strlen($value) == 10) {
-                        $mm    = substr($value, (int) camila_get_translation('camila.dateformat.monthpos'), 2);
-                        $dd    = substr($value, (int) camila_get_translation('camila.dateformat.daypos'), 2);
-                        $yyyy  = substr($value, (int) camila_get_translation('camila.dateformat.yearpos'), 4);
-                        $value = date('Y-m-d', mktime(0, 0, 0, $mm, $dd, $yyyy));
-                    }
-                    
-                    if ($type == 'T' && strlen($value) == 10) {
-                        $mm    = substr($value, (int) camila_get_translation('camila.dateformat.monthpos'), 2);
-                        $dd    = substr($value, (int) camila_get_translation('camila.dateformat.daypos'), 2);
-                        $yyyy  = substr($value, (int) camila_get_translation('camila.dateformat.yearpos'), 4);
-                        $value = date('Ymd', mktime(0, 0, 0, $mm, $dd, $yyyy));
-                    }
-                    
-                    $cond = $_REQUEST['camila_w' . $count . 'c'];
-                    
-                    if ($cond == 'eq')
-                        $where .= '(UPPER(' . $field . ')';
-                    elseif (substr($cond, 0, 8) == 'cf_bool_')
-                        $where .= '(' . substr($cond, 0, -2);
-                    else
-                        $where .= '(' . $field;
-                    
-                    $cond = $_REQUEST['camila_w' . $count . 'c'];
-                    
-                    if (substr($cond, 0, 8) == 'cf_bool_') {
-                        $where .= '=';
-                        $value = substr($cond, -1);
-                    }
-                    
-					$likeOp = 'LIKE';
-					if ($_CAMILA['db']->databaseType == 'postgres9') {
-						$likeOp = 'ILIKE';
-					}
-	
-                    if ($cond == 'let')
-                        $where .= '<=';
-                    if ($cond == 'get')
-                        $where .= '>=';
-                    if ($cond == 'lt')
-                        $where .= '<';
-                    if ($cond == 'gt')
-                        $where .= '>';
-                    if ($cond == 'eq')
-                        $where .= '=';
-                    if ($cond == 'neq')
-                        $where .= '<>';
-                    if ($cond == 'like')
-                        $where .= ' '.$likeOp.' ';
-                    if ($cond == 'notlike')
-                        $where .= ' NOT '.$likeOp.' ';
-                    if ($cond == 'empty') {
-						if ($type == 'D' || $type == 'T') {
-							$where .= ' IS NULL';
-						} else {
-							$where .= ' IS NULL or ' . $field . ' = ' . $_CAMILA['db']->qstr('');
-						}
-					}
-                    
-					if ($cond == 'notempty') {
-						if ($type == 'D' || $type == 'T') {
-							$where .= ' IS NOT NULL';
-						} else {
-							$where .= ' IS NOT NULL and ' . $field . ' <> ' . $_CAMILA['db']->qstr('');
-						}
-					}
-                    if ($cond != 'empty' && $cond != 'notempty') {
-                        if ($cond == 'like' || $cond == 'notlike')
-                            $where .= $_CAMILA['db']->qstr('%' . $value . '%');
-                        elseif ($cond == 'eq')
-                            $where .= 'UPPER(' . $_CAMILA['db']->qstr($value) . ')';
-                        else
-                            $where .= $_CAMILA['db']->qstr($value);
-                    }
-                    $where .= ')';
+
+                    $where .= $this->filter_condition($field, (string) $_REQUEST['camila_w' . $count . 'c'], (string) $_REQUEST['camila_w' . $count . 'v']);
                 }
             }
 			//echo $where;
@@ -551,7 +477,7 @@ class report
         $this->filternum = $count - 1;
         
         if ($where != '')
-            $this->condition = $where;
+            $this->condition = '(' . $where . ')';
         
         $this->urlappend .= $this->condappurl . '&mt=' . ($_REQUEST['mt'] ?? '');
         
@@ -611,6 +537,143 @@ class report
         
     }
     
+    // a column as a filter may write it: "name" or "table.name"
+    function is_column_name($name)
+    {
+        return $name === 'count(*)' || preg_match('/^[\p{L}_][\p{L}\p{N}_]*(\.[\p{L}_][\p{L}\p{N}_]*)?$/u', (string) $name) === 1;
+    }
+
+    // The SQL of one condition of the filters. $field, $cond and $value come from the address of
+    // the page: what is not recognized matches no row.
+    function filter_condition($field, $cond, $value)
+    {
+        global $_CAMILA;
+        $db = $_CAMILA['db'];
+
+        if (preg_match('/^(cf_bool_[A-Za-z0-9_]+)_([yn])$/', $cond, $bool))
+            return '(' . $bool[1] . '=' . $db->qstr($bool[2]) . ')';
+
+        if (!$this->is_column_name($field))
+            return '(1=0)';
+
+        // An empty cell is NULL when the form or the API wrote it, '' when an import or a plugin
+        // did: the two are one thing. Measured as text, because to MySQL the number 0 is equal to ''
+        $asText = strpos($db->databaseType, 'postgres') === 0 ? 'TEXT' : 'CHAR';
+        $filled = "($field IS NOT NULL AND LENGTH(CAST($field AS $asText)) > 0)";
+        if ($cond == 'empty' || ($cond == 'eq' && $value === ''))
+            return "(NOT $filled)";
+        if ($cond == 'notempty' || ($cond == 'neq' && $value === ''))
+            return $filled;
+
+        $operators = array('eq' => '=', 'neq' => '<>', 'lt' => '<', 'let' => '<=', 'gt' => '>', 'get' => '>=');
+        if (!isset($operators[$cond]) && $cond != 'like' && $cond != 'notlike')
+            return '(1=0)';
+
+        // a date is compared as a whole day, or minute: from $from included to $to excluded
+        if (isset($operators[$cond]) && ($dates = $this->filter_date_parts($value)) !== null
+            && ($type = $this->filter_column_type($field)) != '') {
+            list($from, $to) = $this->filter_date_range($dates, $type);
+            $from = $db->qstr($from);
+            $to = $db->qstr($to);
+            $ranges = array(
+                'eq' => "($field >= $from AND $field < $to)",
+                'neq' => "($field IS NULL OR $field < $from OR $field >= $to)",
+                'lt' => "($filled AND $field < $from)",
+                'let' => "($filled AND $field < $to)",
+                'gt' => "($filled AND $field >= $to)",
+                'get' => "($filled AND $field >= $from)",
+            );
+            return $ranges[$cond];
+        }
+
+        // SQLite and GrugletDB change the case of ASCII letters only: "città" and "CITTÀ" are
+        // looked for in both forms
+        $accented = preg_match('/[^\x00-\x7F]/', $value) === 1;
+
+        if ($cond == 'like' || $cond == 'notlike') {
+            // every cell contains no text at all, an empty one too
+            if ($value === '')
+                return $cond == 'like' ? '(1=1)' : '(1=0)';
+            $likeOp = $db->databaseType == 'postgres9' ? 'ILIKE' : 'LIKE';
+            $forms = $accented ? array(mb_strtolower($value, 'UTF-8'), mb_strtoupper($value, 'UTF-8')) : array($value);
+            $likes = array();
+            foreach ($forms as $form) {
+                // "%" and "_" are searched as they are written
+                $pattern = '%' . str_replace(array('!', '%', '_'), array('!!', '!%', '!_'), $form) . '%';
+                $likes[] = "$field $likeOp " . $db->qstr($pattern) . " ESCAPE '!'";
+            }
+            $match = '(' . implode(' OR ', $likes) . ')';
+            // a cell never filled in does not contain the text
+            return $cond == 'like' ? $match : "($field IS NULL OR NOT $match)";
+        }
+
+        if ($cond == 'eq' || $cond == 'neq') {
+            $forms = array('UPPER(' . $db->qstr($value) . ')');
+            if ($accented) {
+                $forms[] = 'UPPER(' . $db->qstr(mb_strtolower($value, 'UTF-8')) . ')';
+                $forms[] = $db->qstr(mb_strtoupper($value, 'UTF-8'));
+            }
+            $match = "UPPER($field) IN (" . implode(', ', $forms) . ')';
+            // a decimal column holding 2 is written "2.0" as text
+            if (is_numeric($value))
+                $match = "$field = " . $db->qstr($value) . " OR $match";
+            return $cond == 'eq' ? "($match)" : "($field IS NULL OR NOT ($match))";
+        }
+
+        // an empty cell is neither before nor after a value
+        return "($filled AND $field " . $operators[$cond] . ' ' . $db->qstr($value) . ')';
+    }
+
+    // 'D' or 'T' for a column holding a date, or a date and time. Asked to the database: the type
+    // written in the address depends on who built it, and on SQLite every column is announced as text
+    function filter_column_type($field)
+    {
+        global $_CAMILA;
+        $parts = explode('.', $field);
+        $column = strtoupper(array_pop($parts));
+        foreach ($parts ? array($parts[0]) : (array) $this->tables as $table) {
+            $columns = $_CAMILA['db']->MetaColumns($table);
+            if (isset($columns[$column])) {
+                $type = strtoupper($columns[$column]->type);
+                if (strpos($type, 'TIMESTAMP') !== false || strpos($type, 'DATETIME') !== false)
+                    return 'T';
+                return strpos($type, 'DATE') === 0 ? 'D' : '';
+            }
+        }
+        return '';
+    }
+
+    // year, month, day and, if written, hours, minutes and seconds of a value that is a date, in
+    // the format of the application or as yyyy-mm-dd; null otherwise
+    function filter_date_parts($value)
+    {
+        if (!preg_match('/^\s*([0-9\/.\-]{10})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?\s*$/', $value, $m))
+            return null;
+        $date = $m[1];
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $iso)) {
+            list(, $year, $month, $day) = $iso;
+        } else {
+            $year  = substr($date, (int) camila_get_translation('camila.dateformat.yearpos'), 4);
+            $month = substr($date, (int) camila_get_translation('camila.dateformat.monthpos'), 2);
+            $day   = substr($date, (int) camila_get_translation('camila.dateformat.daypos'), 2);
+        }
+        if (!ctype_digit($year . $month . $day) || !checkdate((int) $month, (int) $day, (int) $year))
+            return null;
+        return array((int) $year, (int) $month, (int) $day, $m[2] ?? null, $m[3] ?? null, $m[4] ?? null);
+    }
+
+    // where the period of those parts begins and where the next one does, as the column stores them
+    function filter_date_range($parts, $type)
+    {
+        list($year, $month, $day, $hour, $minute, $second) = $parts;
+        $from = new DateTime('now', new DateTimeZone('UTC'));
+        $from->setDate($year, $month, $day)->setTime((int) $hour, (int) $minute, (int) $second);
+        $to = clone $from;
+        $to->modify($type == 'D' || $hour === null ? '+1 day' : ($second === null ? '+1 minute' : '+1 second'));
+        $format = $type == 'D' ? 'Y-m-d' : 'Y-m-d H:i:s';
+        return array($from->format($format), $to->format($format));
+    }
+
     function process()
     {
         if (!$this->drawnavigationbox || isset($_REQUEST['camila_xml2pdf'])) {
@@ -1375,7 +1438,7 @@ class report
             $condstring   = camila_get_translation('camila.report.condstring') . $addfilterconds;
             
             for ($i = 1; $i <= $this->filternum; $i++) {
-                $val = null;
+                $val = '';
                 if ($i == $this->filternum)
                     $val = 'ignore';
                 if ($i > 1)
@@ -1410,9 +1473,9 @@ class report
 					$fieldtitle = $fields_array['_C_'.substr($fieldname,3)] ?? '';
                 if (($_REQUEST['camila_w' . $i . 'f'] ?? '') != '') {
                     if (substr($_REQUEST['camila_w' . $i . 'c'], 0, 8) != 'cf_bool_')
-                        $filterstring .= '"' . $fieldtitle . '" ' . $form->fields['w' . $i . 'c']->options2[$_REQUEST['camila_w' . $i . 'c']];
+                        $filterstring .= '"' . $fieldtitle . '" ' . ($form->fields['w' . $i . 'c']->options2[$_REQUEST['camila_w' . $i . 'c']] ?? '');
                     else
-                        $filterstring .= $form->fields['w' . $i . 'c']->options2[$_REQUEST['camila_w' . $i . 'c']];
+                        $filterstring .= $form->fields['w' . $i . 'c']->options2[$_REQUEST['camila_w' . $i . 'c']] ?? '';
                 }
 
                 if (($_REQUEST['camila_w' . $i . 'v'] ?? '') != '' && substr($_REQUEST['camila_w' . $i . 'c'] ?? '', 0, 8) != 'cf_bool_')
@@ -1568,7 +1631,7 @@ class report
 		$_CAMILA['page']->camila_worktable_filter_values = Array();
 
 		for ($i = 1; $i <= $this->filternum; $i++) {
-			$val = null;
+			$val = '';
 			if ($i == $this->filternum)
 				$val = 'ignore';
 			//if ($i > 1)
@@ -1593,7 +1656,7 @@ class report
 			//}
 
 			if ($i > 1)
-				$filterstring .= ' ' . camila_get_translation('camila.report.' . $_REQUEST['camila_w' . $i . 'w']) . ' ';
+				$filterstring .= ' ' . camila_get_translation('camila.report.' . (strtolower($_REQUEST['camila_w' . $i . 'w'] ?? '') === 'or' ? 'or' : 'and')) . ' ';
 			//echo $_REQUEST['camila_w' . $i . 'f'];
 			//print_r($fields_array);
 			$fieldname = $_REQUEST['camila_w' . $i . 'f'] ?? '';
@@ -1602,10 +1665,8 @@ class report
 			if ($fieldtitle=='')
 				$fieldtitle = $fields_array['_C_'.substr($fieldname,3)] ?? '';
 			if (($_REQUEST['camila_w' . $i . 'f'] ?? '') != '') {
-				if (substr($_REQUEST['camila_w' . $i . 'c'], 0, 8) != 'cf_bool_')
+				if (preg_match('/^(like|notlike|eq|neq|lt|let|gt|get|empty|notempty|gby)$/', $_REQUEST['camila_w' . $i . 'c'] ?? ''))
 					$filterstring .= '"' . $fieldtitle . '" ' . camila_get_translation('camila.report.condstring.'.$_REQUEST['camila_w' . $i . 'c']);
-				else
-					$filterstring .= camila_get_translation('camila.report.condstring.'.$_REQUEST['camila_w' . $i . 'c']);
 			}
 
 			if (($_REQUEST['camila_w' . $i . 'v'] ?? '') != '' && substr($_REQUEST['camila_w' . $i . 'c'] ?? '', 0, 8) != 'cf_bool_')

@@ -250,6 +250,16 @@ function camila_configurator_template_fieldname_table(&$field, &$row, $fields)
 }
 
 
+// A number written with a comma for the decimals, "1,5" or "1.234,5", as the database takes it;
+// any other value as it is. A point alone is left to mean the decimals: "45.123" may be a latitude
+function camila_import_number($value)
+{
+    if (is_string($value) && camila_get_translation('camila.decimal.separator') == ','
+        && preg_match('/^\s*[+-]?(\d+|\d{1,3}(\.\d{3})+),\d+\s*$/', $value))
+        return str_replace(array('.', ','), array('', '.'), trim($value));
+    return $value;
+}
+
 #[\AllowDynamicProperties]
 class configurator
 {
@@ -2263,6 +2273,9 @@ class configurator
                             $record[$worktableColName] = $data->text($i, $k2 + 1, $sheetnum);
                         }
 
+                        if ($types[$k] == 'float')
+                            $record[$worktableColName] = camila_import_number($record[$worktableColName]);
+
                         if ($defVals[$k] != '' && $record[$worktableColName] == '')
                             $record[$worktableColName] = camila_parse_default_expression($defVals[$k], '_camila_seq_num_', true);
 
@@ -2281,6 +2294,9 @@ class configurator
             }
 
             if (!$emptyrow) {
+                // an empty cell is not written, so it stays NULL as with the form and the API:
+                // given an empty number, the database library writes 0
+                $record = array_filter($record, function ($v) { return $v !== '' && $v !== null; });
                 $now   = $_CAMILA['db']->BindTimeStamp(gmdate("Y-m-d H:i:s", time()));
                 $rowId = $nextId !== null ? $nextId++ : $_CAMILA['db']->GenID($sequence, 100000);
 

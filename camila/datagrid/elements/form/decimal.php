@@ -34,7 +34,7 @@
       {
 	      parent::draw($form);
 	      
-	      $value = str_replace('.',camila_get_translation('camila.decimal.separator'), $this->value);
+	      $value = str_replace('.',camila_get_translation('camila.decimal.separator'), $this->value ?? '');
 
           if ($this->updatable) {
 	          $myInput = new CHAW_input($this->key, $value, $this->title . $this->labelseparator);

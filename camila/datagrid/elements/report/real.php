@@ -27,7 +27,7 @@ class report_real extends report_field {
 
   function draw(&$row, &$fields, $readOnly = false)
   {
-    $this->value = str_replace('.',camila_get_translation('camila.decimal.separator'), $this->value);
+    $this->value = str_replace('.',camila_get_translation('camila.decimal.separator'), $this->value ?? '');
     parent::draw($row, $fields, $readOnly);
   }
 

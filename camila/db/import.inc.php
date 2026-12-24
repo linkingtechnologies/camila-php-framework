@@ -77,6 +77,18 @@ function CSV_import($file, $table, $db) {
         $d = 0;//camila_get_translation('camila.dateformat.daypos');
         $y = 6;//camila_get_translation('camila.dateformat.yearpos');
 
+        // In a sheet an empty cell stays NULL and a decimal may have a comma; the system tables
+        // take what the file says
+        $isSheet = defined('CAMILA_TABLE_WORKP')
+            && preg_match('/^' . preg_quote(CAMILA_TABLE_WORKP, '/') . '\d+$/', $table);
+        $decimals = array();
+        if ($isSheet) {
+            foreach ($db->MetaColumns($table) as $column) {
+                if (preg_match('/FLOAT|DOUBLE|REAL|DECIMAL|NUMERIC/i', $column->type))
+                    $decimals[strtolower($column->name)] = true;
+            }
+        }
+
 		$db->beginTrans();
 		
         while ($arr_data = camila_csv_row($handle, $skipped)){
@@ -84,11 +96,15 @@ function CSV_import($file, $table, $db) {
             $count = 0;
 
             foreach ($header as $value) {
+                if ($isSheet && ($arr_data[$count] ?? '') === '') {
+                    $count++;
+                    continue;
+                }
                 if (($metatypes[$value] ?? '') == 'D') {
                     if ($arr_data[$count] != '')
                          $record[$value] = $db->BindDate(substr($arr_data[$count],$y,4).'-'.substr($arr_data[$count],$m,2).'-'.substr($arr_data[$count],$d,2));
                 } else 
-                    $record[$value] = $arr_data[$count];
+                    $record[$value] = isset($decimals[strtolower($value)]) ? camila_import_number($arr_data[$count]) : $arr_data[$count];
                 $count++;
             }
 
