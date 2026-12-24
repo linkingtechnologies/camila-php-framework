@@ -54,7 +54,7 @@ function addTimelineSection(array $events, string $commonIcon = 'ri-calendar-lin
 
 	// Load RemixIcon and start Bulma section/container
 	$_CAMILA['page']->add_raw(new HAW_raw(HAW_HTML, '
-	<link href="https://cdn.jsdelivr.net/npm/remixicon/fonts/remixicon.css" rel="stylesheet">
+	<link href="' . CAMILA_LIB_DIR . 'remixicon/fonts/remixicon.css" rel="stylesheet">
 	<section class="section">
 	  <div class="container">
 	    <div class="timeline is-small">
@@ -512,7 +512,7 @@ function addTimelineSection(array $events, string $commonIcon = 'ri-calendar-lin
 			// kept outside #nav: legacy xWalkUL(xFirstChild(#nav), ...) in camila.js
 			// assumes #nav's first child is the tabs <ul> itself.
 			$navOpen .= '<div class="camila-hometabs-toggle-row">';
-			$navOpen .= '<a role="button" class="navbar-burger camila-hometabs-burger" data-target="camilaHomeMenuTabs" aria-label="menu" aria-expanded="false"><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span></a>';
+			$navOpen .= '<a role="button" class="navbar-burger camila-hometabs-burger" data-target="camilaHomeMenuTabs" aria-label="menu" aria-expanded="false"><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span></a>';
 			if ($activeTitle != '') {
 				$navOpen .= '<span class="camila-active-tab-label">'.$activeTitle.'</span>';
 			}

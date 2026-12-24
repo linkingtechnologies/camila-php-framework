@@ -31,7 +31,7 @@ Each package keeps its own licence file. `composer licenses` prints the list wit
 | lit-html | `camila/js/lit-html/` | 2017 Google LLC | BSD 3-Clause (`licenses/BSD-3-Clause.txt`) |
 | Leaflet 1.9.4, with its images | `camila/js/leaflet/` | 2010-2023 Volodymyr Agafonkin, 2010-2011 CloudMade | BSD 2-Clause (`camila/js/leaflet/LICENSE`) |
 | jsQR | `camila/js/jsQR/` | cozmo, https://github.com/cozmo/jsQR | Apache-2.0 (`licenses/Apache-2.0.txt`) |
-| Bulma 1.0.2 | `lib/bulma/` | Jeremy Thomas, https://bulma.io | MIT (`licenses/MIT.txt`) |
+| Bulma 1.0.4 | `lib/bulma/` | Jeremy Thomas, https://bulma.io | MIT (`licenses/MIT.txt`) |
 | flatpickr 4.6.13 | `lib/flatpickr/` | Gregory Petrosyan | MIT (`licenses/MIT.txt`) |
 
 ## Fonts and icons
@@ -39,7 +39,7 @@ Each package keeps its own licence file. `composer licenses` prints the list wit
 | Asset | Where | Copyright | Licence |
 |---|---|---|---|
 | DejaVu Sans | `camila/fonts/` | Bitstream, Tavmjong Bah; DejaVu changes in the public domain | `camila/fonts/DejaVuinfo.txt` |
-| Remix Icon 4.6.0 | `lib/remixicon/` | RemixIcon.com | Apache-2.0 (`licenses/Apache-2.0.txt`) |
+| Remix Icon 4.8.0 | `lib/remixicon/` | RemixIcon.com | Apache-2.0 (`licenses/Apache-2.0.txt`) |
 | Silk icons | `camila/images/png/`, see below | Mark James, http://www.famfamfam.com/lab/icons/silk/ | [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/) |
 
 Silk icons, recognised by their file names: `accept`, `add`, `application_icon`, `bullet_add`,
