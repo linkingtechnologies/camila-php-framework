@@ -109,3 +109,4 @@ php cli.php generate-plugin-docs <id> <lang>
 
 Camila PHP Framework is free software released under the **GNU General Public License v3** (or later).
 See the `LICENSE` file for details.
+Third-party code and assets are listed in `THIRD-PARTY.md`.

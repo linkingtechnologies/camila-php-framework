@@ -78,3 +78,21 @@ $table->process();
 echo "\nRESULT []\n";
 CODE);
 });
+
+// a plugin builds a report on a query of its own, with no key and no mapping of values
+test('pdf: a report without keys draws its rows with no PHP warning', function (TestApp $app) {
+    run_in_app($app, <<<'CODE'
+$_CAMILA['user_visibility_type'] = '';
+$table = CAMILA_TABLE_WORKP . '1';
+$_CAMILA['db']->Execute("INSERT INTO $table (id) VALUES (1)");
+$_CAMILA['page'] = new CHAW_deck('Rows');
+$_REQUEST['dashboard'] = 'home';
+$_CAMILA['page_url'] = 'index.php?dashboard=home';
+$report = new report("select id from $table", 'Rows', 'id');
+$report->drawfilterbox = false;
+$report->drawapplytemplate = false;
+$report->process();
+$report->draw();
+echo "\nRESULT []\n";
+CODE);
+});

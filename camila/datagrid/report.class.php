@@ -147,7 +147,7 @@ class report
     var $additional_links_images;
 	var $additional_links_css_classes;
     var $filternum = 0;
-    var $keys;
+    var $keys = array();
     var $canupdate;
     var $candelete;
     var $tables;
@@ -157,6 +157,7 @@ class report
     
     var $table;
     var $mappingseparator = '#';
+    var $mapping = '';
     var $drawfilterbox = true;
     var $drawnavigationbox = true;
     var $defaultfields;
