@@ -180,7 +180,7 @@ if (basename($_SERVER['PHP_SELF']) == 'cf_api.php' || basename($_SERVER['SCRIPT_
 			'cf_bool_is_selected',
 			'cf_bool_is_special',
 		];
-		return !in_array($columnName, $excluded);
+		return !in_array($columnName, $excluded) && !str_starts_with($columnName, \CamilaWorkTable::REMOVED_COLUMN);
 	};
 	$conf['mapping'] = $mapping;
 	$conf['controllers'] = 'records,openapi,status,columns';

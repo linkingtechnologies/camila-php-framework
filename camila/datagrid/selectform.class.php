@@ -78,6 +78,13 @@ class selectform {
   var $value;     // selected value, same order from keys (array)
 
   var $formupdatelinktext;
+  var $orderdirection;
+  var $candelete;
+  var $caninsert;
+  var $additional_links;
+  var $mapping;
+  var $drawfilterbox;
+  var $drawnavigationbox;
 
   var $whereclause;
 

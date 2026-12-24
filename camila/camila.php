@@ -586,7 +586,7 @@ function camila_worktable_get_schema_type($type)
 function camila_worktable_get_col_name($wt_id, $name)
 {
     global $_CAMILA;
-    $result = $_CAMILA['db']->Execute('select col_name,type from ' . CAMILA_TABLE_WORKC . ' where wt_id='.$_CAMILA['db']->qstr($wt_id) . ' and name_abbrev='.$_CAMILA['db']->qstr($name) );
+    $result = $_CAMILA['db']->Execute('select col_name,type from ' . CAMILA_TABLE_WORKC . ' where wt_id='.$_CAMILA['db']->qstr($wt_id) . ' and name_abbrev='.$_CAMILA['db']->qstr($name) . ' and is_deleted<>' . $_CAMILA['db']->qstr('y') );
     if ($result === false)
         camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $_CAMILA['db']->ErrorMsg());
     return $result->fields;

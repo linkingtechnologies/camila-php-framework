@@ -28,7 +28,7 @@ if (isset($_REQUEST['camila_worktable_op'])) {
 
 	$camilaUI->openBox();
 
-    $configurator->operation($_REQUEST['camila_custom'], $_REQUEST['camila_worktable_op'], $_REQUEST['camila_returl']);
+    $configurator->operation($_REQUEST['camila_custom'], $_REQUEST['camila_worktable_op'], $_REQUEST['camila_returl'] ?? '');
 	$camilaUI->closeBox();
 }
 else

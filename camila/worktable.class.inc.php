@@ -22,6 +22,7 @@ class CamilaWorkTable
     public $db;
 	public $wtTable;
 	public $wtColumn;
+	const REMOVED_COLUMN = '_removed_';
 	
 	private $oldFetchMode;
 	// Columns by sheet id, for parseWorktableSqlStatement()
@@ -132,7 +133,7 @@ class CamilaWorkTable
     {
 		$old = $this->db->SetFetchMode(ADODB_FETCH_ASSOC);
 
-		$query = 'SELECT name,col_name FROM ' . $this->wtColumn . ' WHERE wt_id=' . $id;
+		$query = 'SELECT name,col_name FROM ' . $this->wtColumn . ' WHERE wt_id=' . $id . ' AND is_deleted<>' . $this->db->qstr('y');
 		$result = $this->db->Execute($query);
 
 		$this->db->SetFetchMode($old);
@@ -145,7 +146,7 @@ class CamilaWorkTable
 		if ($lang=='')
 			$lang = CAMILA_LANG;
 		$old = $this->db->SetFetchMode(ADODB_FETCH_ASSOC);
-		$query = 'SELECT c.name,c.col_name,t.short_title,t.tablename FROM ' . $this->wtColumn . ' c INNER JOIN ' . $this->wtTable . ' t ON c.wt_id = t.id AND is_deleted<>' . $this->db->qstr('y');
+		$query = 'SELECT c.name,c.col_name,c.is_deleted,t.short_title,t.tablename FROM ' . $this->wtColumn . ' c INNER JOIN ' . $this->wtTable . ' t ON c.wt_id = t.id';
 		$result = $this->db->Execute($query);
 		$mapping = '';
 		$tables = [];
@@ -155,7 +156,11 @@ class CamilaWorkTable
 				$tables[] = $f['tablename'];
 				$mapping .= $f['tablename'] . '=' . $this->getSheetApiName($f['short_title'],$lang) . ',';
 			}
-			$mapping .= $f['tablename'] . '.' . $f['col_name'] . '=' . $this->getSheetApiName($f['short_title'],$lang) . '.' . $this->removeSpaces(strtolower($this->remove_accents($f['name'],$lang))) . ',';
+			// a removed column stays in the table: under this name the API knows not to serve it,
+			// and the name of its label is free for a new one
+			$column = $f['is_deleted'] === 'y' ? self::REMOVED_COLUMN . $f['col_name']
+				: $this->removeSpaces(strtolower($this->remove_accents($f['name'],$lang)));
+			$mapping .= $f['tablename'] . '.' . $f['col_name'] . '=' . $this->getSheetApiName($f['short_title'],$lang) . '.' . $column . ',';
 			$result->MoveNext();
 		}
 		$this->db->SetFetchMode($old);

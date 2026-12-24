@@ -26,6 +26,6 @@ $camilaUI->insertLineBreak();
 $camilaUI->openBox();
 $camilaUI->insertTitle(camila_get_translation('camila.worktable.reconfig'),'cog');
 $configurator = new configurator();
-$configurator->configure_columns($_REQUEST['camila_custom'], $_REQUEST['camila_returl']);
+$configurator->configure_columns($_REQUEST['camila_custom'] ?? '', $_REQUEST['camila_returl'] ?? '');
 $camilaUI->closeBox();
 ?>

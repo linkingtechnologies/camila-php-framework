@@ -68,6 +68,8 @@ class TestApp
             copy("{$this->dir}/cf_worktable1.php", "{$this->dir}/cf_worktable{$row['id']}.php");
         }
         copy($this->dbFile(), "{$this->dir}/var/db/pristine.db");
+        // the pages of the sheets are generated files: a reconfiguration rewrites them
+        copy_tree("{$this->dir}/var/worktables", "{$this->dir}/var/db/pristine-worktables");
     }
 
     /* Runs a PHP script from inside the application folder: array(exit code, output).
@@ -125,6 +127,8 @@ class TestApp
     public function reset(array $flags = array()): void
     {
         copy("{$this->dir}/var/db/pristine.db", $this->dbFile());
+        remove_tree("{$this->dir}/var/worktables", true);
+        copy_tree("{$this->dir}/var/db/pristine-worktables", "{$this->dir}/var/worktables");
         $this->flags = $flags;
         $php = "<?php\n";
         foreach ($flags as $constant) {

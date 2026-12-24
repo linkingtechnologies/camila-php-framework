@@ -197,7 +197,9 @@ function camila_configurator_db_ondelete_field($lform)
 	$_CAMILA['page']->add_text($myText);
 
     camila_information_text(camila_get_translation('camila.form.data.deleted'));
-    return true;
+    // false: the definition stays, marked above. Removed, the table rebuilt on SQLite would
+    // lack a column that its copy has, and every row of the sheet would be left out.
+    return false;
 }
 
 
@@ -738,7 +740,7 @@ class configurator
             $this->db = $_CAMILA['db'];
         }
         
-        if ($_REQUEST['camila_addfield'] == 'y') {
+        if (($_REQUEST['camila_addfield'] ?? '') == 'y') {
             
             $result = $_CAMILA['db']->Execute('select * from ' . CAMILA_TABLE_WORKC . ' where wt_id=' . $_CAMILA['db']->qstr($id));
             if ($result === false)
@@ -1231,16 +1233,16 @@ class configurator
             $rcount++;
             $t->setVariable('form_element', $this->get_form_element($result->fields, CAMILA_TABLE_WORKP . $id, $forceReadonly,$t,$hierarchy_script));
 
-			if (stripos($result->fields['field_options'], $this->camila_get_translation('camila.worktable.field.groupvisibilityfield')) !== false) {
+			if (stripos($result->fields['field_options'] ?? '', $this->camila_get_translation('camila.worktable.field.groupvisibilityfield')) !== false) {
 				$groupvisibilityfield = $result->fields['col_name'];
 				$visibility_script .= "\$camila_vg['".$id."']='".$groupvisibilityfield."';\n";
 			}
 
-			/*if (stripos(strtolower($result->fields['field_options']), $this->camila_get_translation('camila.worktable.field.groupvisibilityfield')) !== false) {
+			/*if (stripos(strtolower($result->fields['field_options'] ?? ''), $this->camila_get_translation('camila.worktable.field.groupvisibilityfield')) !== false) {
 				$groupvisibilityfield = $result->fields['col_name'];
 			}*/
 			
-			if (stripos(strtolower($result->fields['field_options']), $this->camila_get_translation('camila.worktable.field.recordreadonlifnotnullfields')) !== false) {
+			if (stripos(strtolower($result->fields['field_options'] ?? ''), $this->camila_get_translation('camila.worktable.field.recordreadonlifnotnullfields')) !== false) {
 				$recordReadOnlyIfNotNullFields[] = $result->fields['col_name'];
 			}
 
@@ -1844,17 +1846,17 @@ class configurator
         
         $script .= "\n";
         
-        if (strpos(strtolower($rs['field_options']), $this->camila_get_translation('camila.worktable.field.autofocus')) !== false) {
+        if (strpos(strtolower($rs['field_options'] ?? ''), $this->camila_get_translation('camila.worktable.field.autofocus')) !== false) {
             $script .= "\nif (isset(\$form->fields['$field'])) \$form->fields['$field']->autofocus = true;";
         }
 		
 		//2017
-		if (stripos(strtolower($rs['field_options']), $this->camila_get_translation('camila.worktable.field.groupvisibilityfield')) !== false) {
+		if (stripos(strtolower($rs['field_options'] ?? ''), $this->camila_get_translation('camila.worktable.field.groupvisibilityfield')) !== false) {
 			$script .= "\nif (isset(\$form->fields['$field'])) \$form->fields['$field']->defaultvalue = \$_CAMILA['user_group'];";
 			$script .= "\nif (\$_CAMILA['adm_user_group'] != CAMILA_ADM_USER_GROUP && isset(\$form->fields['$field'])) \$form->fields['$field']->updatable = false;";
 		}
 
-		if (stripos(strtolower($rs['field_options']), $this->camila_get_translation('camila.worktable.field.personalvisibilityfield')) !== false) {
+		if (stripos(strtolower($rs['field_options'] ?? ''), $this->camila_get_translation('camila.worktable.field.personalvisibilityfield')) !== false) {
 			$script .= "\nif (isset(\$form->fields['$field']) && \$_CAMILA['user_visibility_type'] != 'group') \$form->fields['$field']->defaultvalue = \$_CAMILA['user'];";
 			$script .= "\nif (\$_CAMILA['adm_user_group'] != CAMILA_ADM_USER_GROUP && \$_CAMILA['user_visibility_type'] != 'group' && isset(\$form->fields['$field'])) \$form->fields['$field']->updatable = false;";
 		}
@@ -2322,7 +2324,7 @@ class configurator
     
     function escape($string)
     {
-        return str_replace("'", "\'", $string);
+        return str_replace("'", "\'", $string ?? '');
     }
 	
 	function ends_with($string, $endString)
@@ -2349,6 +2351,7 @@ class configurator
     function operation($id, $operation, $returl)
     {
         global $_CAMILA;
+        $success = false;
         
         if ($operation == 'delete') {
             require_once(CAMILA_DIR . 'datagrid/form.class.php');

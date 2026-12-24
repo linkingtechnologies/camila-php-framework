@@ -576,7 +576,7 @@ $(document).ready(function(){
               $this->selform->formupdatelinktext = $this->formupdatelinktext;
 
           if ($this->_data_inserted == true) {
-              if ($this->selform != 0)
+              if (is_object($this->selform))
                   $this->selform->draw();
 
               global $_CAMILA;
@@ -609,12 +609,12 @@ $(document).ready(function(){
               return;
           }
 
-          if ($this->selform != 0 && !isset($_GET['camila_delete']) && !isset($_GET['camila_update']) && (/*$_POST["{$this->table}_sess_mode"] == 'delete' || */!isset($_POST["{$this->table}_sess_mode"])))
+          if (is_object($this->selform) && !isset($_GET['camila_delete']) && !isset($_GET['camila_update']) && (/*$_POST["{$this->table}_sess_mode"] == 'delete' || */!isset($_POST["{$this->table}_sess_mode"])))
               $this->selform->draw();
 
           global $_CAMILA;
 
-          if ($this->selform == 0 || isset($_REQUEST['camila_delete']) || isset($_GET['camila_update']) || ($_REQUEST[$this->table.'_sess_mode'] ?? '') == 'update' || $_REQUEST[$this->table.'_sess_mode'] == 'insert') {
+          if (!is_object($this->selform) || isset($_REQUEST['camila_delete']) || isset($_GET['camila_update']) || ($_REQUEST[$this->table.'_sess_mode'] ?? '') == 'update' || ($_REQUEST[$this->table.'_sess_mode'] ?? '') == 'insert') {
               if (!isset($_REQUEST['camila_popup']) && !$_CAMILA['page']->camila_exporting() && (isset ($_REQUEST['camila_returl']) && $_REQUEST['camila_returl'] != '') && (!is_object($this->validator) || count($this->validator->getErrors()) == 0)) {
 	              $text = new CHAW_text('');
 				  $text->set_br(2);
@@ -660,7 +660,7 @@ $(document).ready(function(){
           if ($this->mapping != '')
               $this->selform->mapping = $this->mappingseparator.$this->mapping.$this->mappingseparator;
 
-          if ($this->selform != 0)
+          if (is_object($this->selform))
               $selformprocessed = $this->selform->process();
           elseif (isset($_REQUEST['camila_update']) || isset ($_REQUEST['camila_delete'])) {
 	          if( isset($_REQUEST['camila_update']) ) {
@@ -688,7 +688,7 @@ $(document).ready(function(){
                   camila_error_page(camila_get_translation('camila.pageforbidden'));
           }
 
-          //if (!($this->selform == 0 || isset($_GET['camila_update']) ))
+          //if (!(!is_object($this->selform) || isset($_GET['camila_update']) ))
           //    return false;
 
 
@@ -697,7 +697,7 @@ $(document).ready(function(){
               // first check if there is a select form 
               $selected = false;
 
-              if ($this->selform != 0) {
+              if (is_object($this->selform)) {
                   // See if any key was selected by selform
                   $selected = $selformprocessed;
 
@@ -735,7 +735,7 @@ $(document).ready(function(){
                   $this->mode = 'insert';
               
               // if there is a select form, fill it with data
-              if ($this->selform != 0)
+              if (is_object($this->selform))
                   $this->selform->select_data();
 
               return;
@@ -761,7 +761,7 @@ $(document).ready(function(){
                   $this->mode = 'delete';
 
               if ($this->mode == 'update') {
-                  if ($this->selform != 0)
+                  if (is_object($this->selform))
                       $this->selform->value = $this->keyvalue;
 
                   // update data
@@ -825,14 +825,14 @@ $(document).ready(function(){
           } else {
               //$this->draw_errors();
               if ($this->mode == 'update') {
-                  if ($this->selform != 0)
+                  if (is_object($this->selform))
                       $this->selform->value = $this->keyvalue;
                   // update data
               }
           }
 
           // if there is a select form, fill it with data
-          if ($this->selform != 0)
+          if (is_object($this->selform))
               $this->selform->select_data();
       }
   }
