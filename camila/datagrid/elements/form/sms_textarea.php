@@ -35,22 +35,9 @@
       function draw(&$form)
       {
         parent::draw($form);
-        global $_CAMILA;
-        $code = '<script type="text/javascript" src="' . CAMILA_LIB_DIR . 'ylib/ylib.js"></script>';
-        $code .= '<script type="text/javascript" src="' . CAMILA_LIB_DIR . 'ylib/y_util.js"></script>';
-        $code .= '<script type="text/javascript" src="' . CAMILA_LIB_DIR . 'ylib/y_TextCounter.js"></script>';
-        $_CAMILA['page']->camila_add_js($code,'textcounter');
-        $code = "<script> camila_addDOMLoadEvent ( function(){";
-        $code .= ' var camila_counter = new ylib.widget.TextCounter("'.$this->key.'", '.$this->maxchars.', "'.camila_get_translation('camila.form.presmscharleft').' ","'.camila_get_translation('camila.form.postsmscharleft').'");';
-        $code .= "} );</script>";
-        $_CAMILA['page']->camila_add_js($code);
-        $code = "<script>document.write('<div>');</script>";
-        $js = new CHAW_js($code);
-        $form->add_userdefined($js);
+        form_textarea::addCounter($this->key, $this->maxchars);
         $myTextarea = new CHAW_textarea($this->key, $this->value, $this->title . $this->labelseparator, $this->rows, $this->cols);
         $form->add_textarea($myTextarea);
-        $js = new CHAW_js("<script>document.write('</div>')</script>");
-        $form->add_userdefined($js);
       }
 
       function process()

@@ -22,6 +22,11 @@ class dbtable
     private $sql;
     private $conn;
     private $result;
+    public $filter;
+    public $orderby;
+    public $direction;
+    public $title;
+    public $worktableId;
 	
 	public $lookupParentId;
 	public $lookupParentColumn;

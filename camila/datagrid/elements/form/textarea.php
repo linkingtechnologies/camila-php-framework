@@ -32,6 +32,31 @@
           $form->add($this);
       }
 
+      // Shows under a text area how many characters are left, and lets no more be typed.
+      // A longer text already saved stays whole: the number goes below zero.
+      static function addCounter($id, $maxLength)
+      {
+          global $_CAMILA;
+          $code = '<script>function camila_textarea_counter(id, max, before, after) {'
+              . ' var area = document.getElementById(id);'
+              . ' var left = document.createElement("span");'
+              . ' left.className = "TextCounter-Counter";'
+              . ' left.style.display = "block";'
+              . ' area.parentNode.insertBefore(left, area.nextSibling);'
+              . ' area.maxLength = max;'
+              . ' function show() { left.textContent = before + (max - area.value.length) + after; }'
+              . ' area.addEventListener("input", show);'
+              . ' show();'
+              . ' }</script>';
+          $_CAMILA['page']->camila_add_js($code, 'textcounter');
+          $arguments = array($id, (int) $maxLength, camila_get_translation('camila.form.presmscharleft') . ' ',
+              camila_get_translation('camila.form.postsmscharleft'));
+          $arguments = implode(', ', array_map(function ($value) {
+              return json_encode($value, JSON_HEX_TAG);
+          }, $arguments));
+          $_CAMILA['page']->camila_add_js("<script> camila_addDOMLoadEvent ( function(){ camila_textarea_counter($arguments); } );</script>");
+      }
+
       function draw(&$form)
       {
           parent::draw($form);
@@ -39,28 +64,12 @@
           if ($this->updatable) {
 
               if ($this->maxlength > 0) {
-                  global $_CAMILA;
-                  $code = '<script type="text/javascript" src="' . CAMILA_LIB_DIR . 'ylib/ylib.js"></script>';
-                  $code .= '<script type="text/javascript" src="' . CAMILA_LIB_DIR . 'ylib/y_util.js"></script>';
-                  $code .= '<script type="text/javascript" src="' . CAMILA_LIB_DIR . 'ylib/y_TextCounter.js"></script>';
-                  $_CAMILA['page']->camila_add_js($code,'textcounter');
-                  $code = "<script> camila_addDOMLoadEvent ( function(){";
-                  $code .= ' var camila_counter = new ylib.widget.TextCounter("'.$this->key.'", '.$this->maxlength.', "'.camila_get_translation('camila.form.presmscharleft').' ","'.camila_get_translation('camila.form.postsmscharleft').'");';
-                  $code .= "} );</script>";
-                  $_CAMILA['page']->camila_add_js($code);
-                  $code = "<script>document.write('<div>');</script>";
-                  $js = new CHAW_js($code);
-                  $form->add_userdefined($js);
+                  self::addCounter($this->key, $this->maxlength);
               }
 
               $myTextarea = new CHAW_textarea($this->key, $this->value, $this->title . $this->labelseparator, $this->rows, $this->cols);
 			  //$myTextarea->set_css_class($this->css_class);
               $form->add_textarea($myTextarea);
-
-              if ($this->maxlength > 0) {
-                  $js = new CHAW_js("<script>document.write('</div>')</script>");
-                  $form->add_userdefined($js);
-              }
           } else {
               $myText = new CHAW_text($this->title.$this->labelseparator.' '.$this->value);
               $form->add_text($myText);	

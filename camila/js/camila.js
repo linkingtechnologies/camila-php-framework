@@ -40,7 +40,7 @@ function camila_init(strings,splash,printmode)
     if (stringsobj != null)
         window['camila_messages'] = stringsobj;
 
-    // set textareas id for y_TextCounter.js
+    // set textareas id for camila_textarea_counter
     for (i=0; i<xGetElementsByTagName("textarea").length; i++)
         xGetElementsByTagName("textarea")[i].id=xGetElementsByTagName("textarea")[i].name;
 

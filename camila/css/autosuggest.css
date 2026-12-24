@@ -1,0 +1,44 @@
+/* This File is part of Camila PHP Framework, GNU GPL version 2 or later.
+   The list of suggestions of camila/js/autosuggest.js. */
+
+ul.camila-autosuggest {
+    position: fixed;
+    z-index: 1100;
+    max-width: 90vw;
+    max-height: 50vh;
+    overflow-y: auto;
+    margin: 2px 0 0;
+    padding: 4px 0;
+    list-style: none;
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    text-align: left;
+}
+
+ul.camila-autosuggest[hidden] {
+    display: none;
+}
+
+ul.camila-autosuggest li {
+    margin: 0;
+    padding: 6px 12px;
+    cursor: pointer;
+    color: #333;
+}
+
+ul.camila-autosuggest li span {
+    display: block;
+}
+
+ul.camila-autosuggest .camila-autosuggest-info {
+    font-size: 85%;
+    color: #666;
+}
+
+ul.camila-autosuggest li[aria-selected="true"],
+ul.camila-autosuggest li[aria-selected="true"] .camila-autosuggest-info {
+    background: #337ab7;
+    color: #fff;
+}

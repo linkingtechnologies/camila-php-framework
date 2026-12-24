@@ -51,7 +51,7 @@ use \ForceUTF8\Encoding;
     var $autosuggest_script = 'index.php';
     var $autosuggest_advanced_script = '';
     var $autosuggest_callback;
-    var $autosuggest_timeout = 5000;
+    var $autosuggest_timeout = 5000; // no longer used: the list stays until the field is left
     var $autosuggest_delay = 100;
     var $autofocus = false;
     
@@ -89,8 +89,8 @@ use \ForceUTF8\Encoding;
             $this->autosuggest_callback = 'camila_autosuggest_cb_' . $this->field;
         
         if ($this->updatable && $this->autosuggest_table != '') {
-            $code = ('<link rel="stylesheet" type="text/css" media="all" href="' . CAMILA_LIB_DIR . 'autosuggest/css/autosuggest_inquisitor.css?v=271115" />');
-            $code .= ('<script src=\'' . CAMILA_LIB_DIR . 'autosuggest/js/bsn.AutoSuggest_2.1.3.js?v=271115\'></script>');
+            $code = '<link rel="stylesheet" type="text/css" href="' . CAMILA_DIR . 'css/autosuggest.css" />';
+            $code .= '<script src="' . CAMILA_DIR . 'js/autosuggest.js"></script>';
             $_CAMILA['page']->camila_add_js($code, 'autosuggest');
             
             if ($this->autosuggest_advanced_script != '')
@@ -98,9 +98,12 @@ use \ForceUTF8\Encoding;
             else
                 $url = $this->autosuggest_script . "?camila_autosuggest&table=" . $this->autosuggest_table . "&field=" . $this->autosuggest_field . "&id=" . $this->autosuggest_idfield . "&infofields=" . urlencode($this->autosuggest_infofields) . "&pickfields=" . urlencode($this->autosuggest_pickfields) . "&maxresults=" . $this->autosuggest_maxresults . "&";
             
-            $script = "var options = { callback: " . ($this->autosuggest_callback != "" ? $this->autosuggest_callback : "\"\"") . ", script: " . ($this->autosuggest_advanced_script != '' ? $url : "\"" . $url . "\"") . ",
-    json: true,cache:false,minchars:2,shownoresults:false, delay:" . $this->autosuggest_delay . ", maxresults: " . $this->autosuggest_maxresults . ", timeout:" . $this->autosuggest_timeout . "
-          };var as = new bsn.AutoSuggest('" . $this->key . "', options);";
+            // an advanced script is JavaScript: a string or a function giving the address
+            $script = "camila_autosuggest(" . json_encode($this->key, JSON_HEX_TAG) . ", {"
+                . " url: " . ($this->autosuggest_advanced_script != '' ? $url : "\"" . $url . "\"") . ","
+                . " onSelect: " . ($this->autosuggest_callback != "" ? $this->autosuggest_callback : "null") . ","
+                . " delay: " . (int) $this->autosuggest_delay . ","
+                . " max: " . (int) $this->autosuggest_maxresults . " });";
             
             $code = "<script>\n";
             if ($this->autosuggest_advanced_script == '')

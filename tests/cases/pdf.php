@@ -68,3 +68,13 @@ CODE);
     // chart, three barcodes and three QR codes
     check(preg_match_all('~/Subtype /Image~', $pdf) >= 7, 'images missing');
 });
+
+// anything PHP prints before a PDF spoils the file: a test fails on every warning and deprecation
+test('pdf: the table of the linked rows of a report raises no PHP warning', function (TestApp $app) {
+    run_in_app($app, <<<'CODE'
+$_CAMILA['user_visibility_type'] = '';
+$table = new dbtable('SELECT id FROM ' . CAMILA_TABLE_WORKP . '1', '', 'id', 'asc', '', 'Linked rows', '1');
+$table->process();
+echo "\nRESULT []\n";
+CODE);
+});
