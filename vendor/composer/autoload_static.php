@@ -9,8 +9,6 @@ class ComposerStaticInitb05ec368514a31f084854d6eb430adfc
     public static $files = array (
         'bf9f5270ae66ac6fa0290b4bf47867b7' => __DIR__ . '/..' . '/adodb/adodb-php/adodb.inc.php',
         '8232a4034dbb8ee7bd90d64b3193b473' => __DIR__ . '/..' . '/linkingtechnologies/grugletdb/src/GrugletDB.php',
-        'd5fa61a7f6cbc1df09dd4df84549a2dc' => __DIR__ . '/..' . '/rospdf/pdf-php/src/Cpdf.php',
-        '2d15964294879de66053d54f6bde65d7' => __DIR__ . '/..' . '/rospdf/pdf-php/src/Cezpdf.php',
     );
 
     public static $prefixLengthsPsr4 = array (

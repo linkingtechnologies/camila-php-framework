@@ -143,15 +143,20 @@ class CamilaAppReset extends LongRunningTaskLogger
 
 		if (is_dir($tablesDir)) {
 
+				$configured = false;
 				foreach($files as $file) {
 					if ($file != '.' && $file != '..' && (substr($file,-3) == 'xls' || substr($file,-4) == 'xlsx')) {
-						$result = XLS_import2($tablesDir.'/xls/'.$_REQUEST['lang'].'/'.$file, CAMILA_APPLICATION_PREFIX . substr($file,0,-4), $this->db);
+						$result = XLS_import2($tablesDir.'/xls/'.$_REQUEST['lang'].'/'.$file, CAMILA_APPLICATION_PREFIX . substr($file,0,-4), $this->db, false);
+						$configured = true;
 						if ($result['result'] == 2)
 							$this->logMe(time(), $file . ' - inserted: ' . $result['processed'], 10);
 						else
 							$this->logMe(time(), $file . ' - error: ' . $result['error'] . ', failed: ' . $result['failed'] . ', inserted: ' . $result['processed'], 10);
 					}
 		}
+
+			if ($configured)
+				configurator::create_all_scripts($this->db);
 
 			$res = $this->db->Execute('update ' . CAMILA_TABLE_PLANG . ' set full_title=short_title where page_url LIKE '.$this->db->qstr('cf_app.php?cat%') . ' and lang='.$this->db->qstr($_REQUEST['lang']));
 			if ($res === false)

@@ -8,6 +8,4 @@ $baseDir = dirname($vendorDir);
 return array(
     'bf9f5270ae66ac6fa0290b4bf47867b7' => $vendorDir . '/adodb/adodb-php/adodb.inc.php',
     '8232a4034dbb8ee7bd90d64b3193b473' => $vendorDir . '/linkingtechnologies/grugletdb/src/GrugletDB.php',
-    'd5fa61a7f6cbc1df09dd4df84549a2dc' => $vendorDir . '/rospdf/pdf-php/src/Cpdf.php',
-    '2d15964294879de66053d54f6bde65d7' => $vendorDir . '/rospdf/pdf-php/src/Cezpdf.php',
 );

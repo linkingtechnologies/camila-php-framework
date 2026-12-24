@@ -261,3 +261,48 @@ CODE);
     check($r['added'], 'the row was not added');
     same(1, (int) $app->value('SELECT COUNT(*) FROM ' . $app->table('worktable1') . ' WHERE note IS NULL'), 'rows');
 });
+
+// an installation writes the pages once, after all its sheets are configured: those of the sheets
+// that were already there too, since a new sheet may be linked to them
+test('worktables: installing a sheet linked to an existing one updates the page of that one', function (TestApp $app) {
+    $r = run_in_app($app, <<<'CODE'
+require_once CAMILA_DIR . 'app.class.inc.php';
+use PhpOffice\PhpSpreadsheet\IOFactory;
+
+$_CAMILA['worktable_configurator_force_lang'] = 'it';
+$dir = __DIR__ . '/var/linked-sheet';
+mkdir("$dir/xls/it", 0700, true);
+$book = IOFactory::load(__DIR__ . '/../../tests/fixture/01_Rubrica.xlsx');
+$conf = $book->getSheet(1);
+$conf->setCellValue('B18', 'FIGLIO');
+// "Gruppo" becomes a reference to a row of the sheet the application already has
+$conf->setCellValue('D4', 'Riferimento Scheda Dati');
+$conf->setCellValue('D13', 'RUBRICA(Nominativo)');
+IOFactory::createWriter($book, 'Xls')->save("$dir/xls/it/74_child.xls");
+$application = new CamilaApp();
+$application->db = $_CAMILA['db'];
+$application->lang = 'it';
+$application->resetWorkTables($dir);
+
+$pages = function () {
+    $all = array();
+    foreach (glob(CAMILA_WORKTABLES_DIR . '/*.php') as $file) {
+        $all[basename($file)] = file_get_contents($file);
+    }
+    return $all;
+};
+$installed = $pages();
+configurator::create_all_scripts($_CAMILA['db']);
+
+$db = $_CAMILA['db'];
+$db->SetFetchMode(ADODB_FETCH_ASSOC);
+echo "\nRESULT ", json_encode(array(
+    'outdated' => array_keys(array_diff_assoc($pages(), $installed)),
+    'first' => $installed[CAMILA_TABLE_WORKP . '1.inc.php'] ?? '',
+    'child' => $db->Execute('select tablename from ' . CAMILA_TABLE_WORKT . ' where filename=' . $db->qstr('74_child.xls'))->fields['tablename'],
+)), "\n";
+CODE);
+    check(str_contains($r['first'], 'lookupChildColumn') && str_contains($r['first'], " from {$r['child']}'"),
+        'the page of the existing sheet does not list the rows of the new one');
+    same(array(), $r['outdated'], 'pages that change when written again');
+});

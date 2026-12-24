@@ -149,7 +149,7 @@ function XLS_import($file, $table, $db) {
 
 }
 
-function XLS_import2($file, $table, $db) {
+function XLS_import2($file, $table, $db, $createOtherScripts = true) {
 	global $_CAMILA;
 	$lang = CAMILA_LANG;
 	if ($_CAMILA['worktable_configurator_force_lang'] != '')
@@ -177,6 +177,7 @@ function XLS_import2($file, $table, $db) {
     $configurator->interactive = false;
     $db->SetFetchMode(ADODB_FETCH_ASSOC);
     $configurator->db = $db;
+    $configurator->create_other_scripts = $createOtherScripts;
 
     $configurator->configure_table($id, false);
 

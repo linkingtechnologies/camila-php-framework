@@ -923,6 +923,27 @@ class configurator
             camila_error_page(camila_get_translation('camila.worktable.rowsleft') . ' ' . $table);
     }
 
+    // A caller that configures many sheets in a row sets it to false and calls
+    // create_all_scripts() at the end: otherwise every sheet writes the scripts of all the others.
+    public $create_other_scripts = true;
+
+    // Writes the scripts of every sheet. The pages of a sheet depend on the other sheets,
+    // for instance on those with a lookup to it.
+    static function create_all_scripts($db)
+    {
+        $currMode = $db->SetFetchMode(ADODB_FETCH_ASSOC);
+        $sheets = $db->GetAll('select id from ' . CAMILA_TABLE_WORKT);
+        if ($sheets === false)
+            camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $db->ErrorMsg());
+        foreach ($sheets as $sheet) {
+            $configurator = new configurator();
+            $configurator->interactive = false;
+            $configurator->db = $db;
+            $configurator->create_script_from_template($sheet['id']);
+        }
+        $db->SetFetchMode($currMode);
+    }
+
     function configure_table($id, $rebuild = false, $returl = '')
     {
         
@@ -1075,14 +1096,15 @@ class configurator
         
         $success3 = $this->create_script_from_template($id);
         
-        $resultTemp = $this->db->Execute('select id from ' . CAMILA_TABLE_WORKT . ' where id<>' . $this->db->qstr($id));
-        if ($resultTemp === false)
-            camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
-        
-        while (!$resultTemp->EOF) {
-            
-            $successTemp = $this->create_script_from_template($resultTemp->fields['id']);
-            $resultTemp->MoveNext();
+        if ($this->create_other_scripts) {
+            $resultTemp = $this->db->Execute('select id from ' . CAMILA_TABLE_WORKT . ' where id<>' . $this->db->qstr($id));
+            if ($resultTemp === false)
+                camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
+
+            while (!$resultTemp->EOF) {
+                $this->create_script_from_template($resultTemp->fields['id']);
+                $resultTemp->MoveNext();
+            }
         }
 
         $record                = Array();

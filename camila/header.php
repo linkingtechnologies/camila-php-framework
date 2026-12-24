@@ -740,9 +740,9 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
 
       //  $camila_menu = new CHAW_menu($camila_parents, $camila_titles, $camila_visible);
       if (isset($_CAMILA['user_group']) && $_CAMILA['user_group'] != '')
-          $query = "SELECT url,active,visible,label_order,full_title,short_title,parent,login FROM " . CAMILA_TABLE_PAGES . ",".CAMILA_TABLE_PLANG." WHERE level>=$_CAMILA[user_level] AND (filter NOT LIKE '%-" . $_CAMILA["user_group"] . "%')  AND (filter='' OR filter LIKE '%-%' OR filter='" . $_CAMILA["user_group"] . "' OR filter LIKE '%" . $_CAMILA["user_group"] . "%') AND visible='yes' AND active='yes' AND (". CAMILA_TABLE_PAGES .".url = ".CAMILA_TABLE_PLANG.".page_url) AND lang=".$_CAMILA['db']->qstr($_CAMILA['lang'])." ORDER by label_order";
+          $query = "SELECT url,active,visible,label_order,full_title,short_title,parent,login FROM " . CAMILA_TABLE_PAGES . " JOIN " . CAMILA_TABLE_PLANG . " ON " . CAMILA_TABLE_PAGES . ".url=" . CAMILA_TABLE_PLANG . ".page_url WHERE level>=$_CAMILA[user_level] AND (filter NOT LIKE '%-" . $_CAMILA["user_group"] . "%')  AND (filter='' OR filter LIKE '%-%' OR filter='" . $_CAMILA["user_group"] . "' OR filter LIKE '%" . $_CAMILA["user_group"] . "%') AND visible='yes' AND active='yes' AND lang=".$_CAMILA['db']->qstr($_CAMILA['lang'])." ORDER by label_order";
       else
-          $query = "SELECT url,active,visible,label_order,full_title,short_title,parent,login FROM " . CAMILA_TABLE_PAGES . ",".CAMILA_TABLE_PLANG." WHERE level>=$_CAMILA[user_level] AND visible='yes' AND active='yes' AND (". CAMILA_TABLE_PAGES .".url = ".CAMILA_TABLE_PLANG.".page_url) AND lang=".$_CAMILA['db']->qstr($_CAMILA['lang'])." ORDER by label_order";
+          $query = "SELECT url,active,visible,label_order,full_title,short_title,parent,login FROM " . CAMILA_TABLE_PAGES . " JOIN " . CAMILA_TABLE_PLANG . " ON " . CAMILA_TABLE_PAGES . ".url=" . CAMILA_TABLE_PLANG . ".page_url WHERE level>=$_CAMILA[user_level] AND visible='yes' AND active='yes' AND lang=".$_CAMILA['db']->qstr($_CAMILA['lang'])." ORDER by label_order";
 
       $ADODB_FETCH_MODE = ADODB_FETCH_ASSOC;
       $result = $_CAMILA['db']->Execute($query);

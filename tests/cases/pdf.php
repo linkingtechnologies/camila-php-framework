@@ -99,3 +99,30 @@ $report->draw();
 echo "\nRESULT []\n";
 CODE);
 });
+
+// the "PDF" link under a list (CamilaPdfList)
+test('pdf: the export of a list has every row, as written, with the titles on every page', function (TestApp $app) {
+    $admin = $app->login('admin1');
+    $admin->api('POST', 'records/rubrica', array('nominativo' => 'Rossi <Figli> & C', 'note' => "first\nsecond"), 'token-admin1');
+    for ($i = 0; $i < 60; $i++) {
+        $admin->api('POST', 'records/rubrica', array('nominativo' => "ROW{$i}X"), 'token-admin1');
+    }
+    $url = 'cf_worktable1.php?camila_pdf=Esporta&camila_export_filename=out&camila_pagnum=-1&camila_visible_cols_only=y';
+
+    foreach (array('v' => '[0 0 595', 'o' => '[0 0 841') as $orientation => $box) {
+        $r = $admin->get("$url&camila_page_dim=a4&camila_page_orient=$orientation");
+        check(str_starts_with($r->body, '%PDF-'), 'not a PDF');
+        check(str_contains($r->headers, 'filename="out.pdf"'), 'the name asked for is not used');
+        check(preg_match('~/MediaBox\s*\[\s*0(\.0+)? 0(\.0+)? (\d+)~', $r->body, $m) === 1, 'no page size');
+        same($orientation === 'v' ? '595' : '841', $m[3], "width of the page, orientation $orientation");
+
+        $text = report_pdf_text($r->body);
+        $pages = preg_match_all('~/Type /Page\b~', $r->body);
+        check($pages > 1, 'a single page');
+        preg_match_all('/ROW(\d+)X/', $text, $rows);
+        same(60, count(array_unique($rows[1])), 'rows of the list');
+        check(str_contains($text, '<Figli>'), 'what looks like a tag is not written');
+        check(str_contains($text, "first\nsecond"), 'the two lines of a cell');
+        same($pages, substr_count($text, 'Nominativo'), 'pages with the titles');
+    }
+});

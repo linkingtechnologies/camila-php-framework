@@ -1,7 +1,7 @@
 <?php
 
 /* This File is part of Camila PHP Framework
-   Copyright (C) 2006-2024 Umberto Bresciani
+   Copyright (C) 2006-2026 Umberto Bresciani
 
    Camila PHP Framework is free software; you can redistribute it and/or modify
    it under the terms of the GNU General Public License as published by
@@ -19,294 +19,128 @@
 
 use \ForceUTF8\Encoding;
 
-require_once(CAMILA_VENDOR_DIR . 'rospdf/pdf-php/src/Cezpdf.php');
+require_once(CAMILA_DIR . 'pdf/CamilaPdfList.php');
 
 
   class CAMILA_PDF_deck extends CHAW_deck {
 
       var $pdf;
-      var $textpending = '';
+      var $textpending = array('', '', false);
 
       function create_page() {
 
-          $suffix = '';
+          $this->pdf = new CamilaPdfList((string) ($_REQUEST['camila_page_dim'] ?? 'a4'),
+              ($_REQUEST['camila_page_orient'] ?? '') == 'o');
 
-          if (isset($_REQUEST['camila_page_orient']) && $_REQUEST['camila_page_orient'] == "o")
-              $this->pdf = new Cezpdf($_REQUEST['camila_page_dim'] ?? '','landscape');
-          else
-              $this->pdf = new Cezpdf($_REQUEST['camila_page_dim'] ?? '');
+          $this->pdf_elements($this->element);
+          $this->pdf_flush();
+          $pdf = $this->pdf->render();
 
-          //$this->pdf->addInfo('Creator',value);
-          //$this->pdf->addInfo('Title',value);
-          //$this->pdf->addInfo('Author',value);
-          //$this->pdf->addInfo('Subject',value);
-          //$this->pdf->addInfo('Keywords',value);
-          //$this->pdf->addInfo('Creator',value);
-          //$this->pdf->addInfo('Producer',value);
+          header('Content-Type: application/pdf');
+          header('Content-Disposition: inline; filename="' . $this->camila_export_safe_filename() . '.pdf"');
+          header('Content-Length: ' . strlen($pdf));
+          echo $pdf;
+      }
 
-          //$mainFont = CAMILA_LIB_DIR . 'pdf-php/fonts/Times-Roman.afm';
-          //$this->pdf->selectFont($mainFont);
-
-          $i = 0;
-          while (isset($this->element[$i])) {
-              $page_element = $this->element[$i];
-              switch ($page_element->get_elementtype()) {
+      // the content of the page, or of a form of the page
+      function pdf_elements($elements) {
+          foreach ($elements as $element) {
+              switch ($element->get_elementtype()) {
                   case HAW_FORM: {
-                      $i = 0;
-                      while (isset($page_element->element[$i])) {
-                          $form_element = $page_element->element[$i];
-                          switch ($form_element->get_elementtype()) {
-                              //case HAW_IMAGE:
-                              //case HAW_RADIO:
-                              //case HAW_RULE:
-                              case HAW_TABLE:
-                              case HAW_INPUT:
-                              case HAW_TEXTAREA: {
-                                  $text = $form_element->label . ' ' . html_entity_decode($form_element->value);
-                                  for ($ii = 0; $ii < $form_element->br; $ii++)
-                                      $text .= "\n";
-                                  $this->pdf_text(\ForceUTF8\Encoding::toUTF8($text));
-                                  break;
-                              }
+                      $this->pdf_elements($element->element);
+                      break;
+                  }
 
-                              case HAW_SELECT: {
-                                  foreach ($form_element->options as $key => $value) {
-                                      if ($value['value'] == $form_element->value)
-                                          $text = $value['label'];
-                                  }
+                  case HAW_INPUT:
+                  case HAW_TEXTAREA: {
+                      $this->pdf_text($element->label . ' ' . html_entity_decode((string) $element->value), $element->br);
+                      break;
+                  }
 
-                                  $this->pdf_text(html_entity_decode($text));
-                                  break;
-                              }
-
-                              case HAW_CHECKBOX: {
-                                  if (!$form_element->is_checked())
-                                      break;
-
-                                  $text = html_entity_decode($form_element->label);
-
-                                  $nl = 1;
-                                  if ($form_element->br > 0)
-                                      $nl = $form_element->br;
-                                  for ($ii = 0; $ii < $nl; $ii++)
-                                      $text .= "\n";
-                                  $this->pdf_text(\ForceUTF8\Encoding::toUTF8($text));
-                                  break;
-                              }
-
-                              case HAW_PLAINTEXT: {
-                                  $this->pdf_plaintext($form_element);
-                                  break;
-                              }
-                          }
-
-                          $i++;
+                  case HAW_SELECT: {
+                      foreach ($element->options as $value) {
+                          if ($value['value'] == $element->value)
+                              $this->pdf_text(html_entity_decode($value['label']), 1);
                       }
+                      break;
+                  }
+
+                  case HAW_CHECKBOX: {
+                      if ($element->is_checked())
+                          $this->pdf_text(html_entity_decode($element->label), max(1, $element->br));
+                      break;
                   }
 
                   case HAW_PLAINTEXT: {
-                      $this->pdf_plaintext($this->element[$i]);
+                      list($text, $style, $underline) = $this->pdf_piece($element);
+                      if ($this->textpending[0] === '')
+                          $this->textpending = array('', $style, $underline);
+                      $this->pdf_text($text, $element->br);
                       break;
                   }
 
                   case HAW_LINK: {
-                      $link = $this->element[$i];
-
-                      for ($ii = 0; $ii < $link->br; $ii++)
-                          $suffix .= "\n";
-
-                      $this->pdf_text(\ForceUTF8\Encoding::toUTF8($link->label).$suffix);
-
+                      $this->pdf_text($element->label, $element->br);
                       break;
                   }
 
                   case HAW_TABLE: {
-                      $this->pdf_plaintext('', true);
-                      $table = $this->element[$i];
-                      $cols = array();
-                      $data = array();
-
-                          $row = $table->row[0];
-                          for ($b = 0; $b < $row->number_of_columns; $b++) {
-                              $column = $row->column[$b];
-
-                              if (is_object($column) && $column->get_elementtype() == HAW_PLAINTEXT) {
-                                  $text = $column;
-                                  $cols[$b] = \ForceUTF8\Encoding::toUTF8($text->text);
-                              }
-
-                              if (is_object($column) && $column->get_elementtype() == HAW_LINK) {
-                                  $link = $column;
-                                  $cols[$b] = \ForceUTF8\Encoding::toUTF8($link->label);
-                              }
-                          }
-
-                      for ($a = 1; $a < $table->number_of_rows; $a++) {
-                          $row = $table->row[$a];
-                          $r = Array();
-                          for ($b = 0; $b < $row->number_of_columns; $b++) {
-                              $column = $row->column[$b];
-                              //$data[$row][$column] = '';
-                              if (!is_array($column)) {
-
-                                  if (is_object($column) && $column->get_elementtype() == HAW_PLAINTEXT) {
-                                      $text = $column;
-                                      $r[$b] = $this->pdf_html_from_text($text);
-                                  }
-
-                                  if (is_object($column) && $column->get_elementtype() == HAW_LINK) {
-                                      $link = $column;
-                                      $r[$b] = $this->pdf_html_from_link($link);
-                                  }
-
-                              } else {
-                                  foreach($column as $key=>$value) {
-
-                                      if (is_object($value) && $value->get_elementtype() == HAW_PLAINTEXT) {
-                                          $text = $value;
-                                          $r[$b] .= $this->pdf_html_from_text($text);
-                                          if (count($column) != $key+1)
-                                              $r[$b] .= "\n";
-                                      }
-
-                                      if (is_object($value) && $value->get_elementtype() == HAW_LINK) {
-                                          $link = $value;
-                                          $r[$b] .= $this->pdf_html_from_link($link);
-                                          if (count($column) != $key+1)
-                                              $r[$b] .= "\n";
-
-                                      }
-
-                                  }
-
-                              }
-
-                          }
-                          $data[]=$r;
-                      }
-
-                      $width = $this->pdf->ez['pageWidth']-$this->pdf->ez['leftMargin']-$this->pdf->ez['rightMargin'];
-                      $options = Array('xPos'=>'left','xOrientation'=>'right','maxWidth'=>$width);
-                      if ($table->camila_equal_columns) {
-                          $cols_attr=Array();
-                          foreach ($cols as $key=>$value) {
-                              $cols_attr[$key]=Array('width'=>$width/count($cols));
-                          }
-                          $options = Array('cols'=>$cols_attr,'xPos'=>'left','xOrientation'=>'right','width'=>$width);
-                      }
-                      $this->pdf->ezTable($data,$cols,'',$options);
+                      $this->pdf_table($element);
                       break;
                   }
               }
-              $i++;
           }
-
-
-          $this->pdf->ezStream();
-
       }
 
-
-      function pdf_plaintext($text, $forceflush=false) {
-          $size = 2 * CAMILA_RTF_FONT_SIZE;
-          $bigsize = 2 * CAMILA_RTF_FONT_BIG;
-          $smallsize = 2 * CAMILA_RTF_FONT_SMALL;
-          $prefix = '';
-          $suffix = '';
-
-//          if ($text->attrib & HAW_TEXTFORMAT_BOLD) {
-//              $prefix .= '<b>';
-//          }
-
-//          if ($text->attrib & HAW_TEXTFORMAT_ITALIC) {
-//              $prefix .= '<i>';
-//          }
-
-//          if ($text->attrib & HAW_TEXTFORMAT_UNDERLINE) {
-//              $prefix .= '<u>';
-//          }
-
-//          if ($text->attrib & HAW_TEXTFORMAT_UNDERLINE) {
-//              $suffix .= '</u>';
-//          }
-
-//          if ($text->attrib & HAW_TEXTFORMAT_ITALIC) {
-//              $suffix .= '</i>';
-//          }
-
-//          if ($text->attrib & HAW_TEXTFORMAT_BOLD) {
-//              $suffix .= '</b>';
-//          }
-
-//          for ($ii = 1; $ii < $text->br; $ii++)
-//              $suffix .= "\n";
-
-          // a string, instead of a text element, only asks to write what is pending
-          if (is_object($text))
-              $this->textpending .= $this->pdf_html_from_text($text);
-
-          if ($forceflush || $text->br > 0) {
-              $this->pdf->ezText($this->textpending);
-
-              $this->textpending = '';
-          } else {
-              $suffix .= "\n";
-          }
-
+      // text outside tables is kept until something ends the line
+      function pdf_text($text, $br) {
+          $this->textpending[0] .= Encoding::toUTF8((string) $text) . str_repeat("\n", max(0, $br - 1));
+          if ($br > 0)
+              $this->pdf_flush();
       }
 
-      function pdf_text($text) {
-          $this->textpending .= $text;
-
+      function pdf_flush() {
+          if ($this->textpending[0] !== '')
+              $this->pdf->paragraph($this->textpending);
+          $this->textpending = array('', '', false);
       }
 
-      function pdf_html_from_text($text) {
+      // a text or a link of the page, as the list writes it
+      function pdf_piece($element) {
+          if ($element->get_elementtype() == HAW_LINK)
+              return array(Encoding::toUTF8((string) $element->label), '', false);
 
-          $prefix = '';
-          $suffix = '';
+          $style = ($element->attrib & HAW_TEXTFORMAT_BOLD ? 'B' : '')
+              . ($element->attrib & HAW_TEXTFORMAT_ITALIC ? 'I' : '');
 
-          if ($text->attrib & HAW_TEXTFORMAT_BOLD) {
-              $prefix .= '<b>';
-          }
-
-          if ($text->attrib & HAW_TEXTFORMAT_ITALIC) {
-              $prefix .= '<i>';
-          }
-
-          if ($text->attrib & HAW_TEXTFORMAT_UNDERLINE) {
-              $prefix .= '<u>';
-          }
-
-          if ($text->attrib & HAW_TEXTFORMAT_UNDERLINE) {
-              $suffix .= '</u>';
-          }
-
-          if ($text->attrib & HAW_TEXTFORMAT_ITALIC) {
-              $suffix .= '</i>';
-          }
-
-          if ($text->attrib & HAW_TEXTFORMAT_BOLD) {
-              $suffix .= '</b>';
-          }
-
-          for ($ii = 1; $ii < $text->br; $ii++)
-              $suffix .= "\n";
-
-          $html = $prefix.\ForceUTF8\Encoding::toUTF8($text->text).$suffix;
-
-          return $html;
-
+          return array(Encoding::toUTF8((string) $element->text), $style,
+              (bool) ($element->attrib & HAW_TEXTFORMAT_UNDERLINE));
       }
 
-      function pdf_html_from_link($link) {
+      function pdf_table($table) {
+          $this->pdf_flush();
 
-          for ($ii = 1; $ii < $link->br; $ii++)
-              $suffix .= "\n";
+          // the first row holds the titles of the columns
+          $header = array();
+          $rows = array();
+          for ($a = 0; $a < $table->number_of_rows; $a++) {
+              $row = $table->row[$a];
+              $cells = array();
+              for ($b = 0; $b < $row->number_of_columns; $b++) {
+                  $column = $row->column[$b];
+                  foreach (is_array($column) ? $column : array($column) as $value) {
+                      if (is_object($value) && ($value->get_elementtype() == HAW_PLAINTEXT || $value->get_elementtype() == HAW_LINK))
+                          $cells[$b][] = $this->pdf_piece($value);
+                  }
+              }
+              if ($a == 0) {
+                  foreach ($cells as $b => $cell)
+                      $header[$b] = $cell[0][0];
+              } else
+                  $rows[] = $cells;
+          }
 
-          $html = \ForceUTF8\Encoding::toUTF8($link->label).$suffix;
-
-          return $html;
-
+          $this->pdf->table($header, $rows, (bool) $table->camila_equal_columns);
       }
 
   }

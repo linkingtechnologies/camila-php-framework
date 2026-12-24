@@ -24,7 +24,6 @@
         "psr/http-message": "*",
         "psr/http-server-handler": "*",
         "psr/http-server-middleware": "*",
-        "rospdf/pdf-php": "0.12.67",
         "setasign/fpdf": "^1.9",
         "setasign/fpdi": "^2.6",
         "tecnickcom/tc-lib-pdf": "^8.95",
