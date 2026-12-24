@@ -22,6 +22,10 @@ defined('CAMILA_APPLICATION_NAME') or die('No direct script access.');
 }*/
 
 
+// the dashboards of the plugins run administrative actions on plain links
+if (isset($_REQUEST['dashboard']))
+	camila_require_same_site();
+
 if (!CAMILA_ANON_LOGIN & !isset($_REQUEST['camila_autosuggest'])) {
 	if (is_file(CAMILA_VAR_ROOTDIR.'/plugins/index.txt') && file_exists('plugins/'.file_get_contents(CAMILA_VAR_ROOTDIR.'/plugins/index.txt').'/dashboards.inc.php')) {
 		require_once('plugins/'.file_get_contents(CAMILA_VAR_ROOTDIR.'/plugins/index.txt').'/dashboards.inc.php');

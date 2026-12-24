@@ -411,6 +411,9 @@ class TestVisitor
 
     public function request(string $method, string $path, $body = null, array $headers = array()): TestResponse
     {
+        if ($this->crossSite) {
+            $this->filterCookies();
+        }
         curl_setopt_array($this->handle, array(
             CURLOPT_URL => $this->app->url($path, $this->server),
             CURLOPT_CUSTOMREQUEST => $method,
@@ -431,6 +434,32 @@ class TestVisitor
             throw new RuntimeException("$method $path: PHP error\n" . trim(strip_tags(substr($response->body, 0, 600))));
         }
         return $response;
+    }
+
+    private $strict = array();  // SameSite=Strict cookies set aside
+    private $crossSite = false;
+
+    /* false: the requests that follow are like those a browser makes when the
+       link is on another site, without the cookies named "..._strict". */
+    public function keepStrictCookies(bool $send): void
+    {
+        $this->crossSite = !$send;
+        $this->filterCookies($send ? $this->strict : array());
+    }
+
+    private function filterCookies(array $add = array()): void
+    {
+        $all = curl_getinfo($this->handle, CURLINFO_COOKIELIST);
+        if ($this->crossSite) {
+            // an answer can set the cookie again: the browser keeps it, and still does not send it
+            $this->strict = preg_grep('/_strict\t/', $all) ?: $this->strict;
+            $all = array_diff($all, $this->strict);
+        }
+        $all = array_merge($all, $add);
+        curl_setopt($this->handle, CURLOPT_COOKIELIST, 'ALL');
+        foreach ($all as $cookie) {
+            curl_setopt($this->handle, CURLOPT_COOKIELIST, $cookie);
+        }
     }
 
     public function get(string $path): TestResponse

@@ -20,6 +20,7 @@ defined('CAMILA_APPLICATION_NAME') or die('No direct script access.');
 $_CAMILA['page']->camila_export_enabled = false;
 
 if (isset($_REQUEST['admin'])) {
+	camila_require_same_site();
 	require_once(CAMILA_DIR.'/admin/dashboards.inc.php');
 } else {
 	$query = 'SELECT url,short_title FROM ' . CAMILA_TABLE_PAGES . ' JOIN ' . CAMILA_TABLE_PLANG . ' ON ' . CAMILA_TABLE_PAGES . '.url=' . CAMILA_TABLE_PLANG . '.page_url WHERE level>=' . $_CAMILA['user_level'] .' AND visible='.$_CAMILA['db']->qstr('yes').' AND active=' . $_CAMILA['db']->qstr('yes') . ' and parent=' . $_CAMILA['db']->qstr($_CAMILA['page_url']) . " and lang=" . $_CAMILA['db']->qstr($_CAMILA['lang']) . " ORDER by label_order";

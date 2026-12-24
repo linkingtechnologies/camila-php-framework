@@ -86,7 +86,9 @@ class form_static_listbox extends form_field {
 			foreach ($this->options as $key => $val) {
 				$tok = [$key, $val];
 	            $selected = ($tok[1][0] == $this->value) ? HAW_SELECTED : HAW_NOTSELECTED;
-	            $mySelect->add_option($tok[1][1], $tok[1][0], $selected);
+	            // an option of the filter can come from the address: never write it as markup
+	            $mySelect->add_option(htmlspecialchars((string) $tok[1][1], ENT_QUOTES, 'UTF-8', false),
+	                htmlspecialchars((string) $tok[1][0], ENT_QUOTES, 'UTF-8', false), $selected);
 	        }
 
 	        $form->add_select($mySelect);

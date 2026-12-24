@@ -254,7 +254,7 @@
               }
           }
 
-          if (count($this->validator->getErrors()) > 0 && $_REQUEST[$this->name.'_sess_mode'] != 'delete') {
+          if (count($this->validator->getErrors()) > 0 && ($_REQUEST[$this->name.'_sess_mode'] ?? '') != 'delete') {
               $this->noproc = true;
               $this->draw_errors();
           }

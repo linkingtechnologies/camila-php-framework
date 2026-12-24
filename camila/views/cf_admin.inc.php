@@ -1,5 +1,6 @@
 <?php
 defined('CAMILA_APPLICATION_NAME') or die('No direct script access.');
+camila_require_same_site();
 
   $myText = new CHAW_text('');
   $_CAMILA['page']->add_text($myText);

@@ -289,6 +289,34 @@ require_once('i18n.inc.php');
           && hash_equals(camila_token($n), $token);
   }
 
+  // A second cookie, SameSite=Strict: the browser leaves it out of every request that
+  // starts on another site, links included, which the session cookie (Lax) follows.
+  // Pages that change things on a plain link ask for it.
+  function camila_strict_cookie_name()
+  {
+      return CamilaAuth::sessionName() . '_strict';
+  }
+
+  function camila_set_strict_cookie()
+  {
+      $value = camila_token('same-site');
+      if (session_id() == '' || headers_sent() || ($_COOKIE[camila_strict_cookie_name()] ?? '') === $value)
+          return;
+      $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+          || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+      setcookie(camila_strict_cookie_name(), $value, array('path' => '/', 'secure' => $https, 'httponly' => true, 'samesite' => 'Strict'));
+  }
+
+  // Refuses the request of a logged in user that does not come from the application's
+  // own pages (or from the address bar and the bookmarks).
+  function camila_require_same_site()
+  {
+      global $_CAMILA;
+      if (PHP_SAPI !== 'cli' && !empty($_CAMILA['user_loggedin'])
+          && !camila_token_valid('same-site', $_COOKIE[camila_strict_cookie_name()] ?? null))
+          camila_error_page(camila_get_translation('camila.pageforbidden'));
+  }
+
   // API tokens (users.token), optionally stored as hashes. Own file so the CLI can load it
   // without the whole of camila.php. Specification: specs/auth/token-hashing.md.
   require_once(dirname(__FILE__) . '/api_token.inc.php');

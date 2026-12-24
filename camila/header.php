@@ -98,6 +98,7 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
           setcookie(camila_session_cookie_name() . '_username', $opts['username'], time() + CAMILA_SESSION_DURATION, "/", false);
 
       $camilaAuth->putUsernameIntoSession($opts['username'], $opts['lang']);
+      camila_set_strict_cookie();
 
       // Audit: every session is created here (specs/auth/login-audit.md).
       CamilaLoginAudit::record(CamilaLoginAudit::LOGIN_OK, $opts['channel'] ?? 'web', (string) $table['username'], (int) $table['id'], (string) ($opts['method'] ?? 'password'));
@@ -440,6 +441,9 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
 
   /////////////////////
   camila_translation_init();
+
+  if ($_CAMILA['user_loggedin'] == 1)
+      camila_set_strict_cookie();
 
   $fmt = '';
   $f = Array();

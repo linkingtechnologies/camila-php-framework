@@ -17,6 +17,7 @@
 
 
 defined('CAMILA_APPLICATION_NAME') or die('No direct script access.');
+camila_require_same_site();
 
 $_CAMILA['page']->camila_export_enabled = false;
 
