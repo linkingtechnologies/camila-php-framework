@@ -324,6 +324,9 @@ require_once('i18n.inc.php');
   // Login audit (CAMILA_LOGIN_AUDIT, off by default). Specification: specs/auth/login-audit.md.
   require_once(dirname(__FILE__) . '/login_audit.class.inc.php');
 
+  // Limit on wrong passwords. Specification: specs/auth/login-throttle.md.
+  require_once(dirname(__FILE__) . '/login_throttle.class.inc.php');
+
   // Resolves a server-side import file named by a request ("/plugins/<id>/...",
   // relative to the application folder) and returns its real path, or false.
   // Only files under the application's plugins folder are accepted: the path

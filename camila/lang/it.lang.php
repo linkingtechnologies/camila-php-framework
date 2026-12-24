@@ -585,6 +585,7 @@ camila.mfa.title = Verifica in due passaggi
 camila.mfa.expired = Il tempo per inserire il codice e' scaduto. Accedi di nuovo.
 camila.mfa.invalidrequest = Richiesta non valida. Riprova.
 camila.mfa.locked = Troppi codici errati: la verifica e' bloccata fino alle %s.
+camila.login.locked = Troppi tentativi errati: l'accesso e' bloccato fino alle %s.
 camila.mfa.toomany = Troppi codici errati. Accedi di nuovo.
 camila.mfa.wrongcode = Codice non valido. Riprova.
 camila.mfa.error.setup = Impossibile attivare la verifica in due passaggi. Contatta l'amministratore.

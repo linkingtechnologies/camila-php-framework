@@ -5814,6 +5814,12 @@ namespace Tqdev\PhpCrudApi\Middleware {
 						$users = $this->db->selectAll($table, $columnNames, $condition, $columnOrdering, 0, 1);
 					}
  
+                    // too many wrong passwords: refused, without looking at this one
+                    if (\CamilaLoginThrottle::lockedUntil((string) $username)) {
+                        \CamilaLoginAudit::record(\CamilaLoginAudit::API_LOGIN_FAIL, 'api', (string) $username, null, 'locked');
+                        return $this->responder->error(ErrorCode::AUTHENTICATION_FAILED, $username);
+                    }
+
                     $success = false;
                     foreach ($users as $user) {
                         if ((CAMILA_AUTH_PASSWORD_HASHING && password_verify($password, $user[$passwordColumnName]) == 1) || (!CAMILA_AUTH_PASSWORD_HASHING && $password == $user[$passwordColumnName])) {
@@ -5844,12 +5850,14 @@ namespace Tqdev\PhpCrudApi\Middleware {
 							} else {
 								$this->db->updateSingle($table, $data, $user['id']);
 							}
+                            \CamilaLoginThrottle::succeeded((string) $username);
                             \CamilaLoginAudit::record(\CamilaLoginAudit::API_LOGIN_OK, 'api', (string) $username, isset($user['id']) ? (int) $user['id'] : null);
                             return $this->responder->success(['token' => $token]);
 						} else {
 							$this->responder->error(ErrorCode::AUTHENTICATION_FAILED, $username);
 						}
                     }
+                    \CamilaLoginThrottle::failed((string) $username);
                     \CamilaLoginAudit::record(\CamilaLoginAudit::API_LOGIN_FAIL, 'api', (string) $username, null, count($users ?? []) > 0 ? 'bad_password' : 'unknown_user');
                     return $this->responder->error(ErrorCode::AUTHENTICATION_FAILED, $username);
                 }

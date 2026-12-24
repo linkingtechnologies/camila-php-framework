@@ -269,7 +269,12 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
       $c3 = '';
       camila_challenge_numbers($c1, $c2, $c3);
 
-      $camila_login_ok = !empty($table) && ( /* ($_REQUEST['camila_login_token'] != '' && $result->RecordCount() == 1 ) || */ ((CAMILA_CHALLENGE_LOGIN && (substr($table['password'], $c1 - 1, 1) == $p1) && (substr($table['password'], $c2 - 1, 1) == $p2) && (substr($table['password'], $c3 - 1, 1) == $p3) || (CAMILA_USERNAME_LOGIN && !CAMILA_CHALLENGE_LOGIN && $camilaAuth->checkPasswords($_REQUEST['pwd'], $table['password']) && (strtoupper($table['username']) == strtoupper($_REQUEST['username']))) || (!CAMILA_USERNAME_LOGIN && !CAMILA_CHALLENGE_LOGIN && ($camilaAuth->checkPasswords($_REQUEST['pwd'], $table['password'])) && (strtoupper($table['name']) == strtoupper($_REQUEST['name'])) && (strtoupper($table['surname']) == strtoupper($_REQUEST['surname'])))  ) && $table['password'] != ''));
+      // who is trying, as typed: for the limit on attempts and for the audit
+      $camila_fail_user = isset($_REQUEST['username']) ? (string) $_REQUEST['username']
+          : trim((string) $name . ' ' . (string) $surname);
+      $camila_locked_until = CamilaLoginThrottle::lockedUntil($camila_fail_user);
+
+      $camila_login_ok = !$camila_locked_until && !empty($table) && ( /* ($_REQUEST['camila_login_token'] != '' && $result->RecordCount() == 1 ) || */ ((CAMILA_CHALLENGE_LOGIN && (substr($table['password'], $c1 - 1, 1) == $p1) && (substr($table['password'], $c2 - 1, 1) == $p2) && (substr($table['password'], $c3 - 1, 1) == $p3) || (CAMILA_USERNAME_LOGIN && !CAMILA_CHALLENGE_LOGIN && $camilaAuth->checkPasswords($_REQUEST['pwd'], $table['password']) && (strtoupper($table['username']) == strtoupper($_REQUEST['username']))) || (!CAMILA_USERNAME_LOGIN && !CAMILA_CHALLENGE_LOGIN && ($camilaAuth->checkPasswords($_REQUEST['pwd'], $table['password'])) && (strtoupper($table['name']) == strtoupper($_REQUEST['name'])) && (strtoupper($table['surname']) == strtoupper($_REQUEST['surname'])))  ) && $table['password'] != ''));
 
       // // A token that matched in clear is stored as its hash from now on.
       // if ($camila_login_ok && $_REQUEST['camila_login_token'] != '' && camila_api_token_hashing()
@@ -290,6 +295,7 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
       }
 
       if ($camila_login_row !== false) {
+          CamilaLoginThrottle::succeeded($camila_fail_user);
 
           $camila_login_opts = array(
               'username' => $camila_login_username,
@@ -315,10 +321,15 @@ $camilaAuth->applicationName = CAMILA_APPLICATION_NAME;
       else {
           $camila_auth_fail = true;
 
+          if ($camila_locked_until)
+              $_CAMILA['login_message'] = sprintf(camila_get_translation('camila.login.locked'), date('H:i', $camila_locked_until));
+          else
+              CamilaLoginThrottle::failed($camila_fail_user);
+
           // Audit: what was typed (never the password) and why it was refused.
-          $camila_fail_user = isset($_REQUEST['username']) ? (string) $_REQUEST['username']
-              : trim((string) $name . ' ' . (string) $surname);
-          if (!$camila_login_ok)
+          if ($camila_locked_until)
+              $camila_fail_reason = 'locked';
+          elseif (!$camila_login_ok)
               $camila_fail_reason = ($result !== false && $result->RecordCount() > 0) ? 'bad_password' : 'unknown_user';
           else
               $camila_fail_reason = 'no_app_user';

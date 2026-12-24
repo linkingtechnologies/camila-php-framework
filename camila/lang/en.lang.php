@@ -564,6 +564,7 @@ camila.mfa.title = Two-step verification
 camila.mfa.expired = The time to enter the code has run out. Please log in again.
 camila.mfa.invalidrequest = Invalid request. Please try again.
 camila.mfa.locked = Too many wrong codes: verification is locked until %s.
+camila.login.locked = Too many wrong attempts: sign-in is locked until %s.
 camila.mfa.toomany = Too many wrong codes. Please log in again.
 camila.mfa.wrongcode = Invalid code. Please try again.
 camila.mfa.error.setup = Two-step verification could not be set up. Please contact the administrator.
