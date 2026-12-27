@@ -24,7 +24,7 @@ class CamilaPdf
 {
     /** Width between the margins of the page, in mm and in CSS pixels. */
     private const WIDTH_MM = 180;
-    private const WIDTH_PX = 680;
+    public const WIDTH_PX = 680;
 
     private const CSS = '<style>
         table.cb th, table.cb td { border: 0.2mm solid #000000; }

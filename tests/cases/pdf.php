@@ -55,7 +55,10 @@ $report = new CamilaReport('it', $wt, __DIR__ . '/var/templates', 'pdf');
 $report->shouldGenerateToc = $report->shouldGenerateHeader = $report->shouldGenerateFooter = true;
 $report->headerHtml = '<table><tr><td>HEADERTEXT</td></tr></table>';
 file_put_contents(__DIR__ . '/report.pdf', $report->renderPdf());
-echo "\nRESULT ", json_encode(glob(CAMILA_TMP_DIR . '/bc_*.png')), "\n";
+$xml = simplexml_load_file(__DIR__ . '/var/templates/it/pdf.xml');
+preg_match('~<th width="(\d+)%">Barcode</th>~', $report->generateHtmlContent($xml->report[1], 1, 'Codes'), $m);
+$images = glob(CAMILA_TMP_DIR . '/bc_*.png');
+echo "\nRESULT ", json_encode(array(count($images), getimagesize($images[0])[0], $m[1] ?? null)), "\n";
 CODE);
     $pdf = file_get_contents("{$app->dir}/report.pdf");
     $text = report_pdf_text($pdf);
@@ -67,7 +70,10 @@ CODE);
     same($pages, substr_count($text, 'HEADERTEXT'), 'pages with the header');
     same($pages, substr_count($text, 'Report del'), 'pages with the footer');
     check(str_contains($text, 'Indice') && str_contains($text, 'CODE3'), 'table of contents or codes missing');
-    same(3, count($r), 'barcode images');
+    same(3, $r[0], 'barcode images');
+    // CODE1 in Code 39: 7 characters of 14.5 narrow bars, less the last gap, plus 2 of white on each side
+    same(418, $r[1], 'width of a barcode image, 4 pixels for a narrow bar');
+    same('13', $r[2], 'width of the column of the barcodes, in percent');
     // chart, three barcodes and three QR codes
     check(preg_match_all('~/Subtype /Image~', $pdf) >= 7, 'images missing');
 });

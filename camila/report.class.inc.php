@@ -454,6 +454,19 @@ class CamilaReport
 			}
 			$html .= '<table border="1" cellspacing="0" cellpadding="5" '.(isset($graph->style)?' style="'.$graph->style.'"':'').'>';
 			$columns = array_keys($rows[0]);
+			// The PDF does not widen a column for the image in it: the barcodes need their width.
+			$barcodeWidth = '';
+			if (isset($graph->barcodeColumn) && isset($columns[(int)$graph->barcodeColumn])) {
+				$widest = 0;
+				foreach ($rows as $row) {
+					$barcode = $this->generateBarcodePng((string)$row[$columns[(int)$graph->barcodeColumn]], (string)$graph->barcodeType, (float)$graph->barcodeSize, (float)$graph->barcodeHeight);
+					$widest = max($widest, $barcode[1] ?? 0);
+				}
+				if ($widest) {
+					// with the padding and the borders of the cell
+					$barcodeWidth = ' width="' . min(100, (int)ceil(($widest + 12) * 100 / CamilaPdf::WIDTH_PX)) . '%"';
+				}
+			}
 			$html .= '<thead><tr>';
 			$skipFirst = false;
 			if (isset($graph->hideFirstColumn) && $graph->hideFirstColumn == true) {
@@ -463,7 +476,8 @@ class CamilaReport
 			foreach ($columns as $column) {
 				if ($cCount == 0 && $skipFirst) {
 				} else {
-					$html .= '<th>' . ucfirst($column) . '</th>';
+					$width = isset($graph->barcodeColumn) && $cCount == (int)$graph->barcodeColumn ? $barcodeWidth : '';
+					$html .= '<th' . $width . '>' . ucfirst($column) . '</th>';
 				}
 				$cCount++;
 			}
@@ -481,7 +495,7 @@ class CamilaReport
 						$value = $row[$column];
 						if (isset($graph->barcodeColumn) && $cCount == (int)$graph->barcodeColumn) {
 							$barcode = $this->generateBarcodePng((string)$value, (string)$graph->barcodeType, (float)$graph->barcodeSize, (float)$graph->barcodeHeight);
-							$html .= '<td style="text-align:center;line-height: 2;">'
+							$html .= '<td' . $barcodeWidth . ' style="text-align:center;line-height: 2;">'
 								. ($barcode ? '<img src="' . htmlspecialchars($barcode[0]) . '" width="' . $barcode[1] . '" height="' . $barcode[2] . '" /><br/>' : '')
 								. htmlspecialchars((string) $value) . '</td>';
 						} elseif (isset($graph->qrcodeColumn) && $cCount == (int)$graph->qrcodeColumn) {
@@ -650,16 +664,54 @@ class CamilaReport
 		try {
 			$barcode = new \Com\Tecnick\Barcode\Barcode();
 			// four pixels of the file for each narrowest bar
-			$png = $barcode->getBarcodeObj($type, $value, -4, max(1, (int)round(4 * $heightPx / $module)));
-			$filename = CAMILA_TMP_DIR . '/bc_' . md5($type . '|' . $value . '|' . $size . '|' . $height) . '.png';
+			$pngHeight = max(1, (int)round(4 * $heightPx / $module));
+			$code39 = str_starts_with($type, 'C39');
+			// the last part changes with the drawing, so that the files of the previous one are not used
+			$filename = CAMILA_TMP_DIR . '/bc_' . md5($type . '|' . $value . '|' . $size . '|' . $height . '|2') . '.png';
 			if (!file_exists($filename)) {
-				file_put_contents($filename, $png->getPngData());
+				// a scanner needs 10 narrow bars of white on each side: the table cell gives at least 6 pixels
+				$quiet = max(2, (int)ceil(10 - 6 / $module));
+				$data = $code39
+					? $this->code39Png($barcode->getBarcodeObj($type, $value, -1, -1)->getBarsArrayXYWH(), $pngHeight, $quiet)
+					: $barcode->getBarcodeObj($type, $value, -4, $pngHeight)->getPngData();
+				file_put_contents($filename, $data);
 			}
 		} catch (\Throwable $e) {
 			return null;
 		}
 		$info = getimagesize($filename);
 		return [$filename, max(1, (int)round($info[0] / 4 * $module)), $heightPx];
+	}
+
+	/**
+	 * Draws Code 39 with wide bars and spaces 2.5 times the narrow ones (the library draws
+	 * them 3 times, which makes the code 10% longer).
+	 *
+	 * @param array $bars   x, y, width and height of each bar, in narrow bars.
+	 * @param int   $height Height of the image in pixels; a narrow bar is 4 pixels wide.
+	 * @param int   $quiet  White on each side, in narrow bars.
+	 * @return string The PNG.
+	 */
+	private function code39Png(array $bars, $height, $quiet) {
+		$pixels = fn($narrow) => (int)($narrow == 3 ? 10 : 4 * $narrow);
+		$x = $pixels($quiet);
+		$end = 0;
+		$rects = [];
+		foreach ($bars as [$barX, , $barWidth]) {
+			$x += $pixels($barX - $end);
+			$rects[] = [$x, $pixels($barWidth)];
+			$x += $pixels($barWidth);
+			$end = $barX + $barWidth;
+		}
+		$image = imagecreate($x + $pixels($quiet), $height);
+		imagecolorallocate($image, 255, 255, 255); // the first colour is the background
+		$black = imagecolorallocate($image, 0, 0, 0);
+		foreach ($rects as [$left, $width]) {
+			imagefilledrectangle($image, $left, 0, $left + $width - 1, $height - 1, $black);
+		}
+		ob_start();
+		imagepng($image);
+		return ob_get_clean();
 	}
 
 	private function generateQrPng($value, $sizePx = 80, $level = 'M') {
