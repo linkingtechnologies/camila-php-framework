@@ -9783,6 +9783,7 @@ namespace Tqdev\PhpCrudApi {
 				'_camila_bookmarks',
 				'_camila_pages',
 				'_camila_pages_lang',
+				'_camila_params',
 				'_camila_plugins',
 				'_camila_template_params',
 				'_camila_worktables',

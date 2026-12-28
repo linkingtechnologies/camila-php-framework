@@ -316,7 +316,7 @@ test('api: the templates are read and written only in a known language', functio
     // a .txt file outside the folders of the templates
     file_put_contents("{$app->dir}/var/outside.txt", 'SECRET');
     same(200, $v->api('PUT', 'templates/evento?lang=it', array('value' => 'Esercitazione'), ADMIN)->status, 'write');
-    same('Esercitazione', $v->api('GET', 'templates/evento?lang=it', null, OPERATOR)->json()['value'], 'read');
+    same('Esercitazione', $v->api('GET', 'templates/evento?lang=it', null, ADMIN)->json()['value'], 'read');
 
     foreach (array('..', '../..', '..%5C..', 'it/..', 'xx', '') as $lang) {
         foreach (array('templates', 'templates/outside') as $path) {

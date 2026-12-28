@@ -271,19 +271,27 @@ Advances the cursor vertically by `lineheight` mm (default: 5).
 
 ---
 
+## `${param:name}` — application parameters
+
+A parameter of the application (see `camila/specs/parameters/design.md`): the name of the
+event, a logo, and so on. It is replaced before XML parsing, in tag content and in attribute
+values, also inside repeated blocks. The value is escaped and converted like the values of
+the sheet columns; a parameter that does not exist gives an empty text.
+
+```xml
+<image file="${param:logo}" ... />
+<paragraph ...>${param:evento}</paragraph>
+```
+
+---
+
 ## `<!-- $Include -->` — inline file inclusion
 
 Camila Framework replaces `<!-- $Include path -->` with the contents of the
-referenced file before XML parsing. Useful for shared values (logo path, event
-name, location) that are stored once and reused across templates.
+referenced file before XML parsing. The path is relative to the application root.
 
-```xml
-<image file="<!-- $Include var/templates/it/logo.txt -->" ... />
-<paragraph ...><!-- $Include var/templates/it/evento.txt --></paragraph>
-```
-
-The path is relative to the application root. The file should contain plain
-text (no XML). The directive works inside attribute values and tag content.
+Older models include the parameters this way, as `var/templates/<lang>/<name>.txt`: such an
+include still gives the value of the parameter `<name>`. In new models write `${param:name}`.
 
 ---
 

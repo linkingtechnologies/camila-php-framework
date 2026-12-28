@@ -18,6 +18,53 @@ function cfTemplateLang(array $params): ?string {
     return $valid ? $lang : null;
 }
 
+/**
+ * The context of the parameters. Those that begin with "_" are the framework's own.
+ *
+ * @return string|null null when the request asks for anything that is not one.
+ */
+function cfParamContext(array $params): ?string {
+    $context = cfParam($params, 'context', CamilaParams::APP);
+    return is_string($context) && preg_match('/^[A-Za-z0-9][A-Za-z0-9_]{0,63}\z/', $context) ? $context : null;
+}
+
+/* The language of the labels: the one of the pages the user sees. */
+function cfLabelLang(string $default): string {
+    global $_CAMILA;
+    return (string) ($_CAMILA['lang'] ?? $default);
+}
+
+/* Saves {"value": ...} in a parameter, for PUT /params/<name> and PUT /templates/<name>. */
+function cfSaveParam(string $name, string $lang, string $context, ?array $body): array {
+    $isAdmin = (new CamilaAuth())->isAdmin();
+    $row = CamilaParams::get($name, $lang, $context);
+    if (!$isAdmin) {
+        // one the user may not read is answered like a missing one
+        if ($row === null || !CamilaParams::canRead($row, false)) {
+            return ['__status' => 404, 'message' => 'not found'];
+        }
+        if (!CamilaParams::canWrite($row, false)) {
+            return ['__status' => 403, 'message' => 'Forbidden'];
+        }
+    }
+    if ($row === null && !preg_match('/^[A-Za-z0-9_]{1,128}\z/', $name)) {
+        return ['__status' => 400, 'message' => 'invalid name'];
+    }
+    $value = $body['value'] ?? null;
+    if (!is_scalar($value)) {
+        return ['__status' => 400, 'message' => 'value is required'];
+    }
+    $value = is_bool($value) ? ($value ? '1' : '0') : (string)$value;
+    $error = CamilaParams::check($name, $value, $lang, $context);
+    if ($error !== null) {
+        return ['__status' => 400, 'message' => $error];
+    }
+    if (!CamilaParams::set($name, $value, $lang, $context)) {
+        return ['__status' => 500, 'message' => 'the value was not saved'];
+    }
+    return ['status' => 'ok', 'name' => $name, 'lang' => $lang];
+}
+
 return [
     'GET /status/app' => function(array $params, ?array $body, array $path): array {
         return [
@@ -42,16 +89,60 @@ return [
         ];
     },
 
+    // The parameters of the application (camila/specs/parameters/design.md). Users who
+    // are not administrators see and change only those that say so.
+    'GET /params' => function(array $params, ?array $body, array $path): array {
+        $lang = cfTemplateLang($params);
+        $context = cfParamContext($params);
+        if ($lang === null || $context === null) {
+            return ['__status' => 400, 'message' => $lang === null ? 'invalid lang' : 'invalid context'];
+        }
+        $plugin = cfParam($params, 'plugin');
+        $list = CamilaParams::describe($lang, cfLabelLang($lang), (new CamilaAuth())->isAdmin(),
+            is_string($plugin) && $plugin !== '' ? $plugin : null, $context);
+        return ['lang' => $lang, 'params' => $list];
+    },
+
+    'GET /params/*' => function(array $params, ?array $body, array $path): array {
+        $name = $path[1] ?? '';
+        $lang = cfTemplateLang($params);
+        $context = cfParamContext($params);
+        if ($lang === null || $context === null) {
+            return ['__status' => 400, 'message' => $lang === null ? 'invalid lang' : 'invalid context'];
+        }
+        foreach (CamilaParams::describe($lang, cfLabelLang($lang), (new CamilaAuth())->isAdmin(), null, $context) as $item) {
+            if ($item['name'] === $name) {
+                return ['lang' => $lang] + $item;
+            }
+        }
+        return ['__status' => 404, 'message' => 'not found'];
+    },
+
+    'PUT /params/*' => function(array $params, ?array $body, array $path): array {
+        $name = $path[1] ?? '';
+        if ($name === '') {
+            return ['__status' => 400, 'message' => 'name is required'];
+        }
+        $lang = cfTemplateLang($params);
+        $context = cfParamContext($params);
+        if ($lang === null || $context === null) {
+            return ['__status' => 400, 'message' => $lang === null ? 'invalid lang' : 'invalid context'];
+        }
+        return cfSaveParam($name, $lang, $context, $body);
+    },
+
+    // The older routes of the "app" parameters, with their own answers.
     'GET /templates' => function(array $params, ?array $body, array $path): array {
         $lang = cfTemplateLang($params);
         if ($lang === null) {
             return ['__status' => 400, 'message' => 'invalid lang'];
         }
-        $tmpl = new CamilaTemplate($lang);
-        $all  = $tmpl->getParameters();
+        $isAdmin = (new CamilaAuth())->isAdmin();
         $list = [];
-        foreach ($all as $name => $value) {
-            $list[] = ['name' => $name, 'lang' => $lang, 'value' => $value];
+        foreach (CamilaParams::all($lang) as $name => $row) {
+            if (CamilaParams::canRead($row, $isAdmin)) {
+                $list[] = ['name' => (string)$name, 'lang' => $lang, 'value' => $row['value']];
+            }
         }
         return ['lang' => $lang, 'templates' => $list];
     },
@@ -62,32 +153,24 @@ return [
         if ($lang === null) {
             return ['__status' => 400, 'message' => 'invalid lang'];
         }
-        $tmpl = new CamilaTemplate($lang);
-        $all  = $tmpl->getParameters();
-        if (!array_key_exists($name, $all)) {
+        $row = CamilaParams::get($name, $lang);
+        // one the user may not read is answered like a missing one
+        if ($row === null || !CamilaParams::canRead($row, (new CamilaAuth())->isAdmin())) {
             return ['error' => 'not found', 'name' => $name];
         }
-        return ['name' => $name, 'lang' => $lang, 'value' => $all[$name]];
+        return ['name' => $name, 'lang' => $lang, 'value' => $row['value']];
     },
 
     'PUT /templates/*' => function(array $params, ?array $body, array $path): array {
-        if (!(new CamilaAuth())->isAdmin()) {
-            return ['__status' => 403, 'message' => 'Forbidden'];
-        }
         $name = $path[1] ?? '';
         if ($name === '') {
             return ['__status' => 400, 'message' => 'name is required'];
-        }
-        if (!isset($body['value'])) {
-            return ['__status' => 400, 'message' => 'value is required'];
         }
         $lang = cfTemplateLang($params);
         if ($lang === null) {
             return ['__status' => 400, 'message' => 'invalid lang'];
         }
-        $tmpl = new CamilaTemplate($lang);
-        $tmpl->setParameter($name, $body['value']);
-        return ['status' => 'ok', 'name' => $name, 'lang' => $lang];
+        return cfSaveParam($name, $lang, CamilaParams::APP, $body);
     },
 
     // --- Worktable import ---

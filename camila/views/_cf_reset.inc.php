@@ -104,7 +104,8 @@ class CamilaAppReset extends LongRunningTaskLogger
 		if (is_dir($tablesDir)) {
 			if ($dh = opendir($tablesDir)) {
 				while (($file = readdir($dh)) !== false) {
-					if ($file != '.' && $file != '..' && substr($file,-3) == 'xml') {
+					// the parameters stay: only the reset of a plugin puts values back
+					if ($file != '.' && $file != '..' && substr($file,-3) == 'xml' && $file != 'camila_params.xml') {
 						$result = create_table($tablesDir.'/'.$file, CAMILA_APPLICATION_PREFIX, $this->db);
 
 						if ($result['result'] == 2)
@@ -180,7 +181,9 @@ $camilaReset->lang = $_REQUEST['lang'];
 if (isset($_REQUEST['plugin'])) {
 	//echo CAMILA_APP_PATH . '/plugins/'.$_REQUEST['plugin'].'/tables';
 	$camilaReset->reset(CAMILA_APP_PATH . '/plugins/'.$_REQUEST['plugin'].'/tables');
-	CamilaFileManagement::copyFiles(CAMILA_APP_PATH . '/plugins/'.$_REQUEST['plugin'].'/templates/'.$camilaReset->lang,CAMILA_TMPL_DIR.'/'.$camilaReset->lang,'txt',false);
+	require_once __DIR__ . '/../params.class.inc.php';
+	CamilaParams::useDatabase($db);
+	CamilaParams::reset($_REQUEST['plugin'], $camilaReset->lang);
 	CamilaFileManagement::copyFiles(CAMILA_APP_PATH . '/plugins/'.$_REQUEST['plugin'].'/templates/images/'.$camilaReset->lang,CAMILA_TMPL_DIR.'/images/'.$camilaReset->lang,'',false);
 } else {
 	$camilaReset->reset(CAMILA_TABLES_DIR);

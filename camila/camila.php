@@ -697,14 +697,11 @@ function camila_worktable_get_table_id($name)
     $ttemp->setVariable(camila_get_translation('camila.worktable.field.default.user.attrib15'), $_CAMILA['user_attrib_15'], true);
 
 
-    $dir = CAMILA_TMPL_DIR . '/' . $_CAMILA['lang'] . '/';
-    if ($dh = opendir($dir)) {
-        while (($file = readdir($dh)) !== false) {
-            if (substr($file, -4) == '.txt') {
-                $ttemp->setVariable(substr($file,0,-4), file_get_contents($dir.$file), true);
-            }
+    // the parameters of the application can be named too
+    if (str_contains((string) $expression, '${')) {
+        foreach (CamilaParams::values((string) $_CAMILA['lang']) as $name => $value) {
+            $ttemp->setVariable((string) $name, $value, true);
         }
-        closedir($dh);
     }
 
     $ttemp->generateOutputToString($expression);

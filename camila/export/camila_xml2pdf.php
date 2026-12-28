@@ -161,8 +161,10 @@
 				
 				$xml = '';
 
-			  $t = new MiniTemplator;
+			  require_once(__DIR__ . '/print_template.class.inc.php');
+			  $t = new CamilaPrintTemplate;
 			  $t->readTemplateFromFile($xmlfile);
+			  $t->setParameters((string) $_CAMILA['lang']);
 
 
 			  if (($_REQUEST['camila_xml2pdf_checklist_options_0'] ?? '') != 'y')

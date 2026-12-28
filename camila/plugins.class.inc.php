@@ -103,10 +103,13 @@ class CamilaPlugins
 		$_CAMILA['worktable_configurator_force_lang'] = $lang;
 		$camilaApp->resetTables(CAMILA_APP_PATH . '/plugins/'.$pluginId.'/tables');
 		$camilaApp->resetWorkTables(CAMILA_APP_PATH . '/plugins/'.$pluginId.'/tables');
-		if (is_dir(CAMILA_APP_PATH . '/plugins/'.$pluginId.'/templates/'.$lang)) {
-			CamilaFileManagement::copyFiles(CAMILA_APP_PATH . '/plugins/'.$pluginId.'/templates/'.$lang,CAMILA_TMPL_DIR.'/'.$lang,'txt',false);
+		if (is_dir(CAMILA_APP_PATH . '/plugins/'.$pluginId.'/templates/images/'.$lang)) {
 			CamilaFileManagement::copyFiles(CAMILA_APP_PATH . '/plugins/'.$pluginId.'/templates/images/'.$lang,CAMILA_TMPL_DIR.'/images/'.$lang,'',false);
 		}
+		require_once(__DIR__ . '/params.class.inc.php');
+		CamilaParams::useDatabase($db);
+		CamilaParams::install($pluginId, $lang);
+
 		$record  = Array();
 		$record['id'] = $pluginId;
         $record['status'] = 'active';

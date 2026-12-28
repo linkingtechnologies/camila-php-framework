@@ -71,6 +71,10 @@ function camila_autoloader($class) {
 			include(CAMILA_DIR . 'integrity.class.inc.php');
 			break;
 
+		case 'CamilaParams':
+			include(CAMILA_DIR . 'params.class.inc.php');
+			break;
+
 		case 'CamilaTemplate':
 			include(CAMILA_DIR . 'template.class.inc.php');
 			break;
