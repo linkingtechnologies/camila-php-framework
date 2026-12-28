@@ -1076,7 +1076,8 @@ class CamilaReport
 
 				if ($type === 'bar' || $type === 'pie') {
 					if ($gCount>1)
-						$html .= '<td width="50%" style="vertical-align: middle;">';
+						// centred: an image against a table hides its border in some PDF viewers
+						$html .= '<td width="50%" style="vertical-align: middle; text-align: center;">';
 					$png   = $this->getChartPng($graph, $data);
 					$width = (int)$graph->width ?: 500;
 					// A tall chart is narrowed so that it stays within one PDF page.
