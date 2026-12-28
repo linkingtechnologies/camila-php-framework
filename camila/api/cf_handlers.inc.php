@@ -6,6 +6,18 @@ function cfParam(array $params, string $key, $default = null) {
     return is_array($v) ? ($v[0] ?? $default) : $v;
 }
 
+/**
+ * The language of the text templates. It is part of their folder path, so only
+ * the languages the framework is translated into are accepted.
+ *
+ * @return string|null null when the request asks for any other value.
+ */
+function cfTemplateLang(array $params): ?string {
+    $lang = cfParam($params, 'lang', defined('CAMILA_DEFAULT_LANG') ? CAMILA_DEFAULT_LANG : 'it');
+    $valid = is_string($lang) && preg_match('/^[a-z]{2}\z/', $lang) && is_file(CAMILA_DIR . 'lang/' . $lang . '.lang.php');
+    return $valid ? $lang : null;
+}
+
 return [
     'GET /status/app' => function(array $params, ?array $body, array $path): array {
         return [
@@ -31,7 +43,10 @@ return [
     },
 
     'GET /templates' => function(array $params, ?array $body, array $path): array {
-        $lang = cfParam($params, 'lang', defined('CAMILA_DEFAULT_LANG') ? CAMILA_DEFAULT_LANG : 'it');
+        $lang = cfTemplateLang($params);
+        if ($lang === null) {
+            return ['__status' => 400, 'message' => 'invalid lang'];
+        }
         $tmpl = new CamilaTemplate($lang);
         $all  = $tmpl->getParameters();
         $list = [];
@@ -43,7 +58,10 @@ return [
 
     'GET /templates/*' => function(array $params, ?array $body, array $path): array {
         $name = $path[1] ?? '';
-        $lang = cfParam($params, 'lang', defined('CAMILA_DEFAULT_LANG') ? CAMILA_DEFAULT_LANG : 'it');
+        $lang = cfTemplateLang($params);
+        if ($lang === null) {
+            return ['__status' => 400, 'message' => 'invalid lang'];
+        }
         $tmpl = new CamilaTemplate($lang);
         $all  = $tmpl->getParameters();
         if (!array_key_exists($name, $all)) {
@@ -63,7 +81,10 @@ return [
         if (!isset($body['value'])) {
             return ['__status' => 400, 'message' => 'value is required'];
         }
-        $lang = cfParam($params, 'lang', defined('CAMILA_DEFAULT_LANG') ? CAMILA_DEFAULT_LANG : 'it');
+        $lang = cfTemplateLang($params);
+        if ($lang === null) {
+            return ['__status' => 400, 'message' => 'invalid lang'];
+        }
         $tmpl = new CamilaTemplate($lang);
         $tmpl->setParameter($name, $body['value']);
         return ['status' => 'ok', 'name' => $name, 'lang' => $lang];

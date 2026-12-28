@@ -307,3 +307,25 @@ test('api: distinct follows the order and counts the values', function (TestApp 
         same(2, $get('?filter=titolo,in,a,b&page=1,10')['results'], "$mode: results with a filter");
     }
 }, array('quick' => true, 'adodb' => true));
+
+test('api: the templates are read and written only in a known language', function (TestApp $app) {
+    $v = $app->visitor();
+    if (!is_dir("{$app->dir}/var/templates/it")) {
+        mkdir("{$app->dir}/var/templates/it", 0700, true);
+    }
+    // a .txt file outside the folders of the templates
+    file_put_contents("{$app->dir}/var/outside.txt", 'SECRET');
+    same(200, $v->api('PUT', 'templates/evento?lang=it', array('value' => 'Esercitazione'), ADMIN)->status, 'write');
+    same('Esercitazione', $v->api('GET', 'templates/evento?lang=it', null, OPERATOR)->json()['value'], 'read');
+
+    foreach (array('..', '../..', '..%5C..', 'it/..', 'xx', '') as $lang) {
+        foreach (array('templates', 'templates/outside') as $path) {
+            $response = $v->api('GET', "$path?lang=$lang", null, OPERATOR);
+            same(400, $response->status, "GET $path?lang=$lang");
+            check(!str_contains($response->body, 'SECRET'), "lang=$lang read a file outside the templates");
+        }
+        same(400, $v->api('PUT', "templates/outside?lang=$lang", array('value' => 'x'), ADMIN)->status, "PUT lang=$lang");
+    }
+    same(400, $v->api('GET', 'templates?lang[0][0]=it', null, OPERATOR)->status, 'a lang that is an array');
+    same('SECRET', file_get_contents("{$app->dir}/var/outside.txt"), 'a file outside the templates was written');
+}, array('quick' => true));
