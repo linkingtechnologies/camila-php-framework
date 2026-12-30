@@ -62,6 +62,7 @@ camila.worktable.xls.sheetnum = Numero foglio del file Excel
 camila.worktable.xls.successful = File Excel analizzato con successo!
 camila.worktable.db.error = Si è verificato un errore imprevisto durante l'elaborazione.
 camila.worktable.toomany = Non è possibile creare altre schede: sono al massimo 99.
+camila.worktable.busy = È già in corso un aggiornamento di questa scheda: riprova tra poco.
 camila.worktable.invalidvalues = Configurazione non applicata: alcune righe hanno valori che non si possono convertire nel nuovo tipo. Colonna e righe:
 camila.worktable.rowsleft = Configurazione non applicata: un aggiornamento precedente non è andato a buon fine e le righe della scheda potrebbero trovarsi solo nella tabella temporanea. Recuperarle prima di riprovare. Tabella:
 camila.worktable.name = Nome Scheda Dati

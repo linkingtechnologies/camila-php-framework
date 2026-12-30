@@ -10896,7 +10896,8 @@ function camila_worktable_column_config(?string $tablename = null): array
     if ($tablename !== null) {
         $sql .= ' AND t.tablename = ' . $db->qstr($tablename);
     }
-    $res = $db->Execute($sql);
+    // camila_describe_table() takes the order of the columns from here
+    $res = $db->Execute($sql . ' ORDER BY c.sequence, c.id');
     $db->SetFetchMode($old);
 
     if ($res === false) {
@@ -10966,6 +10967,12 @@ function camila_describe_table($table): array
     $conf = camila_worktable_column_config($table->getRealName());
     $perTable = $conf[$table->getRealName()] ?? null;
 
+    // The columns of the definition are described in its order: a column added to the table is
+    // the last one there, wherever the sheet puts it.
+    $order = array_flip(array_values(array_diff(array_keys($perTable ?? []), ['__table__'])));
+    $slots = [];
+    $defined = [];
+
     foreach ($json['columns'] ?? [] as $i => $col) {
         // `columns` holds ReflectedColumn OBJECTS, not arrays:
         // `ReflectedTable::serialize()` leaves them as such and json_encode
@@ -10978,6 +10985,14 @@ function camila_describe_table($table): array
         $json['columns'][$i] = camila_describe_public_names(
             camila_describe_merge($col, $meta)
         );
+        if (isset($order[$col['name'] ?? ''])) {
+            $slots[] = $i;
+            $defined[$order[$col['name']]] = $json['columns'][$i];
+        }
+    }
+    ksort($defined);
+    foreach (array_values($defined) as $n => $col) {
+        $json['columns'][$slots[$n]] = $col;
     }
 
     if ($perTable !== null && isset($perTable['__table__']['label'])) {

@@ -633,3 +633,127 @@ test('worktables api: a worktable is created from a spreadsheet', function (Test
     worktable_api_upload($admin, worktable_spreadsheet($app, array(str_repeat('a', 41))), 'names.xlsx', array('label' => 'x'), 400);
     same($before, worktable_leftovers($app), 'something was written');
 });
+
+test('worktables api: a sheet being updated refuses a second update', function (TestApp $app) {
+    $admin = worktable_admin($app);
+    worktable_add_row($admin, array('nominativo' => 'Rossi'));
+    $table = $app->table('worktable1');
+    $column = worktable_column_ids($admin)['ruolo'];
+    $state = fn() => array(worktable_api_get($admin, 'worktables/1'), worktable_rows($app));
+    $before = $state();
+
+    // as another request does, in the middle of its update
+    $lock = fopen("{$app->dir}/var/worktables/$table.lock", 'c');
+    check(flock($lock, LOCK_EX | LOCK_NB), 'the lock was not taken');
+    foreach (array(array('POST', 'worktables/1/apply'), array('POST', 'worktables/1/empty'), array('DELETE', 'worktables/1'),
+        array('PATCH', 'worktables/1', array('label' => 'Altra')), array('POST', 'worktables/1/columns', array('label' => 'Altra')),
+        array('PATCH', "worktables/1/columns/$column", array('label' => 'Altra')),
+        array('DELETE', "worktables/1/columns/$column")) as $request) {
+        worktable_api_send($admin, $request[0], $request[1], $request[2] ?? null, 409);
+    }
+    foreach (array('delete', 'rebuild') as $operation) {
+        $page = worktable_confirm($admin, "cf_worktable_admin.php?camila_custom=1&camila_worktable_op=$operation");
+        check(str_contains($page->body, 'in corso'), "the classic $operation did not say the sheet is busy");
+    }
+    same($before, $state(), 'something changed');
+    // the rows are not part of the definition: they are still written
+    worktable_add_row($admin, array('nominativo' => 'Verdi'));
+
+    flock($lock, LOCK_UN);
+    fclose($lock);
+    worktable_api_send($admin, 'POST', 'worktables/1/apply');
+});
+
+test('worktables api: applies sent together leave the rows and no copy', function (TestApp $app) {
+    $admin = $app->login('admin1');
+    $table = $app->table('worktable1');
+    $app->sql("INSERT INTO $table (id, nominativo) VALUES (1000000, 'x')");
+    // enough rows for one apply to be still copying when the next arrives, and few enough for
+    // GrugletDB, which stops a SELECT at 32 MiB
+    for ($n = 1; $n < 4096; $n *= 2)
+        $app->sql("INSERT INTO $table (id, nominativo) SELECT id + $n, nominativo FROM $table");
+
+    for ($round = 1; $round <= 3; $round++) {
+        worktable_api_send($admin, 'POST', 'worktables/1/columns', array('label' => "Prova $round"), 201);
+        $answers = $app->parallel(array_fill(0, 3, array('POST', 'worktables/1/apply', array())), 'token-admin1');
+        $statuses = array_column($answers, 0);
+        sort($statuses);
+        check(!array_diff($statuses, array(200, 409)) && $statuses[0] === 200, 'answers ' . implode(' ', $statuses));
+        same(4096, (int) $app->value("SELECT COUNT(*) FROM $table"), 'rows');
+        check(!in_array("temp_$table", $app->tables(), true), 'a copy was left');
+    }
+    worktable_api_send($admin, 'POST', 'worktables/1/apply');
+});
+
+test('worktables api: a table larger than one SELECT of GrugletDB is updated, emptied and deleted', function (TestApp $app) {
+    $admin = $app->login('admin1');
+    $table = $app->table('worktable1');
+    // 36 MiB in 900 rows: GrugletDB stops a SELECT at 32. Sparse ids, as rows deleted leave them
+    $text = str_repeat('x', 40000);
+    run_in_app($app, 'global $_CAMILA; for ($i = 1; $i <= 900; $i++)'
+        . ' $_CAMILA["db"]->Execute("insert into ' . $table . ' (id, nominativo, ruolo) values (" . ($i * 977) . ", \'' . $text . '\', " . ($i % 2 ? "\'\'" : "\'7\'") . ")");'
+        . ' echo "\nRESULT []\n";');
+    $state = fn() => array((int) $app->value("SELECT COUNT(*) FROM $table"), (int) $app->value("SELECT SUM(LENGTH(nominativo)) FROM $table"),
+        in_array("temp_$table", $app->tables(), true));
+    $full = array(900, 36000000, false);
+    same($full, $state(), 'the rows of the test');
+
+    worktable_api_send($admin, 'POST', 'worktables/1/columns', array('label' => 'Altre note'), 201);
+    worktable_api_send($admin, 'POST', 'worktables/1/apply');
+    same($full, $state(), 'a column added');
+
+    // the values are read to check them, and the empty ones become NULL
+    $ids = worktable_column_ids($admin);
+    worktable_api_send($admin, 'PATCH', "worktables/1/columns/{$ids['nominativo']}", array('type' => 'textarea'));
+    worktable_api_send($admin, 'PATCH', "worktables/1/columns/{$ids['ruolo']}", array('type' => 'integer'));
+    worktable_api_send($admin, 'POST', 'worktables/1/apply');
+    same($full, $state(), 'two types changed');
+    same(array(450, 3150), array((int) $app->value("SELECT COUNT(*) FROM $table WHERE ruolo IS NULL"),
+        (int) $app->value("SELECT SUM(ruolo) FROM $table")), 'the converted values');
+    check(worktable_api_add_and_read($admin) !== null, 'no row written after the updates');
+
+    worktable_api_send($admin, 'POST', 'worktables/1/empty');
+    same(0, (int) $app->value("SELECT COUNT(*) FROM $table"), 'emptied');
+    worktable_api_send($admin, 'DELETE', 'worktables/1');
+    check(!in_array($table, $app->tables(), true), 'the table is still there');
+}, array('db' => array('sqlite', 'grugletdb')));   // the column of MySQL does not take such a text
+
+function worktable_api_add_and_read(TestVisitor $admin): ?array
+{
+    $id = $admin->api('POST', 'records/rubrica', array('nominativo' => 'dopo'), 'token-admin1');
+    return $id->status === 200 ? $admin->api('GET', "records/rubrica/{$id->body}", null, 'token-admin1')->json() : null;
+}
+
+test('worktables api: columns are added to the table, which is written again only when a type changes', function (TestApp $app) {
+    $admin = $app->login('admin1');
+    $table = $app->table('worktable1');
+    $row = worktable_add_row($admin, array('nominativo' => 'Rossi', 'ruolo' => '7'));
+    // what a new table would not have
+    $app->sql("ALTER TABLE $table ADD COLUMN estranea TEXT");
+    $app->sql("UPDATE $table SET estranea = 'resta'");
+    $kept = fn() => in_array('estranea', worktable_table_columns($app), true)
+        ? $app->value("SELECT estranea FROM $table WHERE id = $row") : 'gone';
+
+    $first = worktable_api_get($admin, 'worktables/1')['columns'][0];
+    $added = worktable_api_send($admin, 'POST', 'worktables/1/columns', array('label' => 'Data', 'type' => 'date'), 201);
+    worktable_api_send($admin, 'PATCH', "worktables/1/columns/{$added['id']}", array('sequence' => 1));
+    worktable_api_send($admin, 'PATCH', "worktables/1/columns/{$first['id']}", array('sequence' => 2, 'label' => 'Chi'));
+    worktable_api_send($admin, 'POST', 'worktables/1/apply');
+    same('resta', $kept(), 'the table was written again');
+    same(null, $admin->api('GET', "records/rubrica/$row", null, 'token-admin1')->json()['data'], 'the new column');
+    // last in the table, first in the sheet: that is how it is described
+    $names = array_column(worktable_api_get($admin, 'columns/rubrica')['columns'], 'name');
+    check(array_search('data', $names) < array_search('chi', $names), 'the order of /columns: ' . implode(' ', $names));
+    same('id', $names[0], 'the first column');
+
+    worktable_api_send($admin, 'DELETE', "worktables/1/columns/{$added['id']}");
+    worktable_api_send($admin, 'POST', 'worktables/1/apply');
+    same('resta', $kept(), 'written again to remove a column');
+
+    // a table of an older version may lack a column of the system: it is written again, and gets it
+    $app->sql("ALTER TABLE $table DROP COLUMN estranea");
+    $app->sql("ALTER TABLE $table DROP COLUMN cf_bool_is_special");
+    worktable_api_send($admin, 'POST', 'worktables/1/apply');
+    check(in_array('cf_bool_is_special', worktable_table_columns($app), true), 'the column of the system');
+    same('Rossi', $admin->api('GET', "records/rubrica/$row", null, 'token-admin1')->json()['chi'], 'the row');
+}, array('db' => array('sqlite', 'grugletdb')));   // MySQL alters the table through the schema library

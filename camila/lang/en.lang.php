@@ -62,6 +62,7 @@ camila.worktable.xls.sheetnum = Excel Sheet No.
 camila.worktable.xls.successful = Excel file read successfully!
 camila.worktable.db.error = An error has occurred during file processing
 camila.worktable.toomany = No more worktables can be created: there can be 99 at most.
+camila.worktable.busy = This sheet is already being updated: try again shortly.
 camila.worktable.invalidvalues = Configuration not applied: some rows have values that cannot be converted to the new type. Column and rows:
 camila.worktable.rowsleft = Configuration not applied: an earlier update failed, and the rows of the sheet may only be in the temporary table. Recover them before trying again. Table:
 camila.worktable.name = File Card title

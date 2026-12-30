@@ -88,13 +88,14 @@ function cfWorktables(callable $operation): array {
 }
 
 /* A change under /worktables/<id>: $change gets the ids in the path, and answers null for one that
-   is not there. */
+   is not there. A worktable takes one change at a time: the others get 409. */
 function cfWorktableChange(array $path, callable $change): array {
     $number = fn($i) => preg_match('/^[1-9][0-9]{0,8}\z/', (string) ($path[$i] ?? '')) ? (int) $path[$i] : null;
     $id = $number(1);
     $column = $number(3);
     return cfWorktables(function ($configurator) use ($path, $change, $id, $column) {
-        $changed = $id === null || (isset($path[3]) && $column === null) ? null : $change($configurator, $id, $column);
+        $known = $id !== null && !(isset($path[3]) && $column === null) && $configurator->worktableList($id);
+        $changed = $known ? $configurator->one_update_at_a_time($id, fn() => $change($configurator, $id, $column)) : null;
         if ($changed === null) {
             return ['__status' => 404, 'message' => 'not found'];
         }
@@ -332,20 +333,11 @@ return [
     },
 
     'PATCH /worktables/*' => function(array $params, ?array $body, array $path): array {
-        $id = (string) ($path[1] ?? '');
         $lang = cfTemplateLang($params);
         if ($lang === null) {
             return ['__status' => 400, 'message' => 'invalid lang'];
         }
-        return cfWorktables(function ($configurator) use ($id, $body, $lang) {
-            $changed = preg_match('/^[1-9][0-9]{0,8}\z/', $id)
-                ? $configurator->updateWorktable((int) $id, $body, cfLabelLang($lang)) : null;
-            if ($changed === null) {
-                return ['__status' => 404, 'message' => 'not found'];
-            }
-            cfForgetSchema();
-            return $changed;
-        });
+        return cfWorktableChange($path, fn($configurator, $id) => $configurator->updateWorktable($id, $body, cfLabelLang($lang)));
     },
 
     'PATCH /worktable-categories/*' => function(array $params, ?array $body, array $path): array {

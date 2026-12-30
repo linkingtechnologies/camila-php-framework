@@ -45,6 +45,14 @@ Changes to the definition are a **draft** until applied:
   current state, `500` database error. A failed request changes nothing where the database allows it.
 - After a change to the structure or to a name, the handler clears the records API schema cache
   (kept for 10 seconds today), so the next request sees the new structure.
+- A worktable takes **one change at a time**: settings, columns, apply, empty or delete sent while
+  another of these runs on it gets `409`, without waiting. Apply, rebuild and delete from the classic
+  pages are refused in the same way; their column editor does not take the lock. The lock is a file,
+  `<table>.lock` among the generated scripts: it does not protect servers that do not share that folder.
+- Records are not locked. On SQLite and GrugletDB only a change of database type writes the table
+  again: a write that arrives meanwhile can get `500`, and on SQLite one that lands between the copy of
+  the rows and the new table would be lost. GrugletDB brings the rows back a block at a time, so the
+  sheet shows only part of them until it has finished.
 
 ## Endpoints
 
@@ -241,8 +249,16 @@ the worktable in the menu, with insert, update and delete allowed unless set oth
 - The scripts of the other worktables are rewritten too, since they may look this one up: only of those
   that have a table, from their applied columns.
 
-On SQLite the table is copied, recreated and filled again, not in one transaction: rows written
-meanwhile can be lost.
+SQLite and GrugletDB cannot change the type of a column. New columns are added with `ALTER TABLE`,
+and the rows stay where they are. The table is written again only when a database type changes, or when
+it lacks a column of the system (a table made by an older version): the rows are set aside, and the
+table is recreated and filled again, not in one transaction, so on SQLite rows written meanwhile can be
+lost. SQLite copies the table. GrugletDB, which stops a `SELECT` at 32 MiB, renames it and copies the
+rows back in blocks of 500; if that fails halfway the rows are still in `temp_<table>`, and apply is
+refused until they are recovered.
+
+A column added this way is the last one of the table, wherever the sheet puts it: `GET /columns/{table}`
+lists the columns in the order of the definition.
 
 ### POST /worktables/{id}/empty
 
@@ -311,13 +327,21 @@ Fixed (2026-12-30): deleting a worktable kept its bookmarks, its place in the me
 scripts, which a later worktable with the same id took over; a spreadsheet column named `ID` or `UUID`
 gave the table two columns of that name.
 
+Fixed (2026-12-30): two updates of a worktable sent together took each other's copy of the rows, and
+every later update was refused.
+
+Fixed (2026-12-30): on GrugletDB a sheet over 32 MiB could not change its columns; on SQLite and
+GrugletDB every apply copied the whole table, also for a new label.
+
 ## To check while implementing
 
 - Two creations at the same time get the same id: the second fails on the primary key (`500`).
+- On GrugletDB every statement that changes rows costs in proportion to the table. On 100,000 short
+  rows, with PHP limited to 256 MB: adding a column took 11 s, changing a type 3.5 minutes and about
+  260 MB of disk, emptying 1 minute. Empty and delete remove the rows in blocks of 2000 before dropping
+  the table, which would otherwise run out of memory.
 - `applied_to_database` must not go back to `n` once applied: with every column at `n`, apply takes the
   table for a new one and recreates it without its rows.
-- Apply is tested on SQLite and GrugletDB. On MySQL the table is altered instead of recreated, and has
-  not been tried: type changes, and the answer of the schema library for the index that exists already.
 
 ## Decisions
 

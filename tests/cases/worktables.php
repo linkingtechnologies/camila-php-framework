@@ -181,6 +181,8 @@ test('worktables: after a failed update the copy of the rows is not dropped', fu
 
     $apply = 'cf_worktable_wizard_step3.php?' . http_build_query(array('camila_custom' => 1, 'camila_returl' => 'index.php'));
     worktable_add_column($admin);
+    // only a change of type writes the table again
+    $app->sql('UPDATE ' . $app->table('camila_worktables_cols') . " SET type = 'textarea' WHERE wt_id = 1 AND col_name = 'ruolo'");
     check(str_contains($admin->get($apply)->body, 'estranea'), 'the copy did not fail');
     same(array(), worktable_rows($app), 'the failure was not the expected one');
     same(2, (int) $app->value("SELECT COUNT(*) FROM temp_$table"), 'no copy of the rows');
