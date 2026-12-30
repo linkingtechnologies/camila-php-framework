@@ -268,7 +268,8 @@ namespace Tqdev\PhpCrudApi\Cache {
 
         private function fileGetContents($filename)
         {
-            $file = fopen($filename, 'rb');
+            // another request may remove the file at any point, emptying the cache
+            $file = @fopen($filename, 'rb');
             if ($file === false) {
                 return false;
             }
@@ -296,7 +297,8 @@ namespace Tqdev\PhpCrudApi\Cache {
                 return '';
             }
             list($ttl, $string) = explode('|', $data, 2);
-            if ($ttl > 0 && time() - filemtime($filename) > $ttl) {
+            // removed since it was read: it counts as expired
+            if ($ttl > 0 && time() - (int) @filemtime($filename) > $ttl) {
                 return '';
             }
             return $string;
