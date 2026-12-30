@@ -2177,7 +2177,7 @@ namespace Tqdev\PhpCrudApi\Database {
             return implode(',', $results);
         }
 
-        public function getInsert(ReflectedTable $table, array $columnValues): string
+        public function getInsert(ReflectedTable $table, array $columnValues, bool $camilaReplica = false): string
         {
             $columns = array();
             $values = array();
@@ -2188,7 +2188,8 @@ namespace Tqdev\PhpCrudApi\Database {
                 $columnValue = $this->converter->convertColumnValue($column);
                 $values[] = $columnValue;
             }
-			if (str_contains($table->getRealName(),'_worktable')) {
+			// with _replica the caller sends these columns itself
+			if (str_contains($table->getRealName(),'_worktable') && !$camilaReplica) {
 				$columns[] = '"' . 'id' . '"';
 				$values[] = '?';
 				if (defined('CAMILA_APPLICATION_UUID_ENABLED') && CAMILA_APPLICATION_UUID_ENABLED === true) {
@@ -2234,7 +2235,7 @@ namespace Tqdev\PhpCrudApi\Database {
             }
         }
 
-        public function getUpdate(ReflectedTable $table, array $columnValues): string
+        public function getUpdate(ReflectedTable $table, array $columnValues, bool $camilaReplica = false): string
         {
             $results = array();
             foreach ($columnValues as $columnName => $columnValue) {
@@ -2244,7 +2245,7 @@ namespace Tqdev\PhpCrudApi\Database {
                 $results[] = $quotedColumnName . '=' . $columnValue;
             }
 			
-			if (str_contains($table->getRealName(),'_worktable')) {
+			if (str_contains($table->getRealName(),'_worktable') && !$camilaReplica) {
 				$results[] = '"' . 'last_upd' . '" = ?';
 				$results[] = '"' . 'last_upd_by' . '" = ?';
 				$results[] = '"' . 'last_upd_src' . '" = ?';
@@ -2868,15 +2869,42 @@ namespace Tqdev\PhpCrudApi\Database {
             return $id;
         }
 
+        /**
+         * A row copied with _replica keeps the id of its source: move the counter of the
+         * worktable ids up to it, or a later insert would ask for a number already taken.
+         */
+        private function camilaRaiseWorktableId(int $id): void
+        {
+            global $_CAMILA;
+            // also creates the counter when it is missing
+            $current = (int) $this->camilaNextWorktableId();
+            if ($current >= $id) {
+                return;
+            }
+            $sequence = CAMILA_APPLICATION_PREFIX . 'worktableseq';
+            $db = $_CAMILA['db'];
+            $raise = "UPDATE $sequence SET id = $id WHERE id < $id";
+            if (in_array($db->databaseType, ['sqlite', 'sqlite3'])) {
+                $this->query($raise, []);
+            } elseif (method_exists($db, 'GenIDBlock')) {
+                // GrugletDB: the counter is written only by the driver, on its own connection
+                $db->GenIDBlock($sequence, $id - $current, 100000);
+            } elseif (str_contains((string) $db->databaseType, 'postgres')) {
+                $db->Execute("SELECT setval('$sequence', GREATEST($id, last_value)) FROM $sequence");
+            } else {
+                $db->Execute($raise);
+            }
+        }
+
         public function createSingle(ReflectedTable $table, array $columnValues) /*: ?String*/
         {
 			global $_CAMILA;
             $this->converter->convertColumnValues($table, $columnValues);
-            $insertColumns = $this->columns->getInsert($table, $columnValues);
             $tableRealName = $table->getRealName();
             $pkName = $table->getPk()->getName();
 			// _replica keeps the caller's id and audit fields: admins only.
 			$camilaReplica = isset($_GET['_replica']) && ($_CAMILA['adm_user_group'] ?? '') === CAMILA_ADM_USER_GROUP;
+			$insertColumns = $this->columns->getInsert($table, $columnValues, $camilaReplica);
 			if (str_contains($table->getRealName(),'_worktable') && !$camilaReplica) {
 				$id  = $this->camilaNextWorktableId();
 				$now = $_CAMILA['db']->BindTimeStamp(date("Y-m-d H:i:s", time()));
@@ -2901,6 +2929,9 @@ namespace Tqdev\PhpCrudApi\Database {
 				
             $sql = 'INSERT INTO "' . $tableRealName . '" ' . $insertColumns;
             $stmt = $this->query($sql, $parameters);
+            if ($camilaReplica && str_contains($tableRealName, '_worktable') && is_numeric($columnValues['id'] ?? null)) {
+                $this->camilaRaiseWorktableId((int) $columnValues['id']);
+            }
             // return primary key value if specified in the input
             if (isset($columnValues[$pkName])) {
                 return $columnValues[$pkName];
@@ -3168,13 +3199,15 @@ namespace Tqdev\PhpCrudApi\Database {
                 return 0;
             }
             $this->converter->convertColumnValues($table, $columnValues);
-            $updateColumns = $this->columns->getUpdate($table, $columnValues);
+			// as in createSingle: with _replica the audit fields are the caller's
+			$camilaReplica = isset($_GET['_replica']) && ($_CAMILA['adm_user_group'] ?? '') === CAMILA_ADM_USER_GROUP;
+            $updateColumns = $this->columns->getUpdate($table, $columnValues, $camilaReplica);
             $tableName = $table->getName();
             $tableRealName = $table->getRealName();
             $condition = new ColumnCondition($this->getLookupColumn($table, $id), 'eq', $id);
             $condition = $this->addMiddlewareConditions($tableName, $condition);
 
-			if (str_contains($table->getRealName(),'_worktable')) {
+			if (str_contains($table->getRealName(),'_worktable') && !$camilaReplica) {
 				$now = $_CAMILA['db']->BindTimeStamp(date("Y-m-d H:i:s", time()));
 				$columnValues['last_upd']            = $now;
 				$columnValues['last_upd_by']         = 'API' . /*$_CAMILA['user'];*/
@@ -3189,6 +3222,10 @@ namespace Tqdev\PhpCrudApi\Database {
             $whereClause = $this->addVisibility($whereClause, $tableRealName);
             $sql = 'UPDATE "' . $tableRealName . '" SET ' . $updateColumns . $whereClause;
             $stmt = $this->query($sql, $parameters);
+            // also for copies made before the counter was moved: they only update
+            if ($camilaReplica && str_contains($tableRealName, '_worktable') && ctype_digit($id) && $stmt->rowCount() > 0) {
+                $this->camilaRaiseWorktableId((int) $id);
+            }
             return $stmt->rowCount();
         }
 
@@ -10866,41 +10903,9 @@ function camila_worktable_column_config(?string $tablename = null): array
         return $cache[$key];   // describe stays as it was: poorer beats broken
     }
 
-    $flag = function ($v): bool { return strtolower(trim((string) $v)) === 'y'; };
-
     while (!$res->EOF) {
         $f = $res->fields;
-        $entry = [
-            'label'    => (string) $f['name'],
-            'abbrev'   => (string) $f['name_abbrev'],
-            'type'     => (string) $f['type'],
-            'sequence' => $f['sequence'] === null || $f['sequence'] === '' ? null : (int) $f['sequence'],
-            'required' => $flag($f['required']),
-            'readonly' => $flag($f['readonly']),
-            'unique'   => $flag($f['must_be_unique']),
-            'visible'  => $flag($f['visible']),
-        ];
-
-        $maxlength = trim((string) $f['maxlength']);
-        if ($maxlength !== '') {
-            $entry['maxlength'] = (int) $maxlength;
-        }
-
-        $default = (string) $f['default_value'];
-        if ($default !== '') {
-            $entry['default'] = $default;
-        }
-
-        // List of values, already split: that is what a dropdown needs. The
-        // comma has no escape, so a value containing one is already split in
-        // the configuration itself.
-        $opts = trim((string) $f['listbox_options']);
-        if ($opts !== '') {
-            $entry['options'] = array_values(array_filter(
-                array_map('trim', explode(',', $opts)),
-                function ($v) { return $v !== ''; }
-            ));
-        }
+        $entry = CamilaWorkTable::columnEntry($f);
 
         $cache[$key][(string) $f['tablename']][(string) $f['col_name']] = $entry;
         $cache[$key][(string) $f['tablename']]['__table__'] = ['label' => (string) $f['short_title']];

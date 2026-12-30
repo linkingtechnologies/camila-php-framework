@@ -19,16 +19,38 @@ require_once CAMILA_VENDOR_DIR . 'autoload.php';
 
 use \ForceUTF8\Encoding;
 
+/* A change the data of a worktable does not allow; $details says where. */
+class CamilaWorktableConflict extends DomainException
+{
+    public $details;
+
+    function __construct(string $message, array $details)
+    {
+        parent::__construct($message);
+        $this->details = $details;
+    }
+}
+
+/* The classic page saved a column: the definition differs from what was applied. */
+function camila_configurator_db_onupdate_field($lform)
+{
+    global $_CAMILA;
+
+    $configurator = new configurator();
+    $configurator->db = $_CAMILA['db'];
+    $configurator->mark_changed($lform->fields['id']->value);
+    return camila_db_onupdate_message($lform);
+}
+
 function camila_configurator_worktable_description_db_onupdate($lform)
 {
     global $_CAMILA;
 
-    $record             = Array();
-    $record['category'] = $lform->fields['short_title']->value;
-    
-    $updateSQL = $_CAMILA['db']->AutoExecute(CAMILA_TABLE_WORKT, $record, 'UPDATE', 'category_scriptname=' . $_CAMILA['db']->qstr($lform->fields['page_url']->value));
-    
-    if (!$updateSQL) {
+    $configurator = new configurator();
+    $configurator->db = $_CAMILA['db'];
+    try {
+        $configurator->name_category_in_worktables($lform->fields['page_url']->value, $lform->fields['short_title']->value);
+    } catch (RuntimeException $e) {
         camila_information_text(camila_get_translation('camila.worktable.db.error'));
     }
 
@@ -59,108 +81,16 @@ function camila_configurator_worktable_title_db_onupdate($lform)
     // the form saves its fields after this function
     $lform->fields['short_title']->value = camila_worktable_unique_title($_CAMILA['db'], $lform->fields['short_title']->value, $lform->fields['id']->value);
 
-    $result = $_CAMILA['db']->Execute('select scriptname from ' . CAMILA_TABLE_WORKT . ' where id=' . $_CAMILA['db']->qstr($lform->fields['id']->value));
-    if ($result === false)
-        camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $_CAMILA['db']->ErrorMsg());
-    
-    $scriptname = $result->fields['scriptname'];
-    
-    $record = Array();
-    if ($lform->fields['short_title']->value != '')
-        $record['short_title'] = $lform->fields['short_title']->value;
-    if ($lform->fields['full_title']->value != '')
-        $record['full_title'] = $lform->fields['full_title']->value;
-
-	$record['level'] = camila_worktable_page_level($lform->fields['filter']->value);
-    
-    $updateSQL = $_CAMILA['db']->AutoExecute(CAMILA_TABLE_PLANG, $record, 'UPDATE', 'page_url=' . $_CAMILA['db']->qstr($scriptname) . ' and lang=' . $_CAMILA['db']->qstr($_CAMILA['lang']));
-    
-    if (!$updateSQL) {
-        camila_information_text(camila_get_translation('camila.worktable.db.error'));
-    }
-    
-    if ($lform->fields['sequence']->value != '') {
-        $record['label_order'] = $lform->fields['sequence']->value;
-        $updateSQL             = $_CAMILA['db']->AutoExecute(CAMILA_TABLE_PAGES, $record, 'UPDATE', 'url=' . $_CAMILA['db']->qstr($scriptname));
-        
-        if (!$updateSQL)
-            camila_information_text(camila_get_translation('camila.worktable.db.error'));
-    }
-    
-    
-    if ($lform->fields['category']->value != '' && $lform->fields['category']->value != ' ') {
-        
-        $result = $_CAMILA['db']->Execute('select page_url from ' . CAMILA_TABLE_PLANG . ' where short_title=' . $_CAMILA['db']->qstr($lform->fields['category']->value) . ' AND page_url LIKE ' . $_CAMILA['db']->qstr('cf_app.php?cat%') . ' and lang=' . $_CAMILA['db']->qstr($_CAMILA['lang']));
-        if ($result === false)
-            camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $_CAMILA['db']->ErrorMsg());
-        
-        $caturl = $result->fields['page_url'];
-        
-        $record                        = Array();
-        $record['category_scriptname'] = $caturl;
-        
-        $updateSQL = $_CAMILA['db']->AutoExecute(CAMILA_TABLE_WORKT, $record, 'UPDATE', 'id=' . $_CAMILA['db']->qstr($lform->fields['id']->value));
-        if (!$updateSQL)
-            camila_information_text(camila_get_translation('camila.worktable.db.error'));
-        
-        $record           = Array();
-        $record['parent'] = $caturl;
-        
-        $updateSQL = $_CAMILA['db']->AutoExecute(CAMILA_TABLE_PAGES, $record, 'UPDATE', 'url=' . $_CAMILA['db']->qstr($scriptname));
-        if (!$updateSQL)
-            camila_information_text(camila_get_translation('camila.worktable.db.error'));
-        
-        $record            = Array();
-        $record['visible'] = 'yes';
-        
-        $updateSQL = $_CAMILA['db']->AutoExecute(CAMILA_TABLE_PAGES, $record, 'UPDATE', 'url=' . $_CAMILA['db']->qstr($caturl));
-        if (!$updateSQL)
-            camila_information_text(camila_get_translation('camila.worktable.db.error'));
-        
-    } else {
-        
-        $record           = Array();
-        $record['parent'] = '';
-        
-        $updateSQL = $_CAMILA['db']->AutoExecute(CAMILA_TABLE_PAGES, $record, 'UPDATE', 'url=' . $_CAMILA['db']->qstr($scriptname));
-        if (!$updateSQL)
-            camila_information_text(camila_get_translation('camila.worktable.db.error'));
-        
-    }
-    
-    $result = $_CAMILA['db']->Execute('update ' . CAMILA_TABLE_PAGES . ' SET visible=' . $_CAMILA['db']->qstr('no') . ' where url NOT IN (select distinct category_scriptname from ' . CAMILA_TABLE_WORKT . ') AND url LIKE ' . $_CAMILA['db']->qstr('cf_app.php?cat%'));
-    if ($result === false)
-        camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $_CAMILA['db']->ErrorMsg());
-    
-    
-    $record = Array();
-    /*if ($lform->fields['share_key']->value != '')
-        $record['share_key'] = $lform->fields['share_key']->value;
-    if ($lform->fields['share_caninsert']->value != '')
-        $record['share_caninsert'] = $lform->fields['share_caninsert']->value;
-    if ($lform->fields['share_canupdate']->value != '')
-        $record['share_canupdate'] = $lform->fields['share_canupdate']->value;
-    if ($lform->fields['share_candelete']->value != '')
-        $record['share_candelete'] = $lform->fields['share_candelete']->value;*/
-
-	/*if ($lform->fields['filter']->value != '')
-        $record['filter'] = $lform->fields['share_candelete']->value;*/
-
-    // NOTE: the block above is fully commented out (sharing fields are not part of the
-    // admin form either — see the commented-out form_* calls in admin()), so $record is
-    // always empty here. Skip the AutoExecute entirely instead of calling it with an empty
-    // array, which ADOdb rejects with "AutoExecute: Empty fields array" and which always
-    // made this function report camila.worktable.db.error even though the earlier updates
-    // in this same function (title, description, sequence, category) already succeeded.
-    if (!empty($record)) {
-        $updateSQL = $_CAMILA['db']->AutoExecute(CAMILA_TABLE_PAGES, $record, 'UPDATE', 'url=' . $_CAMILA['db']->qstr($scriptname));
-
-        if (!$updateSQL) {
-            camila_information_text(camila_get_translation('camila.worktable.db.error'));
-        }
+    $configurator = new configurator();
+    $configurator->db = $_CAMILA['db'];
+    try {
+        $configurator->publish_in_menu($lform->fields['id']->value, $lform->fields['short_title']->value,
+            $lform->fields['full_title']->value, $lform->fields['filter']->value, $lform->fields['sequence']->value,
+            $configurator->category_page($lform->fields['category']->value, $_CAMILA['lang']), $_CAMILA['lang']);
+    } catch (RuntimeException $e) {
+        camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $e->getMessage());
     }
 
-    
     return true;
 }
 
@@ -189,9 +119,13 @@ function camila_configurator_db_ondelete_field($lform)
 {
     global $_CAMILA;
 
-    $result = $_CAMILA['db']->Execute('update ' . CAMILA_TABLE_WORKC . ' set is_deleted=' . $_CAMILA['db']->qstr('y') . ' where id=' . $_CAMILA['db']->qstr($_REQUEST[CAMILA_TABLE_WORKC . '_id']));
-    if ($result === false)
-        camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $_CAMILA['db']->ErrorMsg());
+    $configurator = new configurator();
+    $configurator->db = $_CAMILA['db'];
+    try {
+        $configurator->remove_column($_REQUEST[CAMILA_TABLE_WORKC . '_id']);
+    } catch (RuntimeException $e) {
+        camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $e->getMessage());
+    }
 
 	$myText = new CHAW_text('');
 	$_CAMILA['page']->add_text($myText);
@@ -480,7 +414,10 @@ class configurator
             $this->camila_information_text($this->camila_get_translation('camila.worktable.db.error'));
             $success = false;
         }
-        
+
+        // older versions left the removed columns of a deleted sheet: they are not of this one
+        $this->db->Execute('delete from ' . CAMILA_TABLE_WORKC . ' where wt_id=' . $this->db->qstr($id));
+
         if ($filename != '') {
 			
 			require_once(CAMILA_DIR . 'datagrid/php-excel-reader/excel_reader_wrapper.php');
@@ -751,48 +688,10 @@ class configurator
         }
         
         if (($_REQUEST['camila_addfield'] ?? '') == 'y') {
-            
-            $result = $_CAMILA['db']->Execute('select * from ' . CAMILA_TABLE_WORKC . ' where wt_id=' . $_CAMILA['db']->qstr($id));
-            if ($result === false)
-                camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $_CAMILA['db']->ErrorMsg());
-            
-            while (!$result->EOF) {
-                $this->fields[] = $result->fields['col_name'];
-                $result->MoveNext();
-            }
-            
-            $result2 = $_CAMILA['db']->Execute('select max(sequence) as seq from ' . CAMILA_TABLE_WORKC . ' where wt_id=' . $_CAMILA['db']->qstr($id));
-            if ($result2 === false)
-                camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $_CAMILA['db']->ErrorMsg());
-            $sequence = intval($result2->fields['seq']) + 1;
-            
-            $record                        = Array();
-			$record['id']=$this->db->GenID(CAMILA_APPLICATION_PREFIX . 'worktablecolseq', 10000);
-            $record['applied_to_database'] = 'n';
-            $record['is_deleted']          = 'n';
-            $record['wt_id']               = $id;
-            $record['orig_name']           = camila_get_translation('camila.worktable.field.newfieldtitle');
-            $record['orig_type']           = 'string';
-            $record['type']                = 'string';
-            $record['col_name']            = $this->get_field_name($record['orig_name']);
-            $record['name']                = $record['orig_name'];
-            $record['name_abbrev']         = $record['orig_name'];
-            $record['readonly']            = 'n';
-            $record['must_be_unique']      = 'n';
-            $record['visible']             = 'y';
-            $record['required']            = 'n';
-            $record['sequence']            = $sequence;
-            $record['maxlength']           = $this->default_maxlength[$record['type']];
-            $record['size']                = $this->default_size[$record['type']] ?? null;
-			$record['help']                = '';
-            $insertSQL                     = $_CAMILA['db']->AutoExecute(CAMILA_TABLE_WORKC, $record, 'INSERT');
-            if (!$insertSQL) {
-				print_r($record);
-				echo $_CAMILA['db']->ErrorMsg();
-				
+            try {
+                $this->add_column($id, array('name' => camila_get_translation('camila.worktable.field.newfieldtitle')));
+            } catch (RuntimeException $e) {
                 camila_information_text(camila_get_translation('camila.worktable.db.error'));
-                $success = false;
-				echo "1.2";
             }
         }
         
@@ -898,6 +797,7 @@ class configurator
 		new form_textarea($dbform, 'help', camila_get_translation('camila.worktable.field.help'), false, 10, 80, 1000);
 		
         $dbform->ondelete = 'camila_configurator_db_ondelete_field';
+        $dbform->onupdate = 'camila_configurator_db_onupdate_field';
         
         $dbform->formupdatelinktext = camila_get_translation('camila.worktable.field.formupdatelinktext');
         
@@ -928,14 +828,18 @@ class configurator
         if ($result !== false && intval($result->fields['c']) > 0)
             $result = $this->db->Execute('select count(*) as c from ' . $table);
         if ($result === false)
-            camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
+            throw new RuntimeException($this->db->ErrorMsg());
         if (intval($result->fields['c']) > 0)
-            camila_error_page(camila_get_translation('camila.worktable.rowsleft') . ' ' . $table);
+            throw new DomainException($this->camila_get_translation('camila.worktable.rowsleft') . ' ' . $table);
     }
 
     // A caller that configures many sheets in a row sets it to false and calls
     // create_all_scripts() at the end: otherwise every sheet writes the scripts of all the others.
     public $create_other_scripts = true;
+
+    // For scripts written outside the last step of the configuration, when a column may be
+    // defined and not yet in the table.
+    public $scripts_of_applied_columns_only = false;
 
     // Writes the scripts of every sheet. The pages of a sheet depend on the other sheets,
     // for instance on those with a lookup to it.
@@ -954,54 +858,44 @@ class configurator
         $db->SetFetchMode($currMode);
     }
 
-    function configure_table($id, $rebuild = false, $returl = '')
+    // what the schema library answered when the last apply() did not get the definition into the table
+    private $schema_failure = '';
+
+    // Whether the table has every column of the definition, with its type.
+    private function table_matches($id): bool
     {
-        
+        $physical = $this->physical_types($id);
+        foreach ($this->live_columns($id) as $column) {
+            if (($physical[strtolower((string) $column['col_name'])] ?? null) !== $this->schema_type($column['type']))
+                return false;
+        }
+        return $physical !== array();
+    }
+
+    /* Creates or updates the data table from the definition, keeping the rows unless $rebuild, and
+       writes the scripts. Says whether the table was already there. Draws nothing. */
+    public function apply($id, bool $rebuild = false): bool
+    {
         global $_CAMILA;
-        
-        if ($this->interactive) {
-            $this->db = $_CAMILA['db'];
-        }
-		
-		$currMode = $this->db->SetFetchMode(ADODB_FETCH_ASSOC);
-        
-        if (($_REQUEST['camila_phpform_sent'] ?? 0) == 1 && !isset($_REQUEST['camila_worktable_op'])) {
-            $record                = Array();
-            $record['order_field'] = $_REQUEST['camila_order_field'];
-            $record['order_dir']   = $_REQUEST['camila_order_dir'];
-            $record['canupdate']   = $_REQUEST['camila_canupdate'];
-            $record['caninsert']   = $_REQUEST['camila_caninsert'];
-            $record['candelete']   = $_REQUEST['camila_candelete'];
-            if ($_REQUEST['camila_short_title'] != '')
-                $record['short_title'] = camila_worktable_unique_title($this->db, $_REQUEST['camila_short_title'], $id);
-            if ($_REQUEST['camila_full_title'] != '')
-                $record['full_title'] = $_REQUEST['camila_full_title'];
-            
-            $updateSQL = $this->db->AutoExecute(CAMILA_TABLE_WORKT, $record, 'UPDATE', 'id=' . $this->db->qstr($id));
-            if (!$updateSQL) {
-                camila_information_text(camila_get_translation('camila.worktable.db.error'));
-            }
-        }
-        
+
+        $currMode = $this->db->SetFetchMode(ADODB_FETCH_ASSOC);
         $resultTable = $this->db->Execute('select * from ' . CAMILA_TABLE_WORKT . ' where id=' . $this->db->qstr($id));
         if ($resultTable === false)
-            camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
+            throw new RuntimeException($this->db->ErrorMsg());
 
         // Removed columns count too: any applied column means the table already exists, with rows
         // to keep, even when every column applied before has been removed.
-        $result = $this->db->Execute('select count(*) as c from ' . CAMILA_TABLE_WORKC . ' where (wt_id=' . $this->db->qstr($id) . ' and applied_to_database = ' . $this->db->qstr('y') . ')');
+        $result = $this->db->Execute('select count(*) as c from ' . CAMILA_TABLE_WORKC . ' where (wt_id=' . $this->db->qstr($id) . ' and applied_to_database <> ' . $this->db->qstr('n') . ')');
         if ($result === false)
-            camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
+            throw new RuntimeException($this->db->ErrorMsg());
 
         $colsApplied = intval($result->fields['c']);
         
-        $result = $this->db->Execute('select count(*) as c from ' . CAMILA_TABLE_WORKC . ' where (wt_id=' . $this->db->qstr($id) . ' and applied_to_database = ' . $this->db->qstr('n') . ' and is_deleted<>' . $this->db->qstr('y') . ')');
-        if ($result === false)
-            camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
-        
-        $colsToApply = intval($result->fields['c']);
-        
-        //if ($colsToApply > 0 || $rebuild) {
+        // the types the table has now: a removed column keeps its own
+        $physical = $this->physical_types($id);
+        if ($colsApplied > 0 && !$rebuild)
+            $this->check_types($id, $physical);
+
         require_once(CAMILA_DIR . 'db/schema.inc.php');
 
         $schema = "<?xml version=\"1.0\"?>\n";
@@ -1035,10 +929,15 @@ class configurator
         //    $result = $this->db->Execute('select * from ' . CAMILA_TABLE_WORKC . ' where wt_id='.$this->db->qstr($id) . ' and applied_to_database = ' . $this->db->qstr('n') . ' order by sequence');
         
         if ($result === false)
-            camila_error_page(camila_get_translation('camila.sqlerror') . ' (!) ' . $this->db->ErrorMsg());
+            throw new RuntimeException($this->db->ErrorMsg());
         
         while (!$result->EOF) {
-            $schema .= $this->get_xml_schema_tag($result->fields);
+            $column = $result->fields;
+            $type = $physical[strtolower((string) $column['col_name'])] ?? null;
+            if ($column['is_deleted'] === 'y' && $type !== null)
+                $column['type'] = array('I' => 'integer', 'F' => 'float', 'D' => 'date', 'T' => 'datetime',
+                    'X' => 'textarea', 'C' => 'string')[$type];
+            $schema .= $this->get_xml_schema_tag($column);
             $result->MoveNext();
         }
         
@@ -1053,37 +952,45 @@ class configurator
         fwrite($f, $schema);
         fclose($f);
         
+        // on the other databases the table is altered: nothing is kept aside
+        if (!$rebuild && $colsApplied > 0 && !$this->uses_sqlite_sql())
+            $this->empty_to_null($id, $physical);
+
         if (!$rebuild && $colsApplied > 0 && $this->uses_sqlite_sql()) {
             // A temporary table that still has rows is left by an update that failed,
             // and may be the only copy of the rows of the sheet: it is not dropped.
             $this->stop_if_rows_left_in('temp_' . CAMILA_TABLE_WORKP . $id);
+            $this->empty_to_null($id, $physical);
             $sql0   = 'DROP TABLE IF EXISTS temp_' . CAMILA_TABLE_WORKP . $id;
             $result = $this->db->Execute($sql0);
             //if ($result === false)
-            //    camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
+            //    throw new RuntimeException($this->db->ErrorMsg());
             $sql1   = 'create table temp_' . CAMILA_TABLE_WORKP . $id . ' as select * from ' . CAMILA_TABLE_WORKP . $id;
             $result = $this->db->Execute($sql1);
             if ($result === false)
-                camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
+                throw new RuntimeException($this->db->ErrorMsg());
         }
         
         $result = create_table($filename, '', $this->db, (($colsApplied > 0 && !$this->uses_sqlite_sql()) && !$rebuild) ? false : true);
         
-        if ($result['result'] == 2) {
+        // The library says "failed" for an index that is there already too, when it alters a table:
+        // then the table itself says whether the definition got there.
+        $this->schema_failure = '';
+        if ($result['result'] == 2 || $this->table_matches($id)) {
             $record                        = Array();
             $record['applied_to_database'] = 'y';
             $updateSQL                     = $this->db->AutoExecute(CAMILA_TABLE_WORKC, $record, 'UPDATE', 'wt_id=' . $this->db->qstr($id));
             if (!$updateSQL)
-                camila_information_text(camila_get_translation('camila.worktable.db.error'));
+                throw new RuntimeException($this->db->ErrorMsg());
         } else
-            echo $filename . ' - KO - ' . $result['sql'] . ' - ' . $result['statements'];
+            $this->schema_failure = $filename . ' - KO - ' . $result['sql'] . ' - ' . $result['statements'];
         
         
         if (!$rebuild && $colsApplied > 0 && $this->uses_sqlite_sql()) {
             $sql    = 'pragma table_info (temp_' . CAMILA_TABLE_WORKP . $id . ')';
             $result = $this->db->Execute($sql);
             if ($result === false)
-                camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
+                throw new RuntimeException($this->db->ErrorMsg());
             $cols = '';
             while (!$result->EOF) {
                 $cols .= ',' . $result->fields['name'];
@@ -1095,25 +1002,30 @@ class configurator
             $sql2   = 'insert into ' . CAMILA_TABLE_WORKP . $id . '(' . $cols . ') select ' . $cols . ' from temp_' . CAMILA_TABLE_WORKP . $id;
             $result = $this->db->Execute($sql2);
             if ($result === false)
-                camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
+                throw new RuntimeException($this->db->ErrorMsg());
             
             $sql3   = 'DROP TABLE IF EXISTS temp_' . CAMILA_TABLE_WORKP . $id;
             $result = $this->db->Execute($sql3);
             if ($result === false)
-                camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
+                throw new RuntimeException($this->db->ErrorMsg());
         }
         //}
         
         $success3 = $this->create_script_from_template($id);
         
+        // The scripts of the others too, since they may look this one up. Not of one never applied,
+        // which would show in the menu, and without the columns not applied yet.
         if ($this->create_other_scripts) {
-            $resultTemp = $this->db->Execute('select id from ' . CAMILA_TABLE_WORKT . ' where id<>' . $this->db->qstr($id));
-            if ($resultTemp === false)
-                camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
-
-            while (!$resultTemp->EOF) {
-                $this->create_script_from_template($resultTemp->fields['id']);
-                $resultTemp->MoveNext();
+            $tables = array_map('strtolower', (array) $this->db->MetaTables('TABLES'));
+            $others = $this->definition_rows('select id, tablename from ' . CAMILA_TABLE_WORKT . ' where id<>' . $this->db->qstr($id));
+            $this->scripts_of_applied_columns_only = true;
+            try {
+                foreach ($others as $other) {
+                    if (in_array(strtolower((string) $other['tablename']), $tables, true))
+                        $this->create_script_from_template($other['id']);
+                }
+            } finally {
+                $this->scripts_of_applied_columns_only = false;
             }
         }
 
@@ -1121,14 +1033,60 @@ class configurator
         $record['short_title'] = $resultTable->fields['short_title'];
         $record['full_title']  = $resultTable->fields['full_title'];
         
-        $success4  = true;
         $updateSQL = $this->db->AutoExecute(CAMILA_TABLE_PLANG, $record, 'UPDATE', 'page_url=' . $this->db->qstr($resultTable->fields['scriptname']) . ' and lang=' . $this->db->qstr($_CAMILA['lang'] ?? ''));
         
         if (!$updateSQL) {
-            camila_information_text(camila_get_translation('camila.worktable.db.error'));
-            $success4 = false;
+            $this->camila_information_text($this->camila_get_translation('camila.worktable.db.error'));
         }
         
+        $this->db->SetFetchMode($currMode);
+        return $colsApplied > 0;
+    }
+
+    function configure_table($id, $rebuild = false, $returl = '')
+    {
+        
+        global $_CAMILA;
+        
+        if ($this->interactive) {
+            $this->db = $_CAMILA['db'];
+        }
+		
+		$currMode = $this->db->SetFetchMode(ADODB_FETCH_ASSOC);
+        
+        if (($_REQUEST['camila_phpform_sent'] ?? 0) == 1 && !isset($_REQUEST['camila_worktable_op'])) {
+            $record                = Array();
+            $record['order_field'] = $_REQUEST['camila_order_field'];
+            $record['order_dir']   = $_REQUEST['camila_order_dir'];
+            $record['canupdate']   = $_REQUEST['camila_canupdate'];
+            $record['caninsert']   = $_REQUEST['camila_caninsert'];
+            $record['candelete']   = $_REQUEST['camila_candelete'];
+            if ($_REQUEST['camila_short_title'] != '')
+                $record['short_title'] = camila_worktable_unique_title($this->db, $_REQUEST['camila_short_title'], $id);
+            if ($_REQUEST['camila_full_title'] != '')
+                $record['full_title'] = $_REQUEST['camila_full_title'];
+            
+            $updateSQL = $this->db->AutoExecute(CAMILA_TABLE_WORKT, $record, 'UPDATE', 'id=' . $this->db->qstr($id));
+            if (!$updateSQL) {
+                camila_information_text(camila_get_translation('camila.worktable.db.error'));
+            }
+        }
+        
+        $colsApplied = 0;
+        try {
+            $colsApplied = $this->apply($id, $rebuild) ? 1 : 0;
+        } catch (CamilaWorktableConflict $e) {
+            camila_error_page($this->camila_get_translation('camila.worktable.invalidvalues') . ' '
+                . $e->details['label'] . ' (' . $e->details['invalidRows'] . ')');
+            return;
+        } catch (DomainException $e) {
+            camila_error_page($e->getMessage());
+            return;
+        } catch (RuntimeException $e) {
+            camila_error_page($this->camila_get_translation('camila.sqlerror') . ' ' . $e->getMessage());
+            return;
+        }
+        echo $this->schema_failure;
 		$this->camila_delete_files(CAMILA_TMP_DIR);
 		
         if ($this->interactive) {
@@ -1175,15 +1133,17 @@ class configurator
         if ($resultTable === false)
             camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
         
-        $result = $this->db->Execute('select * from ' . CAMILA_TABLE_WORKC . ' where (wt_id=' . $this->db->qstr($id) . ' and is_deleted<>' . $this->db->qstr('y') . ') order by sequence');
+        $applied = $this->scripts_of_applied_columns_only
+            ? ' and (applied_to_database is null or applied_to_database<>' . $this->db->qstr('n') . ')' : '';
+        $result = $this->db->Execute('select * from ' . CAMILA_TABLE_WORKC . ' where (wt_id=' . $this->db->qstr($id) . ' and is_deleted<>' . $this->db->qstr('y') . $applied . ') order by sequence');
         if ($result === false)
             camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $this->db->ErrorMsg());
 
         $t = new MiniTemplator;
         $t->readTemplateFromFile(CAMILA_DIR . 'templates/worktable.inc.php');
 		
-		$t->setVariable('wt_short_title', $resultTable->fields['short_title']);
-		$t->setVariable('wt_full_title', $resultTable->fields['full_title']);
+		$t->setVariable('wt_short_title', $this->escape($resultTable->fields['short_title']));
+		$t->setVariable('wt_full_title', $this->escape($resultTable->fields['full_title']));
         
         $report_fields = 'id,';
 
@@ -1668,40 +1628,35 @@ class configurator
     }
     
     
+    /* The type of the database column of a field type, as the XML schema writes it. */
+    function schema_type($fieldType)
+    {
+        switch ($fieldType) {
+            case 'integer':
+            case 'integer-listofvalues':
+            case 'autoincrement':
+                return 'I';
+            case 'date':
+                return 'D';
+            case 'datetime':
+                return 'T';
+            case 'textarea':
+            case 'html-textarea':
+                return 'X';
+            case 'float':
+                return 'F';
+            default:
+                return 'C';
+        }
+    }
+
     function get_xml_schema_tag($rs)
     {
         
         $tag = "<field name=\"" . $rs['col_name'] . "\"";
         
-        switch ($rs['type']) {
-            case 'integer':
-            case 'integer-listofvalues':
-            case 'autoincrement':
-                
-                $tag .= " type=\"I\">";
-                break;
-            
-            case 'date':
-                $tag .= " type=\"D\">";
-                break;
-            
-            case 'datetime':
-                $tag .= " type=\"T\">";
-                break;
-            
-            case 'textarea':
-			case 'html-textarea':
-                $tag .= " type=\"X\">";
-                break;
-				
-            case 'float':
-                $tag .= " type=\"F\">";
-                break;
-
-            default:
-                $tag .= " type=\"C\" size=\"" . $this->column_size['C'] . "\">";
-                
-        }
+        $type = $this->schema_type($rs['type']);
+        $tag .= " type=\"$type\"" . ($type == 'C' ? " size=\"" . $this->column_size['C'] . "\"" : '') . '>';
         
         $tag .= "</field>\n";
         
@@ -1920,6 +1875,662 @@ class configurator
     }
     
     
+    // The columns every data table has, whatever its definition.
+    private const SYSTEM_COLUMNS = array('id', 'uuid', 'created', 'created_by', 'created_by_name', 'created_by_surname',
+        'created_src', 'last_upd', 'last_upd_by', 'last_upd_by_name', 'last_upd_by_surname', 'last_upd_src', 'grp',
+        'mod_num', 'is_deleted', 'cf_bool_is_selected', 'cf_bool_is_special');
+
+    /* Adds a column to a definition, with the properties in $properties by their database names.
+       It gets to the table when the definition is applied. Returns its id. */
+    public function add_column($id, array $properties): int
+    {
+        $this->fields = self::SYSTEM_COLUMNS;
+        $sequence = 1;
+        foreach ($this->definition_rows('select col_name, sequence from ' . CAMILA_TABLE_WORKC . ' where wt_id=' . $this->db->qstr($id)) as $row) {
+            $this->fields[] = $row['col_name'];
+            $sequence = max($sequence, (int) $row['sequence'] + 1);
+        }
+
+        $type = $properties['type'] ?? 'string';
+        $name = $properties['name'];
+        $record = $properties + array(
+            'type' => $type, 'name_abbrev' => $name, 'readonly' => 'n', 'must_be_unique' => 'n', 'visible' => 'y',
+            'required' => 'n', 'sequence' => $sequence, 'maxlength' => $this->default_maxlength[$type] ?? null,
+            'size' => $this->default_size[$type] ?? null, 'help' => '',
+        );
+        $record['id'] = $this->db->GenID(CAMILA_APPLICATION_PREFIX . 'worktablecolseq', 10000);
+        $record['wt_id'] = $id;
+        $record['applied_to_database'] = 'n';
+        $record['is_deleted'] = 'n';
+        $record['orig_name'] = $name;
+        $record['orig_type'] = $type;
+        $record['col_name'] = $this->get_field_name($name);
+        if (!$this->db->AutoExecute(CAMILA_TABLE_WORKC, $record, 'INSERT'))
+            throw new RuntimeException($this->db->ErrorMsg());
+        return (int) $record['id'];
+    }
+
+    /* The definition of an existing column changed and is to be applied. Not "n", which says the
+       column is new: a table whose columns are all new is created again, without rows. */
+    public function mark_changed($columnId)
+    {
+        $this->write(CAMILA_TABLE_WORKC, array('applied_to_database' => 'c'), 'UPDATE', 'id=' . $this->db->qstr($columnId)
+            . ' and applied_to_database=' . $this->db->qstr('y'));
+    }
+
+    /* Takes a column out of a definition. Its values stay in the table. */
+    public function remove_column($columnId)
+    {
+        $this->write(CAMILA_TABLE_WORKC, array('is_deleted' => 'y'), 'UPDATE', 'id=' . $this->db->qstr($columnId));
+        $this->mark_changed($columnId);
+    }
+
+    /* The column of the data table => the schema type it has now. Empty without a table. */
+    private function physical_types($id): array
+    {
+        $table = CAMILA_TABLE_WORKP . $id;
+        if (!in_array(strtolower($table), array_map('strtolower', (array) $this->db->MetaTables('TABLES')), true))
+            return array();
+        $types = array();
+        foreach ((array) $this->db->MetaColumns($table) as $column) {
+            $type = strtoupper($column->type);
+            if (str_contains($type, 'INT'))
+                $family = 'I';
+            elseif (preg_match('/DOUBLE|FLOAT|REAL|DEC|NUM/', $type))
+                $family = 'F';
+            elseif (preg_match('/DATETIME|TIMESTAMP/', $type))
+                $family = 'T';
+            elseif (str_contains($type, 'DATE'))
+                $family = 'D';
+            elseif (preg_match('/TEXT|CLOB/', $type))
+                $family = 'X';
+            else
+                $family = 'C';
+            $types[strtolower($column->name)] = $family;
+        }
+        return $types;
+    }
+
+    private function value_fits($value, string $type): bool
+    {
+        $value = (string) $value;
+        if ($value === '' || $type === 'X')
+            return true;
+        $date = fn($d) => preg_match('/^(\d{4})-(\d{2})-(\d{2})\z/', $d, $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
+        switch ($type) {
+            case 'I':
+                return preg_match('/^[+-]?\d{1,10}\z/', $value) && $value >= -2147483648 && $value <= 2147483647;
+            case 'F':
+                return preg_match('/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?\z/', $value) === 1;
+            case 'D':
+                return $date($value);
+            case 'T':
+                return preg_match('/^(\S+) ([01]\d|2[0-3]):[0-5]\d:[0-5]\d\z/', $value, $m) && $date($m[1]);
+            default:
+                return mb_strlen($value, 'UTF-8') <= $this->column_size['C'];
+        }
+    }
+
+    /* Stops when a value of $column, a row of the definition, cannot become the type $type. */
+    private function check_values($id, array $column, array $physical, string $type)
+    {
+        $name = (string) $column['col_name'];
+        $current = $physical[strtolower($name)] ?? null;
+        $target = $this->schema_type($type);
+        if ($current === null || $current === $target)
+            return;
+        $old = $this->db->SetFetchMode(ADODB_FETCH_ASSOC);
+        $result = $this->db->Execute('select ' . $name . ' as v from ' . CAMILA_TABLE_WORKP . $id);
+        $this->db->SetFetchMode($old);
+        if ($result === false)
+            throw new RuntimeException($this->db->ErrorMsg());
+        $invalid = 0;
+        while (!$result->EOF) {
+            if (!$this->value_fits($result->fields['v'], $target))
+                $invalid++;
+            $result->MoveNext();
+        }
+        if ($invalid)
+            throw new CamilaWorktableConflict("$invalid rows have values that cannot be converted",
+                array('column' => (int) $column['id'], 'label' => (string) $column['name'], 'invalidRows' => $invalid));
+    }
+
+    private function check_types($id, array $physical)
+    {
+        foreach ($this->live_columns($id) as $column)
+            $this->check_values($id, $column, $physical, (string) $column['type']);
+    }
+
+    /* An empty text becomes NULL in the columns that stop being text. */
+    private function empty_to_null($id, array $physical)
+    {
+        foreach ($this->live_columns($id) as $column) {
+            $name = (string) $column['col_name'];
+            $current = $physical[strtolower($name)] ?? null;
+            $target = $this->schema_type($column['type']);
+            if ($current === null || $current === $target || $target === 'C' || $target === 'X')
+                continue;
+            if (!$this->uses_sqlite_sql() && $current !== 'C' && $current !== 'X')
+                continue;
+            if (!$this->db->Execute('update ' . CAMILA_TABLE_WORKP . $id . " set $name=NULL where $name=''"))
+                throw new RuntimeException($this->db->ErrorMsg());
+        }
+    }
+
+    /* The properties of a column as the API names them => the columns of the definition. */
+    private function column_record(array $body): array
+    {
+        $record = array();
+        $texts = array('abbrev' => array('name_abbrev', 40), 'default' => array('default_value', 100),
+            'fieldOptions' => array('field_options', 500), 'help' => array('help', 1000));
+        $flags = array('required' => 'required', 'readonly' => 'readonly', 'visible' => 'visible', 'unique' => 'must_be_unique');
+        foreach ($body as $key => $value) {
+            if ($key === 'label') {
+                $record['name'] = $this->text_value($value, 'label', 40, true);
+            } elseif (isset($texts[$key])) {
+                $record[$texts[$key][0]] = $this->text_value($value, $key, $texts[$key][1]);
+            } elseif (isset($flags[$key])) {
+                if (!is_bool($value))
+                    throw new InvalidArgumentException("$key must be true or false");
+                $record[$flags[$key]] = $value ? 'y' : 'n';
+            } elseif ($key === 'type') {
+                if (!in_array($value, array_column($this->fieldTypes(), 'type'), true))
+                    throw new InvalidArgumentException('type is not one of GET /worktable-field-types');
+                $record['type'] = $value;
+            } elseif ($key === 'sequence' || $key === 'size' || $key === 'maxlength') {
+                if (!($value === null && $key !== 'sequence') && (!is_int($value) || $value < 1 || $value > 99999))
+                    throw new InvalidArgumentException("$key must be a number from 1 to 99999");
+                $record[$key] = $value;
+            } elseif ($key === 'forceCase') {
+                if (!in_array($value, array('no', 'upper', 'lower'), true))
+                    throw new InvalidArgumentException('forceCase must be no, upper or lower');
+                $record['force_case'] = $value;
+            } elseif ($key === 'options') {
+                if (!is_array($value))
+                    throw new InvalidArgumentException('options must be a list of texts');
+                $options = array();
+                foreach ($value as $option) {
+                    $option = $this->text_value($option, 'options', 255, true);
+                    if (str_contains($option, ','))
+                        throw new InvalidArgumentException('an option cannot contain a comma');
+                    $options[] = $option;
+                }
+                $record['listbox_options'] = $this->text_value(implode(',', $options), 'options', 9999);
+            } elseif ($key === 'autosuggest') {
+                $this->only_keys($value, array('worktable', 'column'), 'autosuggest');
+                if (array_key_exists('worktable', $value))
+                    $record['autosuggest_wt_name'] = $this->text_value($value['worktable'], 'autosuggest', 100);
+                if (array_key_exists('column', $value))
+                    $record['autosuggest_wt_colname'] = $this->text_value($value['column'], 'autosuggest', 100);
+            }
+        }
+        // these characters separate the names in the mappings of the API and of the classic pages
+        foreach (array('name' => 'label', 'name_abbrev' => 'abbrev') as $field => $key) {
+            if (isset($record[$field]) && preg_match('/[,=#\\\\]/', $record[$field]))
+                throw new InvalidArgumentException("$key cannot contain , = # or a backslash");
+        }
+        return $record;
+    }
+
+    private const COLUMN_PROPERTIES = array('label', 'abbrev', 'type', 'sequence', 'options', 'size', 'maxlength',
+        'required', 'readonly', 'visible', 'unique', 'default', 'forceCase', 'fieldOptions', 'help', 'autosuggest');
+
+    /* A label must give a name the records API can serve, and only to this column. */
+    private function check_column_name($id, string $label, ?int $columnId)
+    {
+        $names = new CamilaWorkTable();
+        $name = $names->getSheetApiName($label);
+        if ($name === '')
+            throw new InvalidArgumentException('label gives no name to the API');
+        if (in_array($name, self::SYSTEM_COLUMNS, true))
+            throw new DomainException('label is the name of a system column');
+        foreach ($this->live_columns($id) as $column) {
+            if ((int) $column['id'] !== $columnId && $names->getSheetApiName($column['name']) === $name)
+                throw new DomainException('another column has this name');
+        }
+    }
+
+    /* A card lookup says where it takes its values: "Worktable(Column)". */
+    private function check_lookup(string $type, string $options)
+    {
+        if ($type !== 'lookup')
+            return;
+        if (preg_match('/^(.+?)\s*\((.+)\)\s*\z/', $options, $m)) {
+            foreach ($this->definition_rows('select id, short_title from ' . CAMILA_TABLE_WORKT) as $sheet) {
+                if (mb_strtolower($sheet['short_title'], 'UTF-8') !== mb_strtolower(trim($m[1]), 'UTF-8'))
+                    continue;
+                foreach ($this->live_columns($sheet['id']) as $column) {
+                    if (mb_strtolower($column['name'], 'UTF-8') === mb_strtolower(trim($m[2]), 'UTF-8'))
+                        return;
+                }
+            }
+        }
+        throw new InvalidArgumentException('a lookup needs fieldOptions "Worktable(Column)" of an existing column');
+    }
+
+    private function column_definition(int $id, int $columnId): ?array
+    {
+        $definition = $this->worktableDefinition($id);
+        return array_column($definition['columns'] ?? array(), null, 'id')[$columnId] ?? null;
+    }
+
+    /* Adds a column to a worktable; null when there is no worktable with $id. */
+    public function addColumn(int $id, $body): ?array
+    {
+        if (!$this->worktableList($id))
+            return null;
+        $this->only_keys($body, self::COLUMN_PROPERTIES, 'column');
+        if (!array_key_exists('label', $body))
+            throw new InvalidArgumentException('label is required');
+        $record = $this->column_record($body);
+        $this->check_column_name($id, $record['name'], null);
+        $this->check_lookup($record['type'] ?? 'string', $record['field_options'] ?? '');
+        return $this->column_definition($id, $this->add_column($id, $record));
+    }
+
+    private function column_row(int $id, int $columnId): ?array
+    {
+        return array_column($this->live_columns($id), null, 'id')[$columnId] ?? null;
+    }
+
+    /* Changes the definition of a column; null when the worktable does not have it. */
+    public function updateColumn(int $id, int $columnId, $body): ?array
+    {
+        $column = $this->column_row($id, $columnId);
+        if ($column === null)
+            return null;
+        $this->only_keys($body, self::COLUMN_PROPERTIES, 'column');
+        $record = $this->column_record($body);
+        if (isset($record['name']))
+            $this->check_column_name($id, $record['name'], $columnId);
+        if (isset($record['type']) || isset($record['field_options']))
+            $this->check_lookup($record['type'] ?? $column['type'], $record['field_options'] ?? (string) $column['field_options']);
+        // apply checks again: rows can be written in between
+        if (isset($record['type']) && $column['applied_to_database'] !== 'n')
+            $this->check_values($id, $column, $this->physical_types($id), $record['type']);
+
+        $names = new CamilaWorkTable();
+        $before = $names->getSheetApiName($column['name']);
+        $this->write(CAMILA_TABLE_WORKC, $record, 'UPDATE', 'id=' . $this->db->qstr($columnId));
+        $this->mark_changed($columnId);
+        $after = $this->column_definition($id, $columnId);
+        if ($after['name'] !== $before)
+            $after['previousName'] = $before;
+        return $after;
+    }
+
+    public function removeColumn(int $id, int $columnId): ?array
+    {
+        $column = $this->column_row($id, $columnId);
+        if ($column === null)
+            return null;
+        $this->remove_column($columnId);
+        $this->write(CAMILA_TABLE_WORKT, array('order_field' => ''), 'UPDATE', 'id=' . $this->db->qstr($id)
+            . ' and order_field=' . $this->db->qstr($column['col_name']));
+        return array('status' => 'ok', 'id' => $columnId);
+    }
+
+    /* Applies the definition of a worktable; null when there is none with $id. */
+    public function applyWorktable(int $id, string $lang): ?array
+    {
+        $definition = $this->worktableDefinition($id);
+        if ($definition === null)
+            return null;
+        if (!$definition['columns'])
+            throw new DomainException('the worktable has no columns');
+        if (!$definition['exists']) {
+            // what the last step of the wizard proposes, written where the scripts read it
+            foreach (array('caninsert' => 'y', 'canupdate' => 'y', 'candelete' => 'y', 'order_dir' => 'asc') as $field => $value) {
+                $this->write(CAMILA_TABLE_WORKT, array($field => $value), 'UPDATE', 'id=' . $this->db->qstr($id)
+                    . " and ($field is null or $field='')");
+            }
+            $this->publish_in_menu($id, $definition['label'], $definition['description'], $definition['visibilityFilter'],
+                $definition['sequence'], $definition['category'] === null ? '' : 'cf_app.php?cat' . $definition['category'], $lang);
+        }
+        $this->apply($id);
+        if ($this->schema_failure !== '')
+            throw new RuntimeException($this->schema_failure);
+        return $this->worktableDefinition($id);
+    }
+
+    // What follows reads and writes the definitions for the API (specs/api/worktables/design.md)
+    // and for the classic pages: no page, no request global, errors as exceptions.
+
+    private function write($table, array $record, string $mode, string $where)
+    {
+        if (!$this->db->AutoExecute($table, $record, $mode, $where))
+            throw new RuntimeException($this->db->ErrorMsg());
+    }
+
+    /* The menu page of the category called $name, or '' when there is none. */
+    public function category_page($name, $lang): string
+    {
+        if (trim((string) $name) === '')
+            return '';
+        $rows = $this->definition_rows('select page_url from ' . CAMILA_TABLE_PLANG . ' where short_title=' . $this->db->qstr($name)
+            . ' and page_url LIKE ' . $this->db->qstr('cf_app.php?cat%') . ' and lang=' . $this->db->qstr($lang));
+        return $rows ? $rows[0]['page_url'] : '';
+    }
+
+    /* The page of each worktable => the category page the menu shows it under. */
+    private function menu_parents(): array
+    {
+        return array_column($this->definition_rows('select url, parent from ' . CAMILA_TABLE_PAGES
+            . ' where url LIKE ' . $this->db->qstr('cf_worktable%')), 'parent', 'url');
+    }
+
+    /* Writes into the menu what the settings of a worktable say: the titles of its page, its
+       position, who sees it and its category. A category with no worktable is hidden. */
+    public function publish_in_menu($id, $title, $description, $filter, $sequence, string $categoryPage, $lang)
+    {
+        $rows = $this->definition_rows('select scriptname from ' . CAMILA_TABLE_WORKT . ' where id=' . $this->db->qstr($id));
+        if (!$rows)
+            return;
+        $scriptname = $rows[0]['scriptname'];
+
+        $titles = array('full_title' => (string) $description);
+        if ((string) $title !== '')
+            $titles['short_title'] = (string) $title;
+        $this->write(CAMILA_TABLE_PLANG, $titles, 'UPDATE', 'page_url=' . $this->db->qstr($scriptname)
+            . ' and lang=' . $this->db->qstr($lang));
+
+        $page = array('level' => camila_worktable_page_level($filter), 'parent' => $categoryPage);
+        if ((string) $sequence !== '')
+            $page['label_order'] = $sequence;
+        $this->write(CAMILA_TABLE_PAGES, $page, 'UPDATE', 'url=' . $this->db->qstr($scriptname));
+        $this->write(CAMILA_TABLE_WORKT, array('category_scriptname' => $categoryPage), 'UPDATE', 'id=' . $this->db->qstr($id));
+        if ($categoryPage !== '')
+            $this->write(CAMILA_TABLE_PAGES, array('visible' => 'yes'), 'UPDATE', 'url=' . $this->db->qstr($categoryPage));
+
+        // asked of the menu: an import places a worktable there without writing it in its settings
+        $parents = $this->menu_parents();
+        $used = array();
+        foreach ($this->definition_rows('select scriptname from ' . CAMILA_TABLE_WORKT) as $row) {
+            if ((string) ($parents[$row['scriptname']] ?? '') !== '')
+                $used[] = $this->db->qstr($parents[$row['scriptname']]);
+        }
+        $hidden = $this->db->Execute('update ' . CAMILA_TABLE_PAGES . ' set visible=' . $this->db->qstr('no')
+            . ' where url LIKE ' . $this->db->qstr('cf_app.php?cat%')
+            . ($used ? ' and url NOT IN (' . implode(',', array_unique($used)) . ')' : ''));
+        if ($hidden === false)
+            throw new RuntimeException($this->db->ErrorMsg());
+    }
+
+    /* The settings of the worktables under a category carry its name. */
+    public function name_category_in_worktables($categoryPage, $name)
+    {
+        foreach ($this->menu_parents() as $url => $parent) {
+            if ($parent === $categoryPage)
+                $this->write(CAMILA_TABLE_WORKT, array('category' => $name), 'UPDATE', 'scriptname=' . $this->db->qstr($url));
+        }
+    }
+
+    private function text_value($value, string $name, int $max, bool $required = false): string
+    {
+        if (!is_string($value))
+            throw new InvalidArgumentException("$name must be a text");
+        $value = trim($value);
+        if (mb_strlen($value, 'UTF-8') > $max)
+            throw new InvalidArgumentException("$name is longer than $max characters");
+        if ($required && $value === '')
+            throw new InvalidArgumentException("$name is required");
+        return $value;
+    }
+
+    private function only_keys($given, array $allowed, string $name)
+    {
+        if (!is_array($given) || !$given)
+            throw new InvalidArgumentException("$name: nothing to change");
+        if ($unknown = array_diff(array_keys($given), $allowed))
+            throw new InvalidArgumentException("$name: unknown " . implode(', ', $unknown));
+    }
+
+    /* Changes the settings of a worktable, never its data table: everything is checked before
+       anything is written. Returns its definition, or null when there is none with $id. */
+    public function updateWorktable(int $id, $changes, string $lang): ?array
+    {
+        $before = $this->worktableDefinition($id);
+        if ($before === null)
+            return null;
+        $this->only_keys($changes, array('label', 'description', 'category', 'sequence', 'visibilityFilter', 'order', 'can'), 'worktable');
+
+        $record = array();
+        if (array_key_exists('label', $changes)) {
+            $label = $this->text_value($changes['label'], 'label', 50, true);
+            $names = new CamilaWorkTable();
+            if ($names->getSheetApiName($label) === '')
+                throw new InvalidArgumentException('label gives no name to the API');
+            // another worktable answering to the same name: this one gets a number
+            $record['short_title'] = camila_worktable_unique_title($this->db, $label, $id);
+            if (mb_strlen($record['short_title'], 'UTF-8') > 50)
+                throw new DomainException('the label is taken, and too long to add a number');
+        }
+        if (array_key_exists('description', $changes))
+            $record['full_title'] = $this->text_value($changes['description'], 'description', 50);
+        if (array_key_exists('sequence', $changes)) {
+            if (!is_int($changes['sequence']) || $changes['sequence'] < 1 || $changes['sequence'] > 999)
+                throw new InvalidArgumentException('sequence must be a number from 1 to 999');
+            $record['sequence'] = $changes['sequence'];
+        }
+        if (array_key_exists('visibilityFilter', $changes))
+            $record['filter'] = $this->text_value($changes['visibilityFilter'], 'visibilityFilter', 250);
+
+        $categoryPage = $before['category'] === null ? '' : 'cf_app.php?cat' . $before['category'];
+        if (array_key_exists('category', $changes)) {
+            $number = $changes['category'];
+            $categoryPage = '';
+            $record['category'] = '';
+            if ($number !== null) {
+                $names = array_column($this->categoryList($lang), 'label', 'number');
+                if (!is_int($number) || !isset($names[$number]))
+                    throw new InvalidArgumentException('category must be the number of a category, or null');
+                $categoryPage = 'cf_app.php?cat' . $number;
+                $record['category'] = $names[$number];
+            }
+        }
+
+        if (array_key_exists('order', $changes)) {
+            $order = $changes['order'];
+            $record['order_field'] = '';
+            $record['order_dir'] = 'asc';
+            if ($order !== null) {
+                $this->only_keys($order, array('column', 'direction'), 'order');
+                $record['order_dir'] = $order['direction'] ?? 'asc';
+                if ($record['order_dir'] !== 'asc' && $record['order_dir'] !== 'desc')
+                    throw new InvalidArgumentException('order: direction must be asc or desc');
+                foreach ($this->live_columns($id) as $column) {
+                    if ((int) $column['id'] !== ($order['column'] ?? null))
+                        continue;
+                    if ($before['exists'] && $column['applied_to_database'] === 'n')
+                        throw new DomainException('order: the column is not applied yet');
+                    $record['order_field'] = $column['col_name'];
+                }
+                if ($record['order_field'] === '')
+                    throw new InvalidArgumentException('order: column must be the id of a column of this worktable');
+            }
+        }
+
+        if (array_key_exists('can', $changes)) {
+            $fields = array('create' => 'caninsert', 'update' => 'canupdate', 'delete' => 'candelete');
+            $this->only_keys($changes['can'], array_keys($fields), 'can');
+            foreach ($changes['can'] as $action => $allowed) {
+                if (!is_bool($allowed))
+                    throw new InvalidArgumentException("can: $action must be true or false");
+                $record[$fields[$action]] = $allowed ? 'y' : 'n';
+            }
+        }
+
+        $this->write(CAMILA_TABLE_WORKT, $record, 'UPDATE', 'id=' . $this->db->qstr($id));
+        if (array_intersect_key($changes, array_flip(array('label', 'description', 'category', 'sequence', 'visibilityFilter'))))
+            $this->publish_in_menu($id, $record['short_title'] ?? $before['label'], $record['full_title'] ?? $before['description'],
+                $record['filter'] ?? $before['visibilityFilter'], $record['sequence'] ?? $before['sequence'], $categoryPage, $lang);
+
+        // The API reads permissions, and the classic pages everything, from the scripts of the
+        // worktable. A column not applied yet is left out: the table does not have it.
+        if ($before['exists'] && array_intersect_key($changes, array_flip(array('label', 'description', 'order', 'can')))) {
+            $this->scripts_of_applied_columns_only = true;
+            try {
+                if (!$this->create_script_from_template($id))
+                    throw new RuntimeException('the scripts of the worktable were not written');
+            } finally {
+                $this->scripts_of_applied_columns_only = false;
+            }
+        }
+
+        $after = $this->worktableDefinition($id);
+        if ($after['name'] !== $before['name'])
+            $after['previousName'] = $before['name'];
+        return $after;
+    }
+
+    /* Renames a category, in the language $lang. Null when there is none with $number. */
+    public function updateCategory(int $number, $changes, string $lang): ?array
+    {
+        $categories = array_column($this->categoryList($lang), null, 'number');
+        if (!isset($categories[$number]))
+            return null;
+        $this->only_keys($changes, array('label', 'description'), 'category');
+
+        $record = array();
+        if (array_key_exists('label', $changes)) {
+            $record['short_title'] = $this->text_value($changes['label'], 'label', 50, true);
+            // the classic page offers the categories in a list separated by commas
+            if (str_contains($record['short_title'], ','))
+                throw new InvalidArgumentException('label cannot contain a comma');
+            foreach ($categories as $other) {
+                if ($other['number'] !== $number && mb_strtolower($other['label'], 'UTF-8') === mb_strtolower($record['short_title'], 'UTF-8'))
+                    throw new DomainException('another category has this label');
+            }
+        }
+        if (array_key_exists('description', $changes))
+            $record['full_title'] = $this->text_value($changes['description'], 'description', 50);
+
+        $page = 'cf_app.php?cat' . $number;
+        $this->write(CAMILA_TABLE_PLANG, $record, 'UPDATE', 'page_url=' . $this->db->qstr($page) . ' and lang=' . $this->db->qstr($lang));
+        if (isset($record['short_title']))
+            $this->name_category_in_worktables($page, $record['short_title']);
+
+        return array_column($this->categoryList($lang), null, 'number')[$number];
+    }
+
+    private function definition_rows(string $sql): array
+    {
+        $old = $this->db->SetFetchMode(ADODB_FETCH_ASSOC);
+        $rows = $this->db->GetAll($sql);
+        $this->db->SetFetchMode($old);
+        if ($rows === false)
+            throw new RuntimeException($this->db->ErrorMsg());
+        return $rows;
+    }
+
+    private function live_columns($id): array
+    {
+        return $this->definition_rows('select * from ' . CAMILA_TABLE_WORKC . ' where wt_id=' . $this->db->qstr($id)
+            . ' and is_deleted<>' . $this->db->qstr('y') . ' order by sequence, id');
+    }
+
+    /* The worktables, those never applied included; only one with $id. */
+    public function worktableList(?int $id = null): array
+    {
+        $names = new CamilaWorkTable();
+        $tables = array_map('strtolower', (array) $this->db->MetaTables('TABLES'));
+        $list = array();
+        // where the menu shows each worktable: imports set it there only
+        $parents = $this->menu_parents();
+        $rows = $this->definition_rows('select * from ' . CAMILA_TABLE_WORKT
+            . ($id === null ? '' : ' where id=' . $this->db->qstr($id)) . ' order by sequence, id');
+        foreach ($rows as $row) {
+            $columns = $this->live_columns($row['id']);
+            $exists = in_array(strtolower((string) $row['tablename']), $tables, true);
+            // new columns, and changes to the others, removals included
+            $changed = $this->definition_rows('select count(*) as c from ' . CAMILA_TABLE_WORKC . ' where wt_id='
+                . $this->db->qstr($row['id']) . ' and applied_to_database=' . $this->db->qstr('c'));
+            $pending = !$exists || in_array('n', array_column($columns, 'applied_to_database'), true) || $changed[0]['c'] > 0;
+
+            $order = null;
+            foreach ($columns as $column) {
+                if ($column['col_name'] === $row['order_field'])
+                    $order = array('column' => (int) $column['id'], 'direction' => $row['order_dir'] === 'desc' ? 'desc' : 'asc');
+            }
+
+            // not chosen yet: the last step of the wizard proposes yes
+            $can = fn($value) => $value === 'y' || (!$exists && (string) $value === '');
+
+            $list[] = array(
+                'id' => (int) $row['id'],
+                'name' => $names->getSheetApiName($row['short_title']),
+                'label' => (string) $row['short_title'],
+                'description' => (string) $row['full_title'],
+                'category' => preg_match('/^cf_app\.php\?cat([1-9])$/', (string) ($parents[$row['scriptname']] ?? ''), $m)
+                    ? (int) $m[1] : null,
+                'sequence' => (int) $row['sequence'],
+                'visibilityFilter' => (string) $row['filter'],
+                'order' => $order,
+                'can' => array('create' => $can($row['caninsert']), 'update' => $can($row['canupdate']),
+                    'delete' => $can($row['candelete'])),
+                'exists' => $exists,
+                'pending' => $pending,
+            );
+        }
+        return $list;
+    }
+
+    /* One worktable with its columns as they are defined, or null when there is none. */
+    public function worktableDefinition(int $id): ?array
+    {
+        $list = $this->worktableList($id);
+        if (!$list)
+            return null;
+
+        $names = new CamilaWorkTable();
+        $columns = array();
+        foreach ($this->live_columns($id) as $row) {
+            $columns[] = array('id' => (int) $row['id'], 'name' => $names->getSheetApiName($row['name']))
+                + CamilaWorkTable::columnEntry($row)
+                + array(
+                    'maxlength' => null,
+                    'default' => '',
+                    'options' => array(),
+                    'size' => (string) $row['size'] === '' ? null : (int) $row['size'],
+                    'forceCase' => (string) $row['force_case'] ?: 'no',
+                    'fieldOptions' => (string) $row['field_options'],
+                    'help' => (string) $row['help'],
+                    'autosuggest' => array('worktable' => (string) $row['autosuggest_wt_name'],
+                        'column' => (string) $row['autosuggest_wt_colname']),
+                    'applied' => $row['applied_to_database'] === 'y',
+                );
+        }
+        return $list[0] + array('columns' => $columns);
+    }
+
+    /* The types a column can have, with their labels and the type of the database column. */
+    public function fieldTypes(): array
+    {
+        // the schema types, by the names GET /columns gives them
+        $names = array('I' => 'integer', 'F' => 'double', 'D' => 'date', 'T' => 'timestamp', 'X' => 'clob',
+            'C' => 'varchar');
+        $types = array();
+        foreach ($this->camila_get_translation_array('camila.worktable.options.fieldtype') as $type => $label) {
+            $types[] = array('type' => $type, 'label' => $label, 'dbType' => $names[$this->schema_type($type)]);
+        }
+        return $types;
+    }
+
+    /* The nine categories of the menu, with their names in $lang. */
+    public function categoryList(string $lang): array
+    {
+        $rows = $this->definition_rows('select page_url, short_title, full_title from ' . CAMILA_TABLE_PLANG
+            . ' where page_url LIKE ' . $this->db->qstr('cf_app.php?cat%') . ' and lang=' . $this->db->qstr($lang)
+            . ' order by page_url');
+        $categories = array();
+        foreach ($rows as $row) {
+            $categories[] = array('number' => (int) substr($row['page_url'], strlen('cf_app.php?cat')),
+                'label' => (string) $row['short_title'], 'description' => (string) $row['full_title']);
+        }
+        return $categories;
+    }
+
+
     function admin()
     {
         
@@ -2385,7 +2996,8 @@ class configurator
     
     function escape($string)
     {
-        return str_replace("'", "\'", $string ?? '');
+        // for a string between single quotes of the generated scripts
+        return addcslashes($string ?? '', "'\\");
     }
 	
 	function ends_with($string, $endString)
@@ -2438,7 +3050,8 @@ class configurator
                 if ($result === false)
                     camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $_CAMILA['db']->ErrorMsg());
                 
-                $result = $_CAMILA['db']->Execute('delete from ' . CAMILA_TABLE_WORKC . ' where (wt_id=' . $_CAMILA['db']->qstr($id) . ' and is_deleted<>' . $_CAMILA['db']->qstr('y') . ')');
+                // removed columns too: the next sheet can get the same id
+                $result = $_CAMILA['db']->Execute('delete from ' . CAMILA_TABLE_WORKC . ' where wt_id=' . $_CAMILA['db']->qstr($id));
                 if ($result === false)
                     camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $_CAMILA['db']->ErrorMsg());
                 

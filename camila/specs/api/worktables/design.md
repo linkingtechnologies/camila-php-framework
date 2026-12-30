@@ -1,7 +1,8 @@
 # API — Worktable management
 
-**Status:** design agreed (2026-12-24, see [Decisions](#decisions)). Nothing described under
-[Endpoints](#endpoints) exists yet.
+**Status:** design agreed (2026-12-24, see [Decisions](#decisions)). Reading, changing worktables and
+categories, columns and apply exist (2026-12-30, `tests/cases/worktables_api.php`); creating, deleting
+and emptying a worktable do not yet.
 
 ## Goal
 
@@ -31,7 +32,8 @@ Changes to the definition are a **draft** until applied:
 |---|---|
 | Title, column label | at once for the API: they are its table and column names |
 | Removing a column | hidden by the API at once |
-| New column, type change | in the database only after apply |
+| Other column properties | reported by `GET /columns` when its cache expires, or at once after a change made by this API |
+| New column, database type change | in the database only after apply |
 | Any change | on the classic pages only after apply, which rewrites their scripts |
 
 ## General rules
@@ -65,38 +67,49 @@ Changes to the definition are a **draft** until applied:
 
 ### GET /worktables
 
-All worktables, drafts included, ordered by `sequence`.
+All worktables, those never applied included, ordered by `sequence`.
 
 ```json
 { "worktables": [ {
-  "id": 3, "title": "Materiali", "apiName": "materiali", "description": "Magazzino",
+  "id": 3, "name": "materiali", "label": "Materiali", "description": "Magazzino",
   "category": 2, "sequence": 3, "visibilityFilter": "",
   "order": { "column": 41, "direction": "asc" },
   "can": { "create": true, "update": true, "delete": true },
-  "exists": true, "pending": false, "records": 128
+  "exists": true, "pending": false
 } ] }
 ```
 
+- `id` identifies the worktable here; `name` is the one of the records API, and `name` and `label` mean
+  what they mean in `GET /columns`.
+- `category`: the category the menu shows it under, `null` for none. It is read from the menu entry of
+  the worktable: an import writes it there, not in the settings of the worktable.
+- Not in the definition: the bookmarks an imported spreadsheet can carry.
+- `order`: `null` when no column is chosen.
+- `can`: the settings of the worktable. What the current user may do is `GET /permissions/{table}`.
 - `exists`: the data table has been created.
-- `pending`: the definition has changes not applied yet.
-- `records`: `null` while `exists` is `false`.
+- `pending`: never applied, or with columns added, changed or removed since the last apply, here or on
+  the classic pages. In `camila_worktables_cols`, `applied_to_database` is `n` for a column never
+  applied, `y` for an applied one, `c` for one changed or removed after that.
 
-`GET /tables` is unchanged: it lists the tables a user can read, not their configuration.
+Not repeated here: the number of rows is in `GET /tables?metadata=1&count=1`.
 
 ### GET /worktables/{id}
 
-The object above plus `columns`, ordered by `sequence`, removed columns excluded:
+The object above plus `columns`: the definition as it is, ordered by `sequence`, removed columns
+excluded and those not applied included. `404` when there is no worktable with that id.
 
 ```json
-{ "id": 41, "name": "Tipologia", "apiName": "tipologia", "abbrev": "Tipo", "sequence": 1,
+{ "id": 41, "name": "tipologia", "label": "Tipologia", "abbrev": "Tipo", "sequence": 1,
   "type": "string-listofvalues", "options": ["Tende", "Brande"], "size": 30, "maxlength": 255,
   "required": false, "readonly": false, "visible": true, "unique": false,
   "default": "", "forceCase": "no", "fieldOptions": "", "help": "",
   "autosuggest": { "worktable": "", "column": "" }, "applied": true }
 ```
 
-This is the editor's view. `GET /columns/{table}` stays the view of who uses the table: applied
-columns only, without the editor properties.
+This is the editor's view. `GET /columns/{table}` stays the view of who uses the table: applied columns
+only, cached for a few minutes, without the editor properties. The properties both give have the same
+names and are built by the same code (`CamilaWorkTable::columnEntry`); here they are all present, empty
+or `null` when not set.
 
 ### POST /worktables
 
@@ -105,27 +118,34 @@ Two forms, both answering `201` with the object of `GET /worktables/{id}`.
 JSON, to create from a list of columns:
 
 ```json
-{ "title": "Materiali", "description": "Magazzino", "category": 2,
-  "columns": [ { "name": "Tipologia", "type": "string" } ], "apply": true }
+{ "label": "Materiali", "description": "Magazzino", "category": 2,
+  "columns": [ { "label": "Tipologia", "type": "string" } ], "apply": true }
 ```
 
-Multipart, to create from a spreadsheet: `file` (`.xlsx`, `.xls`), `sheet` (zero based), `title`,
+Multipart, to create from a spreadsheet: `file` (`.xlsx`, `.xls`), `sheet` (zero based), `label`,
 `description`, `apply`. The first row gives the column names; a configuration sheet after it is
 honoured, as in the plugin definitions. It creates the columns only: rows are loaded with
 `POST /tables/{name}/import`.
 
 - `apply` defaults to `true`.
-- `title` and `description` are at most 50 characters, here and in `PATCH`.
-- A title already answering to the same API name gets a number (`Materiali 2`), as the classic pages do.
+- `label` and `description` are at most 50 characters, here and in `PATCH`.
+- A label already answering to the same API name gets a number (`Materiali 2`), as the classic pages do.
 - `409` when the next id would be above 99: sheet pages exist up to `cf_worktable99.php`.
 
 ### PATCH /worktables/{id}
 
-Any of `title`, `description`, `category` (number, or `null`), `sequence`, `visibilityFilter`, `order`,
-`can`. No data table change.
+Any of `label`, `description`, `category` (number, or `null`), `sequence` (1 to 999),
+`visibilityFilter`, `order` (`null` for none, `direction` defaults to `asc`), `can` (only the actions
+given change). No data table change. Answers the object of `GET /worktables/{id}`.
 
-A new `title` changes the API name, so records URLs, formulas and plugins that use the old one stop
-finding the table. The answer carries `previousApiName` when it changes.
+- Everything is checked before anything is written: `400` for an unknown property or a bad value.
+- `409` when `order` names a column not applied yet.
+- The menu is written in the current language only, as the classic pages do.
+- `label`, `description`, `order` and `can` rewrite the generated scripts of the worktable, from the
+  applied columns only: that is where the records API reads permissions.
+
+A new `label` changes the API name, so records URLs, formulas and plugins that use the old one stop
+finding the table. The answer carries `previousName` when it changes.
 
 ### DELETE /worktables/{id}
 
@@ -137,29 +157,40 @@ its page and deletes its generated scripts.
 
 ### Columns
 
-`POST` takes the properties of the column object above; only `name` is required, `type` defaults to
-`string`. `PATCH` takes any of them. Both mark the worktable `pending`.
+`POST` takes the properties of the column object above except `id` and `applied`; only `label` is
+required, `type` defaults to `string`, `abbrev` to the label and `sequence` to the last. It answers
+`201` with the column object. `PATCH` takes any of them and answers `200` with the column. `POST`,
+`PATCH` and `DELETE` mark the worktable `pending`; `404` for a worktable or column that is not there.
 
-- `name` is at most 40 characters. `409` when its API name is already used by another column of the
+- `400` for an unknown property or a bad value.
+- A `lookup` needs `fieldOptions` `"Worktable(Column)"`, naming an existing worktable and column.
+- `label` and `abbrev` cannot contain `,` `=` `#` or a backslash, which separate names in the mappings.
+- `label` is at most 40 characters. `409` when its API name is already used by another column of the
   worktable, or is that of a system column (`id`, `uuid`, `created`, …).
 - `options` is stored as a comma separated list with no escape: a value with a comma is refused.
-- A new `name` changes the API name of the column, with the same effects as a title; the answer
-  carries `previousApiName`.
+- A new `label` changes the API name of the column, with the same effects as for a worktable; the
+  answer carries `previousName`.
 - A `type` change that changes the database type (table below) is accepted only when every value
   already in the column can be converted, see [Type changes](#type-changes).
 
-`DELETE` removes the column from the definition. Its values stay in the data table and are not served.
+`DELETE` removes the column from the definition and answers `{ "status": "ok", "id": 41 }`. Its values
+stay in the data table and are not served. When it was the `order` column, the worktable has none.
 
 | Types | Database type |
 |---|---|
 | `integer`, `integer-listofvalues`, `autoincrement` | integer |
-| `float` | decimal |
+| `float` | double |
 | `date` | date |
 | `datetime` | timestamp |
 | `textarea`, `html-textarea` | long text |
 | `string`, `string-listofvalues`, `phonenumber`, `hyperlink`, `formula`, `query`, `lookup` | text, 250 |
 
-`GET /worktable-field-types` returns this list with the translated labels.
+`GET /worktable-field-types` returns this list with the translated labels, the database types named as
+`dbType` in `GET /columns`:
+
+```json
+{ "types": [ { "type": "float", "label": "Decimal Number", "dbType": "double" } ] }
+```
 
 ### Type changes
 
@@ -169,7 +200,7 @@ do, and are stored as `NULL` in the types that are not text.
 | New database type | Accepted values |
 |---|---|
 | integer | whole numbers, with an optional sign, in the 32 bit range |
-| decimal | numbers with `.` as decimal separator |
+| double | numbers with `.` as decimal separator |
 | date | `YYYY-MM-DD`, an existing date |
 | timestamp | `YYYY-MM-DD HH:MM:SS` |
 | long text | any |
@@ -182,12 +213,19 @@ Otherwise the answer is `409` and nothing changes. There is no way to force it:
 ```
 
 The check runs on `PATCH` and again on apply, because rows can be written in between: the column keeps
-its old database type until then.
+its old database type until then. Apply checks for the classic pages too, which before converted
+nothing and now stop with a message.
 
 ### POST /worktables/{id}/apply
 
-Creates or updates the data table, keeping the rows, and rewrites the generated scripts. It can be
-repeated when nothing is pending. `409` when an earlier update left rows in the temporary table (SQLite).
+Creates or updates the data table, keeping the rows, and rewrites the generated scripts. It answers the
+object of `GET /worktables/{id}` and can be repeated when nothing is pending. The first apply also puts
+the worktable in the menu, with insert, update and delete allowed unless set otherwise.
+
+- `409` when the worktable has no columns, when a value cannot be converted, or when an earlier update
+  left rows in the temporary table (SQLite).
+- The scripts of the other worktables are rewritten too, since they may look this one up: only of those
+  that have a table, from their applied columns.
 
 On SQLite the table is copied, recreated and filled again, not in one transaction: rows written
 meanwhile can be lost.
@@ -200,8 +238,14 @@ for `DELETE`. The classic pages call it *Rebuild*.
 ### Categories
 
 There are nine, pre-created as pages `cf_app.php?cat1` … `cat9`: they can be renamed
-(`title`, `description`, in the current language), not added or deleted. A category shows in the menu
+(`label`, `description`, in the current language), not added or deleted. Both are at most 50
+characters; a `label` cannot contain a comma (`400`), since the classic page lists the categories
+separated by commas, nor be that of another category (`409`). A category shows in the menu
 only while a worktable uses it.
+
+```json
+{ "categories": [ { "number": 1, "label": "Categoria 1", "description": "CATEGORIA 1" } ] }
+```
 
 ## Implementation
 
@@ -229,27 +273,34 @@ installing plugins).
 
 Suggested order, each step usable and tested on its own:
 
-1. `GET` endpoints.
-2. `PATCH` of worktables and categories (no change of structure).
-3. Columns and apply.
+1. `GET` endpoints. Done.
+2. `PATCH` of worktables and categories (no change of structure). Done.
+3. Columns and apply. Done.
 4. Create, delete, empty.
 
 ## Defects of the current code
 
 To fix before the API exposes these operations.
 
-Reproduced on SQLite (2026-12-24): deleting a worktable leaves the rows of its removed columns in
-`camila_worktables_cols`.
+Fixed (2026-12-29, `tests/cases/worktables.php`): deleting a worktable left the rows of its removed
+columns in `camila_worktables_cols`, and the next worktable with the same id (`max(id) + 1`) inherited
+them. Deletion now removes all the column rows; creation also removes those already left with the new
+id by older versions.
 
-Following from it, by reading the code only: the id of the last worktable is given again to the next
-one (`max(id) + 1`), which would inherit those rows. A new column with the same database name would
-then make the creation of its table fail.
+Fixed (2026-12-30): a category left without worktables stayed in the menu after the administration page
+moved the last one out of it; an apostrophe in the title of a worktable broke its generated script;
+applying a worktable showed in the menu the ones never applied.
+
+Still open, by reading the code only: deletion keeps the worktable's bookmarks, which a later
+worktable with the same id would show. The API removes them (see [DELETE](#delete-worktablesid)).
 
 ## To check while implementing
 
 - Two creations at the same time can get the same id.
-- Apply has been followed on SQLite. On other databases the table is altered instead of recreated,
-  so type changes need their own tests.
+- `applied_to_database` must not go back to `n` once applied: with every column at `n`, apply takes the
+  table for a new one and recreates it without its rows.
+- Apply is tested on SQLite and GrugletDB. On MySQL the table is altered instead of recreated, and has
+  not been tried: type changes, and the answer of the schema library for the index that exists already.
 
 ## Decisions
 
@@ -258,6 +309,7 @@ Taken on 2026-12-24.
 | Question | Decision |
 |---|---|
 | Renaming a worktable or column that others refer to | allowed; the answer reports the old API name |
+| Columns to edit (2026-12-29) | complete in `GET /worktables/{id}`; `GET /columns` unchanged |
 | Type change that changes the database type | allowed when all the values can be converted; no forcing |
 | Ids above 99 | refused; ids are still given as `max(id) + 1` |
 | Confirmation of delete and empty | none in the API; the client asks the user |

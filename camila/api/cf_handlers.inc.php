@@ -65,6 +65,52 @@ function cfSaveParam(string $name, string $lang, string $context, ?array $body):
     return ['status' => 'ok', 'name' => $name, 'lang' => $lang];
 }
 
+/* The worktable definitions, for administrators (specs/api/worktables/design.md). */
+function cfWorktables(callable $operation): array {
+    global $_CAMILA;
+    if (!(new CamilaAuth())->isAdmin()) {
+        return ['__status' => 403, 'message' => 'Forbidden'];
+    }
+    require_once CAMILA_DIR . 'datagrid/configurator.class.php';
+    $configurator = new configurator();
+    $configurator->db = $_CAMILA['db'];
+    try {
+        return $operation($configurator);
+    } catch (InvalidArgumentException $e) {
+        return ['__status' => 400, 'message' => $e->getMessage()];
+    } catch (DomainException $e) {
+        $details = $e instanceof CamilaWorktableConflict ? ['column' => $e->details['column'], 'invalidRows' => $e->details['invalidRows']] : [];
+        return ['__status' => 409, 'message' => $e->getMessage()] + $details;
+    } catch (RuntimeException $e) {
+        error_log('worktables API: ' . $e->getMessage());
+        return ['__status' => 500, 'message' => 'database error'];
+    }
+}
+
+/* A change under /worktables/<id>: $change gets the ids in the path, and answers null for one that
+   is not there. */
+function cfWorktableChange(array $path, callable $change): array {
+    $number = fn($i) => preg_match('/^[1-9][0-9]{0,8}\z/', (string) ($path[$i] ?? '')) ? (int) $path[$i] : null;
+    $id = $number(1);
+    $column = $number(3);
+    return cfWorktables(function ($configurator) use ($path, $change, $id, $column) {
+        $changed = $id === null || (isset($path[3]) && $column === null) ? null : $change($configurator, $id, $column);
+        if ($changed === null) {
+            return ['__status' => 404, 'message' => 'not found'];
+        }
+        cfForgetSchema();
+        return $changed;
+    });
+}
+
+/* After a change of name or structure, so that the next request of the records API sees it. */
+function cfForgetSchema(): void {
+    list($cache) = camila_api_cache_handle();
+    if ($cache !== null) {
+        $cache->clear();
+    }
+}
+
 return [
     'GET /status/app' => function(array $params, ?array $body, array $path): array {
         return [
@@ -241,6 +287,84 @@ return [
     },
 
     // --- User management (admin only) ---
+
+    'GET /worktables' => function(array $params, ?array $body, array $path): array {
+        return cfWorktables(fn($configurator) => ['worktables' => $configurator->worktableList()]);
+    },
+
+    'GET /worktables/*' => function(array $params, ?array $body, array $path): array {
+        $id = (string) ($path[1] ?? '');
+        return cfWorktables(function ($configurator) use ($id) {
+            $found = preg_match('/^[1-9][0-9]{0,8}\z/', $id) ? $configurator->worktableDefinition((int) $id) : null;
+            return $found ?? ['__status' => 404, 'message' => 'not found'];
+        });
+    },
+
+    'PATCH /worktables/*' => function(array $params, ?array $body, array $path): array {
+        $id = (string) ($path[1] ?? '');
+        $lang = cfTemplateLang($params);
+        if ($lang === null) {
+            return ['__status' => 400, 'message' => 'invalid lang'];
+        }
+        return cfWorktables(function ($configurator) use ($id, $body, $lang) {
+            $changed = preg_match('/^[1-9][0-9]{0,8}\z/', $id)
+                ? $configurator->updateWorktable((int) $id, $body, cfLabelLang($lang)) : null;
+            if ($changed === null) {
+                return ['__status' => 404, 'message' => 'not found'];
+            }
+            cfForgetSchema();
+            return $changed;
+        });
+    },
+
+    'PATCH /worktable-categories/*' => function(array $params, ?array $body, array $path): array {
+        $number = (string) ($path[1] ?? '');
+        $lang = cfTemplateLang($params);
+        if ($lang === null) {
+            return ['__status' => 400, 'message' => 'invalid lang'];
+        }
+        return cfWorktables(function ($configurator) use ($number, $body, $lang) {
+            $changed = preg_match('/^[1-9]\z/', $number)
+                ? $configurator->updateCategory((int) $number, $body, cfLabelLang($lang)) : null;
+            return $changed ?? ['__status' => 404, 'message' => 'not found'];
+        });
+    },
+
+    // Columns and apply. $path is worktables/<id>/columns[/<column>] or worktables/<id>/apply.
+    'POST /worktables/*/columns' => function(array $params, ?array $body, array $path): array {
+        return cfWorktableChange($path, function ($configurator, $id) use ($body) {
+            $column = $configurator->addColumn($id, $body);
+            return $column === null ? null : ['__status' => 201] + $column;
+        });
+    },
+
+    'PATCH /worktables/*/columns/*' => function(array $params, ?array $body, array $path): array {
+        return cfWorktableChange($path, fn($configurator, $id, $column) => $configurator->updateColumn($id, $column, $body));
+    },
+
+    'DELETE /worktables/*/columns/*' => function(array $params, ?array $body, array $path): array {
+        return cfWorktableChange($path, fn($configurator, $id, $column) => $configurator->removeColumn($id, $column));
+    },
+
+    'POST /worktables/*/apply' => function(array $params, ?array $body, array $path): array {
+        $lang = cfTemplateLang($params);
+        if ($lang === null) {
+            return ['__status' => 400, 'message' => 'invalid lang'];
+        }
+        return cfWorktableChange($path, fn($configurator, $id) => $configurator->applyWorktable($id, cfLabelLang($lang)));
+    },
+
+    'GET /worktable-field-types' => function(array $params, ?array $body, array $path): array {
+        return cfWorktables(fn($configurator) => ['types' => $configurator->fieldTypes()]);
+    },
+
+    'GET /worktable-categories' => function(array $params, ?array $body, array $path): array {
+        $lang = cfTemplateLang($params);
+        if ($lang === null) {
+            return ['__status' => 400, 'message' => 'invalid lang'];
+        }
+        return cfWorktables(fn($configurator) => ['categories' => $configurator->categoryList(cfLabelLang($lang))]);
+    },
 
     'GET /users' => function(array $params, ?array $body, array $path): array {
         global $_CAMILA;

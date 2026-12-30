@@ -217,6 +217,8 @@ test('worktables: rebuild empties the sheet and keeps its columns',function (Tes
 test('worktables: a deleted sheet loses its table and its definition', function (TestApp $app) {
     $admin = worktable_admin($app);
     worktable_add_row($admin, array('nominativo' => 'Rossi'));
+    // a column removed from the sheet keeps its row in the definition: that goes too
+    worktable_delete_column($app, $admin, 'titolo');
 
     $path = 'cf_worktable_admin.php?camila_worktable_op=delete&camila_custom=1';
     $admin->get($path);
@@ -227,6 +229,98 @@ test('worktables: a deleted sheet loses its table and its definition', function 
     same(0, (int) $app->value('SELECT COUNT(*) FROM ' . $app->table('camila_worktables') . ' WHERE id = 1'), 'sheet');
     same(0, (int) $app->value('SELECT COUNT(*) FROM ' . $app->table('camila_worktables_cols') . ' WHERE wt_id = 1'), 'columns');
     same(404, $admin->api('GET', 'records/rubrica', null, 'token-admin1')->status, 'the API still serves it');
+});
+
+test('worktables: a new sheet does not take the columns a deleted one left', function (TestApp $app) {
+    file_put_contents("{$app->dir}/cf_worktable_wizard.php", "<?php\nrequire '../../camila/header.php';\n"
+        . "require '../../camila/views/cf_worktable_wizard.inc.php';\nrequire '../../camila/footer.php';\n");
+    $admin = $app->login('admin1');
+    $columns = $app->table('camila_worktables_cols');
+    // what older versions left behind: a removed column of a sheet that is gone
+    $next = 1 + (int) $app->value('SELECT MAX(id) FROM ' . $app->table('camila_worktables'));
+    $app->sql("INSERT INTO $columns (id, wt_id, name, col_name, is_deleted) VALUES (1, $next, 'Vecchia', 'nominativo', 'y')");
+
+    copy(dirname(__DIR__) . '/fixture/01_Rubrica.xlsx', "{$app->dir}/var/tmp/upload.xlsx");
+    $admin->get('cf_worktable_wizard.php?' . http_build_query(array('configurator_step' => 2,
+        'configurator_filename' => 'upload.xlsx', 'configurator_sheet' => 1, 'configurator_wtname' => 'NOME',
+        'configurator_wtdesc' => 'DESCRIZIONE')));
+
+    check((int) $app->value("SELECT COUNT(*) FROM $columns WHERE wt_id = $next") > 0, 'the sheet was not created');
+    same(0, (int) $app->value("SELECT COUNT(*) FROM $columns WHERE wt_id = $next AND name = 'Vecchia'"), 'inherited');
+});
+
+/* Edits one row of an administration list as a person does: the form of the row, with $changes
+   (by the end of the field name), and its button. */
+function worktable_edit_row(TestApp $app, string $view, string $key, array $changes, string $query = ''): void
+{
+    file_put_contents("{$app->dir}/$view.php", "<?php\nrequire '../../camila/header.php';\n"
+        . "require '../../camila/views/$view.inc.php';\nrequire '../../camila/footer.php';\n");
+    $admin = $app->login('admin1');
+    preg_match_all('#href=["\'](' . $view . '\.php\?[^"\']*camila_update=[^"\']*)#', $admin->get("$view.php$query")->body, $links);
+    foreach ($links[1] as $link) {
+        $link = html_entity_decode($link);
+        // the key is serialized in the link, as a number or a string
+        if (!preg_match('/"(i:|s:\d+:")?' . preg_quote($key, '/') . '"?;|(i:|s:\d+:")' . preg_quote($key, '/') . '"?;/', urldecode($link))) {
+            continue;
+        }
+        $page = new DOMDocument();
+        @$page->loadHTML('<?xml encoding="utf-8">' . $admin->get($link)->body);
+        $fields = array();
+        foreach ($page->getElementsByTagName('input') as $input) {
+            if ($input->getAttribute('name') !== '' && !in_array($input->getAttribute('type'), array('checkbox', 'radio'))) {
+                $fields[$input->getAttribute('name')] = $input->getAttribute('value');
+            }
+        }
+        foreach ($page->getElementsByTagName('select') as $select) {
+            foreach ($select->getElementsByTagName('option') as $option) {
+                if ($option->hasAttribute('selected') || !isset($fields[$select->getAttribute('name')])) {
+                    $fields[$select->getAttribute('name')] = $option->getAttribute('value');
+                }
+            }
+        }
+        foreach ($changes as $name => $value) {
+            $field = current(preg_grep("/$name\$/", array_keys($fields)));
+            check($field !== false, "no $name in the form: " . implode(', ', array_keys($fields)));
+            $fields[$field] = $value;
+        }
+        same(200, $admin->post("$view.php", $fields)->status, 'the row was not saved');
+        return;
+    }
+    throw new TestFailure("no link to edit $key in $view");
+}
+
+/* What the menu knows of the page of a sheet, and of a category. */
+function worktable_menu(TestApp $app, string $url): array
+{
+    $page = $app->sql('SELECT parent, visible, level, label_order FROM ' . $app->table('camila_pages') . " WHERE url = '$url'")[0];
+    $text = $app->sql('SELECT short_title, full_title FROM ' . $app->table('camila_pages_lang')
+        . " WHERE page_url = '$url' AND lang = 'it'")[0];
+    return $page + $text;
+}
+
+test('worktables: the administration page writes a sheet into the menu', function (TestApp $app) {
+    $category = 'cf_app.php?cat1';
+    $label = worktable_menu($app, $category)['short_title'];
+    worktable_edit_row($app, 'cf_worktable_admin', '1', array('short_title' => 'ELENCO', 'full_title' => 'Persone',
+        'sequence' => '7', 'category' => $label, 'filter' => 'admin'));
+
+    $menu = worktable_menu($app, 'cf_worktable1.php');
+    same(array('ELENCO', 'Persone', $category, '7', '1'), array($menu['short_title'], $menu['full_title'],
+        $menu['parent'], (string) $menu['label_order'], (string) $menu['level']), 'the page of the sheet');
+    same('yes', worktable_menu($app, $category)['visible'], 'the category');
+    same(array($category, $label), array_values($app->sql('SELECT category_scriptname, category FROM '
+        . $app->table('camila_worktables') . ' WHERE id = 1')[0]), 'the settings of the sheet');
+
+    // renaming the category takes the sheet along
+    worktable_edit_row($app, 'cf_worktable_admin_cat', $category, array('short_title' => 'Magazzino'));
+    same('Magazzino', worktable_menu($app, $category)['short_title'], 'the category was not renamed');
+    same('Magazzino', $app->value('SELECT category FROM ' . $app->table('camila_worktables') . ' WHERE id = 1'),
+        'the sheet keeps the old name');
+
+    // out of it again: an empty category is not shown
+    worktable_edit_row($app, 'cf_worktable_admin', '1', array('category' => ' '));
+    same('', (string) worktable_menu($app, 'cf_worktable1.php')['parent'], 'still under the category');
+    same('no', worktable_menu($app, $category)['visible'], 'an empty category is shown');
 });
 
 test('worktables: replacing every column keeps the rows', function (TestApp $app) {
