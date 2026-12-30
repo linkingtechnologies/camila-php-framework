@@ -300,6 +300,37 @@ return [
         });
     },
 
+    // JSON with the columns, or a spreadsheet as multipart field "file"
+    'POST /worktables' => function(array $params, ?array $body, array $path): array {
+        $lang = cfTemplateLang($params);
+        if ($lang === null) {
+            return ['__status' => 400, 'message' => 'invalid lang'];
+        }
+        return cfWorktables(function ($configurator) use ($body, $lang) {
+            $file = $_FILES['file'] ?? null;
+            if ($file === null) {
+                $created = $configurator->createWorktable($body, cfLabelLang($lang));
+            } else {
+                if (!is_string($file['name']) || $file['error'] !== UPLOAD_ERR_OK) {
+                    throw new InvalidArgumentException('the file did not arrive');
+                }
+                $created = $configurator->createWorktableFromSpreadsheet($file['tmp_name'], $file['name'],
+                    $body ?? [], cfLabelLang($lang));
+            }
+            cfForgetSchema();
+            return ['__status' => 201] + $created;
+        });
+    },
+
+    // every row goes with it: asking is up to the client
+    'DELETE /worktables/*' => function(array $params, ?array $body, array $path): array {
+        return cfWorktableChange($path, fn($configurator, $id) => $configurator->deleteWorktable($id));
+    },
+
+    'POST /worktables/*/empty' => function(array $params, ?array $body, array $path): array {
+        return cfWorktableChange($path, fn($configurator, $id) => $configurator->emptyWorktable($id));
+    },
+
     'PATCH /worktables/*' => function(array $params, ?array $body, array $path): array {
         $id = (string) ($path[1] ?? '');
         $lang = cfTemplateLang($params);

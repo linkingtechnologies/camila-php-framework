@@ -229,6 +229,9 @@ test('worktables: a deleted sheet loses its table and its definition', function 
     same(0, (int) $app->value('SELECT COUNT(*) FROM ' . $app->table('camila_worktables') . ' WHERE id = 1'), 'sheet');
     same(0, (int) $app->value('SELECT COUNT(*) FROM ' . $app->table('camila_worktables_cols') . ' WHERE wt_id = 1'), 'columns');
     same(404, $admin->api('GET', 'records/rubrica', null, 'token-admin1')->status, 'the API still serves it');
+    same(array(), glob("{$app->dir}/var/worktables/*.inc.php"), 'the generated scripts');
+    $menu = worktable_menu($app, 'cf_worktable1.php');
+    same(array('no', ''), array($menu['visible'], (string) $menu['parent']), 'the menu');
 });
 
 test('worktables: a new sheet does not take the columns a deleted one left', function (TestApp $app) {

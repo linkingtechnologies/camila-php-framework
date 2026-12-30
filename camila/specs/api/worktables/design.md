@@ -1,8 +1,7 @@
 # API — Worktable management
 
-**Status:** design agreed (2026-12-24, see [Decisions](#decisions)). Reading, changing worktables and
-categories, columns and apply exist (2026-12-30, `tests/cases/worktables_api.php`); creating, deleting
-and emptying a worktable do not yet.
+**Status:** design agreed (2026-12-24, see [Decisions](#decisions)) and implemented (2026-12-30,
+`tests/cases/worktables_api.php`).
 
 ## Goal
 
@@ -127,10 +126,23 @@ Multipart, to create from a spreadsheet: `file` (`.xlsx`, `.xls`), `sheet` (zero
 honoured, as in the plugin definitions. It creates the columns only: rows are loaded with
 `POST /tables/{name}/import`.
 
-- `apply` defaults to `true`.
+- `apply` defaults to `true`. With `false` the worktable is a draft, and `columns` may be left out.
 - `label` and `description` are at most 50 characters, here and in `PATCH`.
 - A label already answering to the same API name gets a number (`Materiali 2`), as the classic pages do.
 - `409` when the next id would be above 99: sheet pages exist up to `cf_worktable99.php`.
+- Each column follows the rules of [Columns](#columns). Everything is checked before anything is
+  written; a creation that fails later removes what it had made.
+
+From a spreadsheet:
+
+- `label` and `description` are those sent, else those of the configuration sheet; a `label` is
+  needed. `apply` is `true` or `false`.
+- The configuration sheet gives columns, default order, permissions, visibility filter and bookmarks,
+  as at installation. Its category is used when one of that name exists: unlike an installation, no
+  category is renamed to make it.
+- Column names are checked as above. Two columns of the same name are accepted with a configuration
+  sheet, as the installation accepts them (the records API serves one of the two), and refused
+  without it.
 
 ### PATCH /worktables/{id}
 
@@ -152,8 +164,10 @@ finding the table. The answer carries `previousName` when it changes.
 **Deletes the data table and every row in it.** No confirmation parameter: asking the user is up to the
 client.
 
-Removes the definition, **all** its column rows (removed columns included) and its bookmarks, hides
-its page and deletes its generated scripts.
+Removes the definition, **all** its column rows (removed columns included), its bookmarks, the copy a
+failed update may have left and the generated scripts; its page goes back to what the installation
+puts there, and a category left empty is hidden. Answers `{ "status": "ok", "id": 3 }`. The classic
+pages delete in the same way. Files attached to the rows stay where they are.
 
 ### Columns
 
@@ -232,8 +246,10 @@ meanwhile can be lost.
 
 ### POST /worktables/{id}/empty
 
-**Deletes every row** and recreates the data table from the definition. No confirmation parameter, as
-for `DELETE`. The classic pages call it *Rebuild*.
+**Deletes every row** and recreates the data table from the definition, pending changes included. No
+confirmation parameter, as for `DELETE`. The classic pages call it *Rebuild*. Answers the object of
+`GET /worktables/{id}`; `409` for a worktable never applied. A copy left by a failed update is not
+touched.
 
 ### Categories
 
@@ -276,7 +292,7 @@ Suggested order, each step usable and tested on its own:
 1. `GET` endpoints. Done.
 2. `PATCH` of worktables and categories (no change of structure). Done.
 3. Columns and apply. Done.
-4. Create, delete, empty.
+4. Create, delete, empty. Done.
 
 ## Defects of the current code
 
@@ -291,12 +307,13 @@ Fixed (2026-12-30): a category left without worktables stayed in the menu after 
 moved the last one out of it; an apostrophe in the title of a worktable broke its generated script;
 applying a worktable showed in the menu the ones never applied.
 
-Still open, by reading the code only: deletion keeps the worktable's bookmarks, which a later
-worktable with the same id would show. The API removes them (see [DELETE](#delete-worktablesid)).
+Fixed (2026-12-30): deleting a worktable kept its bookmarks, its place in the menu and its generated
+scripts, which a later worktable with the same id took over; a spreadsheet column named `ID` or `UUID`
+gave the table two columns of that name.
 
 ## To check while implementing
 
-- Two creations at the same time can get the same id.
+- Two creations at the same time get the same id: the second fails on the primary key (`500`).
 - `applied_to_database` must not go back to `n` once applied: with every column at `n`, apply takes the
   table for a new one and recreates it without its rows.
 - Apply is tested on SQLite and GrugletDB. On MySQL the table is altered instead of recreated, and has

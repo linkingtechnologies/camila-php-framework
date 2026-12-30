@@ -441,3 +441,195 @@ test('worktables: the classic pages mark a change, and do not convert what canno
     check(str_contains($body, 'non si possono convertire'), 'the conversion was not stopped');
     same(array('capo'), array_column(worktable_rows($app), 'ruolo'), 'the value');
 });
+
+/* A worktable from a spreadsheet, sent as a browser sends a form with a file. */
+function worktable_api_upload(TestVisitor $admin, string $file, string $name, array $fields = array(), int $status = 201): array
+{
+    $response = $admin->request('POST', 'cf_api.php/worktables', $fields + array('file' => new CURLFile($file, 'application/octet-stream', $name)),
+        array('X-API-Key: token-admin1'));
+    same($status, $response->status, "upload of $name " . json_encode($fields) . ": {$response->body}");
+    return (array) $response->json();
+}
+
+/* What a creation or a deletion can leave behind. */
+function worktable_leftovers(TestApp $app): array
+{
+    $tables = preg_grep('/worktable\d+$/', $app->tables());
+    sort($tables);
+    $count = fn($table) => (int) $app->value('SELECT COUNT(*) FROM ' . $app->table($table));
+    $scripts = array_map('basename', glob("{$app->dir}/var/worktables/*.inc.php"));
+    return array($count('camila_worktables'), $count('camila_worktables_cols'), $count('camila_bookmarks'), $tables, $scripts);
+}
+
+/* A workbook whose first row has $names, and no configuration sheet. */
+function worktable_spreadsheet(TestApp $app, array $names): string
+{
+    $file = "{$app->dir}/var/tmp/names.xlsx";
+    run_in_app($app, 'require_once CAMILA_DIR . "datagrid/php-excel-reader/excel_reader_wrapper.php";'
+        . '$book = new \PhpOffice\PhpSpreadsheet\Spreadsheet();'
+        . '$book->getActiveSheet()->fromArray(' . var_export($names, true) . ');'
+        . '(new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save(' . var_export($file, true) . ');'
+        . 'echo "\nRESULT []\n";');
+    return $file;
+}
+
+test('worktables api: a worktable is created from its columns, emptied and deleted', function (TestApp $app) {
+    $admin = $app->login('admin1');
+    $before = worktable_leftovers($app);
+    $body = array('label' => 'Materiali', 'description' => 'Magazzino', 'category' => 2,
+        'columns' => array(array('label' => 'Tipologia'), array('label' => 'Numero', 'type' => 'integer')));
+
+    $made = worktable_api_send($admin, 'POST', 'worktables', $body, 201);
+    same(array(2, 'materiali', 'Magazzino', 2, true, false, array('tipologia', 'numero')),
+        array($made['id'], $made['name'], $made['description'], $made['category'], $made['exists'], $made['pending'],
+            array_column($made['columns'], 'name')), 'created');
+    $menu = worktable_menu($app, 'cf_worktable2.php');
+    same(array('Materiali', 'yes', 'cf_app.php?cat2'), array($menu['short_title'], $menu['visible'], $menu['parent']), 'menu');
+    same(200, $admin->api('POST', 'records/materiali', array('tipologia' => 'Tenda', 'numero' => 3), 'token-admin1')->status, 'a row');
+
+    // emptying keeps the definition, and takes what was not applied yet
+    worktable_api_send($admin, 'POST', 'worktables/2/columns', array('label' => 'Note'), 201);
+    $emptied = worktable_api_send($admin, 'POST', 'worktables/2/empty');
+    same(array(false, array('tipologia', 'numero', 'note')), array($emptied['pending'], array_column($emptied['columns'], 'name')), 'emptied');
+    same(array(), $admin->api('GET', 'records/materiali', null, 'token-admin1')->json()['records'], 'rows');
+    same(200, $admin->api('POST', 'records/materiali', array('tipologia' => 'Branda', 'note' => 'x'), 'token-admin1')->status, 'a new row');
+
+    // a bookmark, and the copy a failed update would leave: both go with the worktable
+    $table = $app->table('worktable2');
+    $app->sql('INSERT INTO ' . $app->table('camila_bookmarks') . " (id, url, base_url, sequence, lang, title)"
+        . " VALUES ('900', 'cf_worktable2.php', 'cf_worktable2.php', 1, 'it', 'Tende')");
+    $app->sql("CREATE TABLE temp_$table AS SELECT * FROM $table");
+
+    same(array('status' => 'ok', 'id' => 2), worktable_api_send($admin, 'DELETE', 'worktables/2'), 'deleted');
+    same($before, worktable_leftovers($app), 'something was left');
+    check(!in_array("temp_$table", $app->tables(), true), 'the copy was left');
+    worktable_api_send($admin, 'GET', 'worktables/2', null, 404);
+    worktable_api_send($admin, 'DELETE', 'worktables/2', null, 404);
+    same(404, $admin->api('GET', 'records/materiali', null, 'token-admin1')->status, 'still served');
+    $menu = worktable_menu($app, 'cf_worktable2.php');
+    same(array('cf_worktable2.php', 'no', ''), array($menu['short_title'], $menu['visible'], (string) $menu['parent']), 'menu after');
+    same('no', worktable_menu($app, 'cf_app.php?cat2')['visible'], 'the empty category');
+    // the address of the page is still there: opening it must not break
+    file_put_contents("{$app->dir}/cf_worktable2.php", "<?php\nrequire '../../camila/header.php';\n"
+        . "require CAMILA_WORKTABLES_DIR . '/' . CAMILA_TABLE_WORKP . '2.inc.php';\nrequire '../../camila/footer.php';\n");
+    $admin->get('cf_worktable2.php');
+
+    // the next one takes the id, and nothing of the one before
+    $again = worktable_api_send($admin, 'POST', 'worktables', array('label' => 'Altro', 'columns' => array(array('label' => 'Nome'))), 201);
+    same(array(2, null, array('nome')), array($again['id'], $again['category'], array_column($again['columns'], 'name')), 'the next');
+    same(array(), $admin->api('GET', 'records/altro', null, 'token-admin1')->json()['records'], 'rows of the next');
+});
+
+test('worktables api: a draft is created, and applied later', function (TestApp $app) {
+    $admin = $app->login('admin1');
+    $draft = worktable_api_send($admin, 'POST', 'worktables', array('label' => 'Rubrica', 'apply' => false,
+        'columns' => array(array('label' => 'Nome'))), 201);
+    same(array('Rubrica 2', false, true), array($draft['label'], $draft['exists'], $draft['pending']), 'draft');
+    check(!in_array($app->table('worktable2'), $app->tables(), true), 'it has a table');
+    same(true, worktable_api_send($admin, 'POST', 'worktables/2/apply')['exists'], 'applied');
+
+    $bare = worktable_api_send($admin, 'POST', 'worktables', array('label' => 'Vuota', 'apply' => false), 201);
+    same(array(), $bare['columns'], 'no columns');
+    worktable_api_send($admin, 'POST', 'worktables/3/empty', null, 409);
+    worktable_api_send($admin, 'DELETE', 'worktables/3');
+});
+
+test('worktables api: creations that are refused leave nothing', function (TestApp $app) {
+    $admin = $app->login('admin1');
+    $before = worktable_leftovers($app);
+    $one = array(array('label' => 'Nome'));
+    $ok = array('label' => 'Nuova', 'columns' => $one);
+
+    foreach (array(
+        array(), array('columns' => $one), array('label' => ''), array('label' => str_repeat('a', 51)) + $ok,
+        array('label' => '  ') + $ok, array('description' => str_repeat('a', 51)) + $ok, array('category' => 99) + $ok,
+        array('category' => '2') + $ok, array('apply' => 'yes') + $ok, array('name' => 'x') + $ok,
+        array('columns' => 'Nome') + $ok, array('columns' => array('a' => array('label' => 'x'))) + $ok,
+        array('columns' => array(array())) + $ok, array('columns' => array(array('type' => 'string'))) + $ok,
+        array('columns' => array(array('label' => 'x', 'type' => 'boh'))) + $ok,
+        array('columns' => array(array('label' => 'x', 'type' => 'lookup'))) + $ok, array('label' => 'Senza colonne'),
+    ) as $body) {
+        worktable_api_send($admin, 'POST', 'worktables', $body, 400);
+    }
+    foreach (array(array('Nome', 'nome'), array('Id'), array('Created')) as $labels) {
+        worktable_api_send($admin, 'POST', 'worktables', array('label' => 'Nuova',
+            'columns' => array_map(fn($label) => array('label' => $label), $labels)), 409);
+    }
+
+    $oper = $app->login('oper1');
+    foreach (array(array('POST', 'worktables'), array('DELETE', 'worktables/1'), array('POST', 'worktables/1/empty')) as list($method, $path)) {
+        same(403, $oper->api($method, $path, $ok, 'token-oper1')->status, "$method $path");
+    }
+    // a path under a worktable that is not a route does not reach the one that deletes it
+    foreach (array('worktables/99', 'worktables/x', 'worktables', 'worktables/1/columns', 'worktables/1/empty', 'worktables/1/x') as $path) {
+        same(404, $admin->api('DELETE', $path, null, 'token-admin1')->status, "DELETE $path");
+    }
+    worktable_api_send($admin, 'POST', 'worktables/99/empty', null, 404);
+    same($before, worktable_leftovers($app), 'something was written');
+
+    // a creation that fails half way: the schema of the table cannot be written
+    $schema = "{$app->dir}/var/tmp/" . $app->table('worktable2') . '.xml';
+    mkdir($schema);
+    worktable_api_send($admin, 'POST', 'worktables', $ok, 500);
+    rmdir($schema);
+    // the warning of that failure is the one expected
+    check(preg_grep('/fopen\(.*worktable2\.xml/', $app->phpErrors()) !== array(), 'it failed for another reason');
+    unlink("{$app->dir}/var/log/php-errors.log");
+    same($before, worktable_leftovers($app), 'the half made one was left');
+
+    // there are no pages beyond the 99th
+    $app->sql('INSERT INTO ' . $app->table('camila_worktables') . " (id, short_title) VALUES (99, 'Ultima')");
+    worktable_api_send($admin, 'POST', 'worktables', $ok, 409);
+});
+
+test('worktables api: a worktable is created from a spreadsheet', function (TestApp $app) {
+    $admin = $app->login('admin1');
+    $fixture = dirname(__DIR__) . '/fixture/01_Rubrica.xlsx';
+    $original = worktable_api_get($admin, 'worktables/1');
+    $definition = fn($worktable) => array_map(fn($column) => array_diff_key($column, array('id' => 0, 'applied' => 0)), $worktable['columns']);
+
+    // as the installation reads it: columns and their properties from the configuration sheet
+    $made = worktable_api_upload($admin, $fixture, '01_Rubrica.xlsx');
+    same(array(2, $original['label'] . ' 2', $original['category'], true, false),
+        array($made['id'], $made['label'], $made['category'], $made['exists'], $made['pending']), 'created');
+    same($definition($original), $definition($made), 'the columns');
+    same($original['can'], $made['can'], 'can');
+    same(array(), $admin->api('GET', 'records/' . rawurlencode($made['name']), null, 'token-admin1')->json()['records'], 'rows');
+
+    $named = worktable_api_upload($admin, $fixture, 'x.xlsx', array('label' => 'Contatti', 'description' => 'Numeri utili', 'apply' => 'false'));
+    same(array('contatti', 'Numeri utili', false), array($named['name'], $named['description'], $named['exists']), 'asked for');
+
+    // the names alone, in the first row
+    $names = worktable_api_upload($admin, worktable_spreadsheet($app, array('Nome', 'Luogo di nascita')), 'names.xlsx',
+        array('label' => 'Persone'));
+    same(array(array('nome', 'string'), array('luogo-di-nascita', 'string')),
+        array_map(fn($column) => array($column['name'], $column['type']), $names['columns']), 'from the names');
+
+    // two columns of the same name in a definition with its configuration sheet: the installation
+    // takes them, and so does this
+    $twice = "{$app->dir}/var/tmp/twice.xlsx";
+    run_in_app($app, 'require_once CAMILA_DIR . "datagrid/php-excel-reader/excel_reader_wrapper.php";'
+        . '$book = \PhpOffice\PhpSpreadsheet\IOFactory::load(' . var_export($fixture, true) . ');'
+        . '$book->getSheet(0)->setCellValue("B1", $book->getSheet(0)->getCell("A1")->getValue());'
+        . '$book->getSheet(1)->setCellValue("C1", $book->getSheet(1)->getCell("B1")->getValue());'
+        . '(new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save(' . var_export($twice, true) . ');'
+        . 'echo "\nRESULT []\n";');
+    $doubled = array_column(worktable_api_upload($admin, $twice, 'twice.xlsx', array('label' => 'Doppia'))['columns'], 'name');
+    same($doubled[0], $doubled[1], 'the two names');
+
+    $before = worktable_leftovers($app);
+    $text = "{$app->dir}/var/tmp/text.txt";
+    file_put_contents($text, 'not a workbook');
+    worktable_api_upload($admin, $fixture, 'rubrica.csv', array(), 400);
+    worktable_api_upload($admin, $text, 'text.xlsx', array('label' => 'x'), 400);
+    worktable_api_upload($admin, $fixture, 'x.xlsx', array('sheet' => 'a'), 400);
+    worktable_api_upload($admin, $fixture, 'x.xlsx', array('sheet' => '7'), 400);
+    worktable_api_upload($admin, $fixture, 'x.xlsx', array('apply' => 'yes'), 400);
+    worktable_api_upload($admin, $fixture, 'x.xlsx', array('category' => '2'), 400);
+    worktable_api_upload($admin, worktable_spreadsheet($app, array('Nome')), 'names.xlsx', array(), 400);   // no label
+    foreach (array(array('Nome', 'nome'), array('ID', 'Nome')) as $bad) {
+        worktable_api_upload($admin, worktable_spreadsheet($app, $bad), 'names.xlsx', array('label' => 'x'), 409);
+    }
+    worktable_api_upload($admin, worktable_spreadsheet($app, array(str_repeat('a', 41))), 'names.xlsx', array('label' => 'x'), 400);
+    same($before, worktable_leftovers($app), 'something was written');
+});
