@@ -424,6 +424,7 @@ test('worktables api: apply stops at the rows a failed update left aside', funct
     worktable_api_send($admin, 'POST', 'worktables/1/columns', array('label' => 'Extra'), 201);
     $refused = worktable_api_send($admin, 'POST', 'worktables/1/apply', null, 409);
     check(str_contains($refused['message'], "temp_$table"), 'the table is not named');
+    check(str_contains($refused['message'], 'Configurazione non applicata'), 'not in the words of the application');
     same(1, (int) $app->value("SELECT COUNT(*) FROM temp_$table"), 'the copy');
 }, array('db' => array('sqlite', 'grugletdb')));
 
@@ -573,7 +574,7 @@ test('worktables api: creations that are refused leave nothing', function (TestA
     worktable_api_send($admin, 'POST', 'worktables', $ok, 500);
     rmdir($schema);
     // the warning of that failure is the one expected
-    check(preg_grep('/fopen\(.*worktable2\.xml/', $app->phpErrors()) !== array(), 'it failed for another reason');
+    check(preg_grep('/file_put_contents\(.*worktable2\.xml/', $app->phpErrors()) !== array(), 'it failed for another reason');
     unlink("{$app->dir}/var/log/php-errors.log");
     same($before, worktable_leftovers($app), 'the half made one was left');
 
@@ -651,6 +652,8 @@ test('worktables api: a sheet being updated refuses a second update', function (
         array('DELETE', "worktables/1/columns/$column")) as $request) {
         worktable_api_send($admin, $request[0], $request[1], $request[2] ?? null, 409);
     }
+    check(str_contains(worktable_api_send($admin, 'POST', 'worktables/1/apply', null, 409)['message'], 'in corso'),
+        'not in the words of the application');
     foreach (array('delete', 'rebuild') as $operation) {
         $page = worktable_confirm($admin, "cf_worktable_admin.php?camila_custom=1&camila_worktable_op=$operation");
         check(str_contains($page->body, 'in corso'), "the classic $operation did not say the sheet is busy");

@@ -79,7 +79,8 @@ function cfWorktables(callable $operation): array {
     } catch (InvalidArgumentException $e) {
         return ['__status' => 400, 'message' => $e->getMessage()];
     } catch (DomainException $e) {
-        $details = $e instanceof CamilaWorktableConflict ? ['column' => $e->details['column'], 'invalidRows' => $e->details['invalidRows']] : [];
+        $details = $e instanceof \LinkingTechnologies\Worktable\Conflict && $e->reason === 'invalid_values'
+            ? ['column' => $e->details['column'], 'invalidRows' => $e->details['invalidRows']] : [];
         return ['__status' => 409, 'message' => $e->getMessage()] + $details;
     } catch (RuntimeException $e) {
         error_log('worktables API: ' . $e->getMessage());

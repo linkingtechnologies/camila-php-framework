@@ -2,7 +2,7 @@
 
 Metadata-driven tables: administrators define them at run time, and each one is a real database table.
 
-**Status: step 2 of 5 done**: types and names are here. The rest of the code lives in the Camila PHP Framework and moves
+**Status: step 3 of 5 done**: types, names, data tables and the lock are here. The rest of the code lives in the Camila PHP Framework and moves
 into this folder one step at a time, without copies. When the steps are done the folder becomes its own
 repository (`git subtree split --prefix=lib/worktable`) and the framework requires it with Composer.
 
@@ -55,6 +55,7 @@ The list of reserved words credits a Drupal page; it is a list of SQL keywords.
 | Folder of the lock files | `CAMILA_WORKTABLES_DIR` |
 | Folder for the temporary schema file | `CAMILA_TMP_DIR` |
 | Language of the names (accents are removed by language) | `CAMILA_LANG` |
+| Function that runs an ADOdb schema file | `create_table` (`camila/db/schema.inc.php`) |
 | Largest worktable id | 99, the number of classic pages |
 | Hooks: after apply, after delete | scripts, menu, titles, bookmarks |
 
@@ -70,8 +71,8 @@ Method names are those of `camila/datagrid/configurator.class.php`, unless anoth
 | Part | Methods |
 |---|---|
 | Types and names (done) | `schema_type`, `value_fits`, `get_field_name`, `check_fieldname`, the reserved words, default sizes, the types of `fieldTypes`; from `CamilaWorkTable`: `getSheetApiName`, `removeSpaces`, `remove_accents` and its helpers, `columnEntry`, `getUniqueSheetTitle`, `REMOVED_COLUMN` |
-| Tables | `physical_types`, `needs_new_table`, `add_columns`, `table_matches`, `row_blocks`, `drop_table`, `empty_to_null`, `check_values`, `check_types`, `stop_if_rows_left_in`, `one_update_at_a_time`, `get_xml_schema_tag`, `uses_sqlite_sql`, `execute`, `write`, `definition_rows`, the table part of `update_table`, `create_table` (`camila/db/schema.inc.php`) |
-| Definitions | `add_column`, `mark_changed`, `remove_column`, `addColumn`, `updateColumn`, `removeColumn`, `column_record`, `column_row`, `column_definition`, `check_column_name`, `check_column_label`, `check_separators`, `check_lookup`, `text_value`, `only_keys`, `worktable_label`, `live_columns`, `insert_worktable`, `worktableList`, `worktableDefinition`, `emptyWorktable` |
+| Tables (done) | `physical_types`, `needs_new_table`, `add_columns`, `table_matches`, `row_blocks`, `drop_table`, `empty_to_null`, `check_values`, `check_types`, `stop_if_rows_left_in`, `one_update_at_a_time`, `get_xml_schema_tag`, `uses_sqlite_sql`, `execute`, `write`, `definition_rows`, `live_columns`, the table part of `update_table` |
+| Definitions | `add_column`, `mark_changed`, `remove_column`, `addColumn`, `updateColumn`, `removeColumn`, `column_record`, `column_row`, `column_definition`, `check_column_name`, `check_column_label`, `check_separators`, `check_lookup`, `text_value`, `only_keys`, `worktable_label`, `insert_worktable`, `worktableList`, `worktableDefinition`, `emptyWorktable` |
 
 **Split**: the package does the data, the framework adds menu and pages.
 
@@ -107,6 +108,19 @@ Here now:
 - `Types`: the types, their database type, their default sizes, what a value of each can hold.
 - `Names`: the name in the API, the name of the column of the table, a free title for a worktable.
 - `Column`: what the API says of a column.
+- `Tables`: writes the data table of a worktable from its definition, one update at a time.
+- `Catalogue`: reads the columns of a definition; step 4 adds the rest.
+- `Database`, `Lock`: what the package does with the ADOdb connection, and the lock files.
+- `Conflict`, `StorageError`: see below.
+
+```php
+$database = new Database($adodb);
+$tables = new Tables($database, new Catalogue($database, $columnsTable), new Lock($lockFolder),
+    $dataTablePrefix, $temporaryFolder, $runSchemaFile);
+$tables->apply($id);                   // array('existed' => bool, 'failure' => string)
+```
+
+`configurator` calls it, then writes the scripts and the titles of the menu.
 
 A sketch of the rest; the signatures are settled by the step that moves the code.
 
@@ -137,7 +151,8 @@ The exceptions extend the ones thrown today, so the `catch` blocks of `cf_handle
 
 `Conflict` carries a reason (`busy`, `rows_left`, `invalid_values`, ...) and its details. The messages
 are English; the framework translates by reason, as it does today for `camila.worktable.busy` and
-`camila.worktable.rowsleft`. `CamilaWorktableConflict` stays as an alias until no caller names it.
+`camila.worktable.rowsleft`. `CamilaWorktableConflict` is gone: no caller was left, plugins included.
+`InvalidDefinition` comes with step 4.
 
 ## Steps
 
@@ -160,6 +175,8 @@ folder, loads `schema/` too.
   `Types::schemaType` without `float` and `html-textarea`. It was left alone: using the other one
   changes behaviour.
 - **ADOdb.** The framework pins a `dev-master` commit; the constraint of the package must accept it.
-  `camila/db/adodb-xmlschema03.inc.php` differs from the file of ADOdb: step 3 decides whether that copy
-  moves too or the changes are not needed.
+- **Schema files.** `create_table` and the modified copy of `camila/db/adodb-xmlschema03.inc.php` stay
+  in the framework, which creates its own tables with them; the package receives the function. In a
+  repository of its own the package needs one of its own to offer, and the copy (a fix for PHP 8.4,
+  ADOdb issue 1076) or an ADOdb that has it.
 - **Rows.** Step 5 is a different job: the records API is third-party code with changes inside.

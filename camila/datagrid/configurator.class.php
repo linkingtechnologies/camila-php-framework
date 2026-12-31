@@ -18,23 +18,15 @@
 require_once CAMILA_VENDOR_DIR . 'autoload.php';
 
 use \ForceUTF8\Encoding;
+use LinkingTechnologies\Worktable\Catalogue;
 use LinkingTechnologies\Worktable\Column;
+use LinkingTechnologies\Worktable\Conflict;
+use LinkingTechnologies\Worktable\Database;
+use LinkingTechnologies\Worktable\Lock;
 use LinkingTechnologies\Worktable\Names;
+use LinkingTechnologies\Worktable\Tables;
 use LinkingTechnologies\Worktable\Types;
 
-/* A change the data of a worktable does not allow; $details says where. */
-class CamilaWorktableConflict extends DomainException
-{
-    public $details;
-
-    function __construct(string $message, array $details)
-    {
-        parent::__construct($message);
-        $this->details = $details;
-    }
-}
-
-/* The classic page saved a column: the definition differs from what was applied. */
 function camila_configurator_db_onupdate_field($lform)
 {
     global $_CAMILA;
@@ -557,7 +549,7 @@ class configurator
     private function write_spreadsheet($id, array $sheet, string $lang): bool
     {
         $success = true;
-        $this->fields = self::SYSTEM_COLUMNS;
+        $this->fields = Tables::SYSTEM_COLUMNS;
         $names = array();
         foreach ($sheet['columns'] as $column) {
             $record = $column['record'];
@@ -618,11 +610,11 @@ class configurator
         // The table first: when it cannot be dropped, the definition stays. With it goes the copy
         // that a failed update may have left, which the next worktable with this id would trip on.
         foreach (array($table, 'temp_' . $table) as $name)
-            $this->drop_table($name);
-        $this->execute('delete from ' . CAMILA_APPLICATION_PREFIX . 'camila_bookmarks where base_url=' . $this->db->qstr($page));
+            $this->tables()->drop($name);
+        $this->database()->execute('delete from ' . CAMILA_APPLICATION_PREFIX . 'camila_bookmarks where base_url=' . $this->db->qstr($page));
         // removed columns too: the next worktable can get the same id
-        $this->execute('delete from ' . CAMILA_TABLE_WORKC . ' where wt_id=' . $this->db->qstr($id));
-        $this->execute('delete from ' . CAMILA_TABLE_WORKT . ' where id=' . $this->db->qstr($id));
+        $this->database()->execute('delete from ' . CAMILA_TABLE_WORKC . ' where wt_id=' . $this->db->qstr($id));
+        $this->database()->execute('delete from ' . CAMILA_TABLE_WORKT . ' where id=' . $this->db->qstr($id));
 
         // the page of the menu goes back to what the installation puts there
         $this->write(CAMILA_TABLE_PAGES, array('active' => 'no', 'visible' => 'no', 'parent' => '', 'level' => 5,
@@ -637,12 +629,6 @@ class configurator
                 throw new RuntimeException("$script was not deleted");
         }
         return true;
-    }
-
-    private function execute(string $sql)
-    {
-        if (!$this->db->Execute($sql))
-            throw new RuntimeException($this->db->ErrorMsg());
     }
 
     function configure_columns($id, $returl = '')
@@ -782,21 +768,26 @@ class configurator
     
     
     /* SQLite, and GrugletDB, which has its semantics: the table of a sheet is updated by copy. */
-    function uses_sqlite_sql()
+    // what follows the package, in lib/worktable, does with the database
+
+    private function database(): Database
     {
-        return in_array($this->db->databaseType, array('sqlite', 'sqlite3', 'grugletdb'));
+        return new Database($this->db);
     }
 
-    /* SQLite and GrugletDB only: stops with an error page when the table exists and has rows. */
-    function stop_if_rows_left_in($table)
+    private function catalogue(): Catalogue
     {
-        $result = $this->db->Execute("select count(*) as c from sqlite_master where type='table' and name=" . $this->db->qstr($table));
-        if ($result !== false && intval($result->fields['c']) > 0)
-            $result = $this->db->Execute('select count(*) as c from ' . $table);
-        if ($result === false)
-            throw new RuntimeException($this->db->ErrorMsg());
-        if (intval($result->fields['c']) > 0)
-            throw new DomainException($this->camila_get_translation('camila.worktable.rowsleft') . ' ' . $table);
+        return new Catalogue($this->database(), CAMILA_TABLE_WORKC);
+    }
+
+    private function tables(): Tables
+    {
+        $createTable = function (string $file, bool $drop): array {
+            require_once(CAMILA_DIR . 'db/schema.inc.php');
+            return create_table($file, '', $this->db, $drop);
+        };
+        return new Tables($this->database(), $this->catalogue(), new Lock(CAMILA_WORKTABLES_DIR), CAMILA_TABLE_WORKP,
+            CAMILA_TMP_DIR, $createTable);
     }
 
     // A caller that configures many sheets in a row sets it to false and calls
@@ -827,88 +818,6 @@ class configurator
     // what the schema library answered when the last apply() did not get the definition into the table
     private $schema_failure = '';
 
-    // Whether the table has every column of the definition, with its type.
-    private function table_matches($id): bool
-    {
-        $physical = $this->physical_types($id);
-        foreach ($this->live_columns($id) as $column) {
-            if (($physical[strtolower((string) $column['col_name'])] ?? null) !== Types::schemaType($column['type']))
-                return false;
-        }
-        return $physical !== array();
-    }
-
-    // GrugletDB stops a SELECT at 32 MiB, and keeps in memory everything a statement changes. Each
-    // statement that changes rows also costs in proportion to the table: deletions, which select
-    // nothing, take larger blocks.
-    private const ROW_BLOCK = 500;
-    private const DELETE_BLOCK = 2000;
-
-    /* Conditions that take the rows of $table a block at a time on GrugletDB, all at once on the
-       other databases. */
-    private function row_blocks(string $table, int $size = self::ROW_BLOCK): Generator
-    {
-        if ($this->db->databaseType !== 'grugletdb') {
-            yield '1=1';
-            return;
-        }
-        $done = null;
-        while (true) {
-            $after = $done === null ? '' : " where id>$done";
-            $last = $this->db->GetOne("select max(id) from (select id from $table$after order by id limit "
-                . $size . ') as block');
-            if ($last === false)
-                throw new RuntimeException($this->db->ErrorMsg());
-            if ((string) $last === '')
-                return;
-            $last = (int) $last;
-            yield ($done === null ? '' : "id>$done and ") . "id<=$last";
-            $done = $last;
-        }
-    }
-
-    private function drop_table(string $table)
-    {
-        // on GrugletDB the rows go first, so that the drop does not run out of memory
-        if ($this->db->databaseType === 'grugletdb'
-            && in_array(strtolower($table), array_map('strtolower', (array) $this->db->MetaTables('TABLES')), true)) {
-            set_time_limit(0);
-            foreach ($this->row_blocks($table, self::DELETE_BLOCK) as $block)
-                $this->execute("delete from $table where $block");
-        }
-        $this->execute('DROP TABLE IF EXISTS ' . $table);
-    }
-
-    // whether the table of a worktable has to be written again, on SQLite and GrugletDB
-    private function needs_new_table($id, array $physical): bool
-    {
-        if (array_diff(self::SYSTEM_COLUMNS, array_keys($physical)))
-            return true;
-        foreach ($this->live_columns($id) as $column) {
-            $current = $physical[strtolower((string) $column['col_name'])] ?? null;
-            if ($current !== null && $current !== Types::schemaType($column['type']))
-                return true;
-        }
-        return false;
-    }
-
-    /* Adds to the table the columns of the definition it does not have, the removed ones too, as
-       a new table would have them. */
-    private function add_columns($id, array $physical)
-    {
-        $dictionary = NewDataDictionary($this->db);
-        $columns = $this->definition_rows('select col_name, type from ' . CAMILA_TABLE_WORKC
-            . ' where wt_id=' . $this->db->qstr($id) . ' order by sequence');
-        foreach ($columns as $column) {
-            if (isset($physical[strtolower((string) $column['col_name'])]))
-                continue;
-            $type = Types::schemaType($column['type']);
-            $field = $column['col_name'] . ' ' . $type . ($type === 'C' ? '(' . Types::STRING_LENGTH . ')' : '');
-            foreach ($dictionary->AddColumnSQL(CAMILA_TABLE_WORKP . $id, $field) as $sql)
-                $this->execute($sql);
-        }
-    }
-
     /* Creates or updates the data table from the definition, keeping the rows unless $rebuild, and
        writes the scripts. Says whether the table was already there. Draws nothing. */
     public function apply($id, bool $rebuild = false): bool
@@ -916,31 +825,20 @@ class configurator
         return $this->one_update_at_a_time($id, fn() => $this->update_table($id, $rebuild));
     }
 
-    // the worktables this request is updating: one update may go through another
-    private static $updating = array();
-
-    /* Runs $update while no other request updates the worktable: two at once would take each
-       other's temporary copy of the rows. The second one is refused, it does not wait. */
+    /* Runs $update while no other request updates the worktable: the second one is refused, it
+       does not wait. What the package refuses is said in the language of the application. */
     public function one_update_at_a_time($id, callable $update)
     {
-        $id = (int) $id;
-        if (isset(self::$updating[$id]))
-            return $update();
-        // not in the temporary folder, which the classic pages empty; the system releases the
-        // lock of a request that dies
-        $lock = fopen(CAMILA_WORKTABLES_DIR . '/' . CAMILA_TABLE_WORKP . $id . '.lock', 'c');
-        if ($lock === false)
-            throw new RuntimeException('the lock file of the worktable cannot be opened');
-        if (!flock($lock, LOCK_EX | LOCK_NB)) {
-            fclose($lock);
-            throw new DomainException($this->camila_get_translation('camila.worktable.busy'));
-        }
-        self::$updating[$id] = true;
         try {
-            return $update();
-        } finally {
-            unset(self::$updating[$id]);
-            fclose($lock);
+            return $this->tables()->oneAtATime($id, $update);
+        } catch (Conflict $e) {
+            if ($e->reason === Conflict::BUSY)
+                $message = $this->camila_get_translation('camila.worktable.busy');
+            elseif ($e->reason === Conflict::ROWS_LEFT)
+                $message = $this->camila_get_translation('camila.worktable.rowsleft') . ' ' . $e->details['table'];
+            else
+                throw $e;
+            throw new Conflict($e->reason, $message, $e->details);
         }
     }
 
@@ -953,150 +851,9 @@ class configurator
         if ($resultTable === false)
             throw new RuntimeException($this->db->ErrorMsg());
 
-        // Removed columns count too: any applied column means the table already exists, with rows
-        // to keep, even when every column applied before has been removed.
-        $result = $this->db->Execute('select count(*) as c from ' . CAMILA_TABLE_WORKC . ' where (wt_id=' . $this->db->qstr($id) . ' and applied_to_database <> ' . $this->db->qstr('n') . ')');
-        if ($result === false)
-            throw new RuntimeException($this->db->ErrorMsg());
+        $applied = $this->tables()->apply($id, $rebuild);
+        $this->schema_failure = $applied['failure'];
 
-        $colsApplied = intval($result->fields['c']);
-        
-        // the types the table has now: a removed column keeps its own
-        $physical = $this->physical_types($id);
-        if ($colsApplied > 0 && !$rebuild)
-            $this->check_types($id, $physical);
-
-        require_once(CAMILA_DIR . 'db/schema.inc.php');
-
-        $schema = "<?xml version=\"1.0\"?>\n";
-        $schema .= "<schema version=\"0.3\">\n";
-        $schema .= "<table name=\"" . CAMILA_TABLE_WORKP . "$id\">\n";
-        $schema .= "<field name=\"id\" type=\"I\">\n";
-		$schema .= "<KEY/>\n";
-        $schema .= "</field>\n";		
-		$schema .= "<field name=\"uuid\" type=\"C\" size=\"36\" />\n";
-        $schema .= "<field name=\"created\" type=\"T\"/>\n";
-        $schema .= "<field name=\"created_by\" type=\"C\" size=\"50\"/>\n";
-        $schema .= "<field name=\"created_by_name\" type=\"C\" size=\"50\"/>\n";
-        $schema .= "<field name=\"created_by_surname\" type=\"C\" size=\"50\"/>\n";
-        $schema .= "<field name=\"created_src\" type=\"C\" size=\"30\"/>\n";
-        $schema .= "<field name=\"last_upd\" type=\"T\"/>\n";
-        $schema .= "<field name=\"last_upd_by\" type=\"C\" size=\"50\"/>\n";
-        $schema .= "<field name=\"last_upd_by_name\" type=\"C\" size=\"50\"/>\n";
-        $schema .= "<field name=\"last_upd_by_surname\" type=\"C\" size=\"50\"/>\n";
-        $schema .= "<field name=\"last_upd_src\" type=\"C\" size=\"30\"/>\n";
-        $schema .= "<field name=\"grp\" type=\"C\" size=\"20\"/>\n";
-        $schema .= "<field name=\"mod_num\" type=\"I\"/>\n";
-        $schema .= "<field name=\"is_deleted\" type=\"C\" size=\"1\"/>\n";
-        $schema .= "<field name=\"cf_bool_is_selected\" type=\"C\" size=\"1\"><DEFAULT value=\"n\"/>
-</field>\n";
-        $schema .= "<field name=\"cf_bool_is_special\" type=\"C\" size=\"1\"><DEFAULT value=\"n\"/>
-</field>\n";
-        
-        //if ($this->db->databaseType == 'sqlite' || $rebuild)
-        $result = $this->db->Execute('select * from ' . CAMILA_TABLE_WORKC . ' where wt_id=' . $this->db->qstr($id) . ' order by sequence');
-        //else
-        //    $result = $this->db->Execute('select * from ' . CAMILA_TABLE_WORKC . ' where wt_id='.$this->db->qstr($id) . ' and applied_to_database = ' . $this->db->qstr('n') . ' order by sequence');
-        
-        if ($result === false)
-            throw new RuntimeException($this->db->ErrorMsg());
-        
-        while (!$result->EOF) {
-            $column = $result->fields;
-            $type = $physical[strtolower((string) $column['col_name'])] ?? null;
-            if ($column['is_deleted'] === 'y' && $type !== null)
-                $column['type'] = array('I' => 'integer', 'F' => 'float', 'D' => 'date', 'T' => 'datetime',
-                    'X' => 'textarea', 'C' => 'string')[$type];
-            $schema .= $this->get_xml_schema_tag($column);
-            $result->MoveNext();
-        }
-        
-		$schema .= "<index name=\"".CAMILA_TABLE_WORKP.$id."_uuid\"><col>uuid</col></index>";
-        $schema .= "</table>\n";
-        $schema .= "</schema>\n";
-		
-		//echo $schema;
-        
-        $table = CAMILA_TABLE_WORKP . $id;
-        $temp = 'temp_' . $table;
-        $keep = !$rebuild && $colsApplied > 0;
-
-        // SQLite and GrugletDB cannot change the type of a column. Only then, or to give a table
-        // a column of the system it lacks, is it written again: otherwise the new columns are
-        // added to it, and its rows stay where they are.
-        $add = $copy = false;
-        if ($keep && $this->uses_sqlite_sql()) {
-            // A temporary table that still has rows is left by an update that failed,
-            // and may be the only copy of the rows of the sheet: it is not dropped.
-            $this->stop_if_rows_left_in($temp);
-            $copy = $this->needs_new_table($id, $physical);
-            $add = !$copy;
-        }
-
-        $filename = CAMILA_TMP_DIR . '/' . $table . '.xml';
-        if ($add) {
-            $this->add_columns($id, $physical);
-            $result = array('result' => 0, 'sql' => '', 'statements' => '');
-        } else {
-            $f = fopen($filename, 'w');
-            fwrite($f, $schema);
-            fclose($f);
-
-            // on the other databases the table is altered: nothing is kept aside
-            if ($keep && !$this->uses_sqlite_sql())
-                $this->empty_to_null($id, $physical);
-
-            if ($copy) {
-                // stopped halfway, the rows would be left in the temporary table
-                set_time_limit(0);
-                $this->empty_to_null($id, $physical);
-                $this->execute('DROP TABLE IF EXISTS ' . $temp);
-                if ($this->db->databaseType === 'grugletdb') {
-                    // a large table cannot be copied in one statement: it is renamed, which
-                    // copies nothing, and its index goes with it
-                    $this->execute("alter table $table rename to $temp");
-                    $this->execute("DROP INDEX IF EXISTS {$table}_uuid");
-                } else
-                    $this->execute("create table $temp as select * from $table");
-            } elseif ($rebuild && $this->db->databaseType === 'grugletdb')
-                $this->drop_table($table);
-
-            $result = create_table($filename, '', $this->db, ($keep && !$this->uses_sqlite_sql()) ? false : true);
-            unlink($filename);
-        }
-        
-        // The library says "failed" for an index that is there already too, when it alters a table:
-        // then the table itself says whether the definition got there.
-        $this->schema_failure = '';
-        if ($result['result'] == 2 || $this->table_matches($id)) {
-            $record                        = Array();
-            $record['applied_to_database'] = 'y';
-            $updateSQL                     = $this->db->AutoExecute(CAMILA_TABLE_WORKC, $record, 'UPDATE', 'wt_id=' . $this->db->qstr($id));
-            if (!$updateSQL)
-                throw new RuntimeException($this->db->ErrorMsg());
-        } else
-            $this->schema_failure = $filename . ' - KO - ' . $result['sql'] . ' - ' . $result['statements'];
-        
-        
-        if ($copy) {
-            $sql    = 'pragma table_info (temp_' . CAMILA_TABLE_WORKP . $id . ')';
-            $result = $this->db->Execute($sql);
-            if ($result === false)
-                throw new RuntimeException($this->db->ErrorMsg());
-            $cols = '';
-            while (!$result->EOF) {
-                $cols .= ',' . $result->fields['name'];
-                $result->MoveNext();
-            }
-            
-            $cols = substr($cols, 1);
-            
-            foreach ($this->row_blocks($temp) as $block)
-                $this->execute("insert into $table($cols) select $cols from $temp where $block");
-            $this->drop_table($temp);
-        }
-        //}
-        
         $success3 = $this->create_script_from_template($id);
         
         // The scripts of the others too, since they may look this one up. Not of one never applied,
@@ -1126,7 +883,7 @@ class configurator
         }
         
         $this->db->SetFetchMode($currMode);
-        return $colsApplied > 0;
+        return $applied['existed'];
     }
 
     function configure_table($id, $rebuild = false, $returl = '')
@@ -1161,12 +918,11 @@ class configurator
         $colsApplied = 0;
         try {
             $colsApplied = $this->apply($id, $rebuild) ? 1 : 0;
-        } catch (CamilaWorktableConflict $e) {
-            camila_error_page($this->camila_get_translation('camila.worktable.invalidvalues') . ' '
-                . $e->details['label'] . ' (' . $e->details['invalidRows'] . ')');
-            return;
         } catch (DomainException $e) {
-            camila_error_page($e->getMessage());
+            camila_error_page($e instanceof Conflict && $e->reason === Conflict::INVALID_VALUES
+                ? $this->camila_get_translation('camila.worktable.invalidvalues') . ' '
+                    . $e->details['label'] . ' (' . $e->details['invalidRows'] . ')'
+                : $e->getMessage());
             return;
         } catch (RuntimeException $e) {
             camila_error_page($this->camila_get_translation('camila.sqlerror') . ' ' . $e->getMessage());
@@ -1715,21 +1471,6 @@ class configurator
     
     
     /* The type of the database column of a field type, as the XML schema writes it. */
-    function get_xml_schema_tag($rs)
-    {
-        
-        $tag = "<field name=\"" . $rs['col_name'] . "\"";
-        
-        $type = Types::schemaType($rs['type']);
-        $tag .= " type=\"$type\"" . ($type == 'C' ? " size=\"" . Types::STRING_LENGTH . "\"" : '') . '>';
-        
-        $tag .= "</field>\n";
-        
-        return $tag;
-        
-    }
-    
-    
     function get_form_element($rs,$table,$forceReadonly, $t, &$hierarchy_script)
     {
         //new form_static_listbox($form2, 'sheet', camila_get_translation('camila.worktable.xls.sheetnum'), $sheet_list);
@@ -1940,16 +1681,11 @@ class configurator
     }
     
     
-    // The columns every data table has, whatever its definition.
-    private const SYSTEM_COLUMNS = array('id', 'uuid', 'created', 'created_by', 'created_by_name', 'created_by_surname',
-        'created_src', 'last_upd', 'last_upd_by', 'last_upd_by_name', 'last_upd_by_surname', 'last_upd_src', 'grp',
-        'mod_num', 'is_deleted', 'cf_bool_is_selected', 'cf_bool_is_special');
-
     /* Adds a column to a definition, with the properties in $properties by their database names.
        It gets to the table when the definition is applied. Returns its id. */
     public function add_column($id, array $properties): int
     {
-        $this->fields = self::SYSTEM_COLUMNS;
+        $this->fields = Tables::SYSTEM_COLUMNS;
         $sequence = 1;
         foreach ($this->definition_rows('select col_name, sequence from ' . CAMILA_TABLE_WORKC . ' where wt_id=' . $this->db->qstr($id)) as $row) {
             $this->fields[] = $row['col_name'];
@@ -1988,80 +1724,6 @@ class configurator
     {
         $this->write(CAMILA_TABLE_WORKC, array('is_deleted' => 'y'), 'UPDATE', 'id=' . $this->db->qstr($columnId));
         $this->mark_changed($columnId);
-    }
-
-    /* The column of the data table => the schema type it has now. Empty without a table. */
-    private function physical_types($id): array
-    {
-        $table = CAMILA_TABLE_WORKP . $id;
-        if (!in_array(strtolower($table), array_map('strtolower', (array) $this->db->MetaTables('TABLES')), true))
-            return array();
-        $types = array();
-        foreach ((array) $this->db->MetaColumns($table) as $column) {
-            $type = strtoupper($column->type);
-            if (str_contains($type, 'INT'))
-                $family = 'I';
-            elseif (preg_match('/DOUBLE|FLOAT|REAL|DEC|NUM/', $type))
-                $family = 'F';
-            elseif (preg_match('/DATETIME|TIMESTAMP/', $type))
-                $family = 'T';
-            elseif (str_contains($type, 'DATE'))
-                $family = 'D';
-            elseif (preg_match('/TEXT|CLOB/', $type))
-                $family = 'X';
-            else
-                $family = 'C';
-            $types[strtolower($column->name)] = $family;
-        }
-        return $types;
-    }
-
-    /* Stops when a value of $column, a row of the definition, cannot become the type $type. */
-    private function check_values($id, array $column, array $physical, string $type)
-    {
-        $name = (string) $column['col_name'];
-        $current = $physical[strtolower($name)] ?? null;
-        $target = Types::schemaType($type);
-        if ($current === null || $current === $target)
-            return;
-        $invalid = 0;
-        foreach ($this->row_blocks(CAMILA_TABLE_WORKP . $id) as $block) {
-            $old = $this->db->SetFetchMode(ADODB_FETCH_ASSOC);
-            $result = $this->db->Execute('select ' . $name . ' as v from ' . CAMILA_TABLE_WORKP . $id . ' where ' . $block);
-            $this->db->SetFetchMode($old);
-            if ($result === false)
-                throw new RuntimeException($this->db->ErrorMsg());
-            while (!$result->EOF) {
-                if (!Types::fits($result->fields['v'], $target))
-                    $invalid++;
-                $result->MoveNext();
-            }
-        }
-        if ($invalid)
-            throw new CamilaWorktableConflict("$invalid rows have values that cannot be converted",
-                array('column' => (int) $column['id'], 'label' => (string) $column['name'], 'invalidRows' => $invalid));
-    }
-
-    private function check_types($id, array $physical)
-    {
-        foreach ($this->live_columns($id) as $column)
-            $this->check_values($id, $column, $physical, (string) $column['type']);
-    }
-
-    /* An empty text becomes NULL in the columns that stop being text. */
-    private function empty_to_null($id, array $physical)
-    {
-        foreach ($this->live_columns($id) as $column) {
-            $name = (string) $column['col_name'];
-            $current = $physical[strtolower($name)] ?? null;
-            $target = Types::schemaType($column['type']);
-            if ($current === null || $current === $target || $target === 'C' || $target === 'X')
-                continue;
-            if (!$this->uses_sqlite_sql() && $current !== 'C' && $current !== 'X')
-                continue;
-            foreach ($this->row_blocks(CAMILA_TABLE_WORKP . $id) as $block)
-                $this->execute('update ' . CAMILA_TABLE_WORKP . $id . " set $name=NULL where $name='' and $block");
-        }
     }
 
     /* The properties of a column as the API names them => the columns of the definition. */
@@ -2145,7 +1807,7 @@ class configurator
         $name = $names->getSheetApiName($label);
         if ($name === '')
             throw new InvalidArgumentException('label gives no name to the API');
-        if (in_array($name, self::SYSTEM_COLUMNS, true))
+        if (in_array($name, Tables::SYSTEM_COLUMNS, true))
             throw new DomainException('label is the name of a system column');
         if (in_array($name, $taken, true))
             throw new DomainException('another column has this name');
@@ -2209,7 +1871,10 @@ class configurator
             $this->check_lookup($record['type'] ?? $column['type'], $record['field_options'] ?? (string) $column['field_options']);
         // apply checks again: rows can be written in between
         if (isset($record['type']) && $column['applied_to_database'] !== 'n')
-            $this->check_values($id, $column, $this->physical_types($id), $record['type']);
+        {
+            $tables = $this->tables();
+            $tables->checkValues($id, $column, $tables->physicalTypes($id), $record['type']);
+        }
 
         $names = new CamilaWorkTable();
         $before = $names->getSheetApiName($column['name']);
@@ -2260,8 +1925,7 @@ class configurator
 
     private function write($table, array $record, string $mode, string $where)
     {
-        if (!$this->db->AutoExecute($table, $record, $mode, $where))
-            throw new RuntimeException($this->db->ErrorMsg());
+        $this->database()->write($table, $record, $mode, $where);
     }
 
     /* The menu page of the category called $name, or '' when there is none. */
@@ -2636,18 +2300,12 @@ class configurator
 
     private function definition_rows(string $sql): array
     {
-        $old = $this->db->SetFetchMode(ADODB_FETCH_ASSOC);
-        $rows = $this->db->GetAll($sql);
-        $this->db->SetFetchMode($old);
-        if ($rows === false)
-            throw new RuntimeException($this->db->ErrorMsg());
-        return $rows;
+        return $this->database()->rows($sql);
     }
 
     private function live_columns($id): array
     {
-        return $this->definition_rows('select * from ' . CAMILA_TABLE_WORKC . ' where wt_id=' . $this->db->qstr($id)
-            . ' and is_deleted<>' . $this->db->qstr('y') . ' order by sequence, id');
+        return $this->catalogue()->liveColumns($id);
     }
 
     /* The worktables, those never applied included; only one with $id. */
