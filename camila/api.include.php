@@ -10908,7 +10908,7 @@ function camila_worktable_column_config(?string $tablename = null): array
 
     while (!$res->EOF) {
         $f = $res->fields;
-        $entry = CamilaWorkTable::columnEntry($f);
+        $entry = \LinkingTechnologies\Worktable\Column::entry($f);
 
         $cache[$key][(string) $f['tablename']][(string) $f['col_name']] = $entry;
         $cache[$key][(string) $f['tablename']]['__table__'] = ['label' => (string) $f['short_title']];

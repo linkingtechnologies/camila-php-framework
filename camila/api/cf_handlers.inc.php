@@ -240,7 +240,7 @@ return [
         $sheets = $camilaWT->getWorktableSheets();
         $worktableId = null;
         while ($sheets && !$sheets->EOF) {
-            $mapped = $camilaWT->removeSpaces(strtolower($camilaWT->remove_accents($sheets->fields['short_title'], $lang)));
+            $mapped = $camilaWT->getSheetApiName($sheets->fields['short_title'], $lang);
             if ($mapped === $apiName) {
                 $worktableId = $sheets->fields['id'];
                 break;

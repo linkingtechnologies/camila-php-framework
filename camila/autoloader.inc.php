@@ -96,6 +96,16 @@ function camila_autoloader($class) {
 
 spl_autoload_register('camila_autoloader');
 
+// linkingtechnologies/worktable, here until it has a repository of its own
+spl_autoload_register(function ($class) {
+	$prefix = 'LinkingTechnologies\\Worktable\\';
+	if (str_starts_with($class, $prefix)) {
+		$file = __DIR__ . '/../lib/worktable/src/' . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
+		if (is_file($file))
+			require $file;
+	}
+});
+
 if (defined('CAMILA_VENDOR_DIR')) {
     require_once CAMILA_VENDOR_DIR . 'autoload.php';
 } else {

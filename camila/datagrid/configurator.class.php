@@ -18,6 +18,9 @@
 require_once CAMILA_VENDOR_DIR . 'autoload.php';
 
 use \ForceUTF8\Encoding;
+use LinkingTechnologies\Worktable\Column;
+use LinkingTechnologies\Worktable\Names;
+use LinkingTechnologies\Worktable\Types;
 
 /* A change the data of a worktable does not allow; $details says where. */
 class CamilaWorktableConflict extends DomainException
@@ -199,9 +202,6 @@ class configurator
 {
     var $i18n = null;
     
-    var $default_maxlength = Array('integer' => 5, 'string' => 255, 'date' => '10', 'hyperlink' => 250);
-    var $default_size = Array('integer' => 5, 'string' => 30, 'date' => 10, 'hyperlink' => 30, 'phonenumber' => 30, 'autoincrement' => 5, 'formula' => 1, 'query' => 1);
-    var $column_size = Array('C' => 250);
     
     var $fields = Array();
     var $requires = Array();
@@ -209,10 +209,7 @@ class configurator
     var $interactive = true;
     var $db;
     var $menuitems_script;
-    
-    //thanks to http://drupal.org/node/141051
-    var $sql_reserved_words = Array('A', 'ABORT', 'ABS', 'ABSOLUTE', 'ACCESS', 'ACTION', 'ADA', 'ADD', 'ADMIN', 'AFTER', 'AGGREGATE', 'ALIAS', 'ALL', 'ALLOCATE', 'ALSO', 'ALTER', 'ALWAYS', 'ANALYSE', 'ANALYZE', 'AND', 'ANY', 'ARE', 'ARRAY', 'AS', 'ASC', 'ASENSITIVE', 'ASSERTION', 'ASSIGNMENT', 'ASYMMETRIC', 'AT', 'ATOMIC', 'ATTRIBUTE', 'ATTRIBUTES', 'AUDIT', 'AUTHORIZATION', 'AUTO_INCREMENT', 'AVG', 'AVG_ROW_LENGTH', 'BACKUP', 'BACKWARD', 'BEFORE', 'BEGIN', 'BERNOULLI', 'BETWEEN', 'BIGINT', 'BINARY', 'BIT', 'BIT_LENGTH', 'BITVAR', 'BLOB', 'BOOL', 'BOOLEAN', 'BOTH', 'BREADTH', 'BREAK', 'BROWSE', 'BULK', 'BY', 'C', 'CACHE', 'CALL', 'CALLED', 'CARDINALITY', 'CASCADE', 'CASCADED', 'CASE', 'CAST', 'CATALOG', 'CATALOG_NAME', 'CEIL', 'CEILING', 'CHAIN', 'CHANGE', 'CHAR', 'CHAR_LENGTH', 'CHARACTER', 'CHARACTER_LENGTH', 'CHARACTER_SET_CATALOG', 'CHARACTER_SET_NAME', 'CHARACTER_SET_SCHEMA', 'CHARACTERISTICS', 'CHARACTERS', 'CHECK', 'CHECKED', 'CHECKPOINT', 'CHECKSUM', 'CLASS', 'CLASS_ORIGIN', 'CLOB', 'CLOSE', 'CLUSTER', 'CLUSTERED', 'COALESCE', 'COBOL', 'COLLATE', 'COLLATION', 'COLLATION_CATALOG', 'COLLATION_NAME', 'COLLATION_SCHEMA', 'COLLECT', 'COLUMN', 'COLUMN_NAME', 'COLUMNS', 'COMMAND_FUNCTION', 'COMMAND_FUNCTION_CODE', 'COMMENT', 'COMMIT', 'COMMITTED', 'COMPLETION', 'COMPRESS', 'COMPUTE', 'CONDITION', 'CONDITION_NUMBER', 'CONNECT', 'CONNECTION', 'CONNECTION_NAME', 'CONSTRAINT', 'CONSTRAINT_CATALOG', 'CONSTRAINT_NAME', 'CONSTRAINT_SCHEMA', 'CONSTRAINTS', 'CONSTRUCTOR', 'CONTAINS', 'CONTAINSTABLE', 'CONTINUE', 'CONVERSION', 'CONVERT', 'COPY', 'CORR', 'CORRESPONDING', 'COUNT', 'COVAR_POP', 'COVAR_SAMP', 'CREATE', 'CREATEDB', 'CREATEROLE', 'CREATEUSER', 'CROSS', 'CSV', 'CUBE', 'CUME_DIST', 'CURRENT', 'CURRENT_DATE', 'CURRENT_DEFAULT_TRANSFORM_GROUP', 'CURRENT_PATH', 'CURRENT_ROLE', 'CURRENT_TIME', 'CURRENT_TIMESTAMP', 'CURRENT_TRANSFORM_GROUP_FOR_TYPE', 'CURRENT_USER', 'CURSOR', 'CURSOR_NAME', 'CYCLE', 'DATA', 'DATABASE', 'DATABASES', 'DATE', 'DATETIME', 'DATETIME_INTERVAL_CODE', 'DATETIME_INTERVAL_PRECISION', 'DAY', 'DAY_HOUR', 'DAY_MICROSECOND', 'DAY_MINUTE', 'DAY_SECOND', 'DAYOFMONTH', 'DAYOFWEEK', 'DAYOFYEAR', 'DBCC', 'DEALLOCATE', 'DEC', 'DECIMAL', 'DECLARE', 'DEFAULT', 'DEFAULTS', 'DEFERRABLE', 'DEFERRED', 'DEFINED', 'DEFINER', 'DEGREE', 'DELAY_KEY_WRITE', 'DELAYED', 'DELETE', 'DELIMITER', 'DELIMITERS', 'DENSE_RANK', 'DENY', 'DEPTH', 'DEREF', 'DERIVED', 'DESC', 'DESCRIBE', 'DESCRIPTOR', 'DESTROY', 'DESTRUCTOR', 'DETERMINISTIC', 'DIAGNOSTICS', 'DICTIONARY', 'DISABLE', 'DISCONNECT', 'DISK', 'DISPATCH', 'DISTINCT', 'DISTINCTROW', 'DISTRIBUTED', 'DIV', 'DO', 'DOMAIN', 'DOUBLE', 'DROP', 'DUAL', 'DUMMY', 'DUMP', 'DYNAMIC', 'DYNAMIC_FUNCTION', 'DYNAMIC_FUNCTION_CODE', 'EACH', 'ELEMENT', 'ELSE', 'ELSEIF', 'ENABLE', 'ENCLOSED', 'ENCODING', 'ENCRYPTED', 'END', 'END-EXEC', 'ENUM', 'EQUALS', 'ERRLVL', 'ESCAPE', 'ESCAPED', 'EVERY', 'EXCEPT', 'EXCEPTION', 'EXCLUDE', 'EXCLUDING', 'EXCLUSIVE', 'EXEC', 'EXECUTE', 'EXISTING', 'EXISTS', 'EXIT', 'EXP', 'EXPLAIN', 'EXTERNAL', 'EXTRACT', 'FALSE', 'FETCH', 'FIELDS', 'FILE', 'FILLFACTOR', 'FILTER', 'FINAL', 'FIRST', 'FLOAT', 'FLOAT4', 'FLOAT8', 'FLOOR', 'FLUSH', 'FOLLOWING', 'FOR', 'FORCE', 'FOREIGN', 'FORTRAN', 'FORWARD', 'FOUND', 'FREE', 'FREETEXT', 'FREETEXTTABLE', 'FREEZE', 'FROM', 'FULL', 'FULLTEXT', 'FUNCTION', 'FUSION', 'G', 'GENERAL', 'GENERATED', 'GET', 'GLOBAL', 'GO', 'GOTO', 'GRANT', 'GRANTED', 'GRANTS', 'GREATEST', 'GROUP', 'GROUPING', 'HANDLER', 'HAVING', 'HEADER', 'HEAP', 'HIERARCHY', 'HIGH_PRIORITY', 'HOLD', 'HOLDLOCK', 'HOST', 'HOSTS', 'HOUR', 'HOUR_MICROSECOND', 'HOUR_MINUTE', 'HOUR_SECOND', 'IDENTIFIED', 'IDENTITY', 'IDENTITY_INSERT', 'IDENTITYCOL', 'IF', 'IGNORE', 'ILIKE', 'IMMEDIATE', 'IMMUTABLE', 'IMPLEMENTATION', 'IMPLICIT', 'IN', 'INCLUDE', 'INCLUDING', 'INCREMENT', 'INDEX', 'INDICATOR', 'INFILE', 'INFIX', 'INHERIT', 'INHERITS', 'INITIAL', 'INITIALIZE', 'INITIALLY', 'INNER', 'INOUT', 'INPUT', 'INSENSITIVE', 'INSERT', 'INSERT_ID', 'INSTANCE', 'INSTANTIABLE', 'INSTEAD', 'INT', 'INT1', 'INT2', 'INT3', 'INT4', 'INT8', 'INTEGER', 'INTERSECT', 'INTERSECTION', 'INTERVAL', 'INTO', 'INVOKER', 'IS', 'ISAM', 'ISNULL', 'ISOLATION', 'ITERATE', 'JOIN', 'K', 'KEY', 'KEY_MEMBER', 'KEY_TYPE', 'KEYS', 'KILL', 'LANCOMPILER', 'LANGUAGE', 'LARGE', 'LAST', 'LAST_INSERT_ID', 'LATERAL', 'LEADING', 'LEAST', 'LEAVE', 'LEFT', 'LENGTH', 'LESS', 'LEVEL', 'LIKE', 'LIMIT', 'LINENO', 'LINES', 'LISTEN', 'LN', 'LOAD', 'LOCAL', 'LOCALTIME', 'LOCALTIMESTAMP', 'LOCATION', 'LOCATOR', 'LOCK', 'LOGIN', 'LOGS', 'LONG', 'LONGBLOB', 'LONGTEXT', 'LOOP', 'LOW_PRIORITY', 'LOWER', 'M', 'MAP', 'MATCH', 'MATCHED', 'MAX', 'MAX_ROWS', 'MAXEXTENTS', 'MAXVALUE', 'MEDIUMBLOB', 'MEDIUMINT', 'MEDIUMTEXT', 'MEMBER', 'MERGE', 'MESSAGE_LENGTH', 'MESSAGE_OCTET_LENGTH', 'MESSAGE_TEXT', 'METHOD', 'MIDDLEINT', 'MIN', 'MIN_ROWS', 'MINUS', 'MINUTE', 'MINUTE_MICROSECOND', 'MINUTE_SECOND', 'MINVALUE', 'MLSLABEL', 'MOD', 'MODE', 'MODIFIES', 'MODIFY', 'MODULE', 'MONTH', 'MONTHNAME', 'MORE', 'MOVE', 'MULTISET', 'MUMPS', 'MYISAM', 'NAME', 'NAMES', 'NATIONAL', 'NATURAL', 'NCHAR', 'NCLOB', 'NESTING', 'NEW', 'NEXT', 'NO', 'NO_WRITE_TO_BINLOG', 'NOAUDIT', 'NOCHECK', 'NOCOMPRESS', 'NOCREATEDB', 'NOCREATEROLE', 'NOCREATEUSER', 'NOINHERIT', 'NOLOGIN', 'NONCLUSTERED', 'NONE', 'NORMALIZE', 'NORMALIZED', 'NOSUPERUSER', 'NOT', 'NOTHING', 'NOTIFY', 'NOTNULL', 'NOWAIT', 'NULL', 'NULLABLE', 'NULLIF', 'NULLS', 'NUMBER', 'NUMERIC', 'OBJECT', 'OCTET_LENGTH', 'OCTETS', 'OF', 'OFF', 'OFFLINE', 'OFFSET', 'OFFSETS', 'OIDS', 'OLD', 'ON', 'ONLINE', 'ONLY', 'OPEN', 'OPENDATASOURCE', 'OPENQUERY', 'OPENROWSET', 'OPENXML', 'OPERATION', 'OPERATOR', 'OPTIMIZE', 'OPTION', 'OPTIONALLY', 'OPTIONS', 'OR', 'ORDER', 'ORDERING', 'ORDINALITY', 'OTHERS', 'OUT', 'OUTER', 'OUTFILE', 'OUTPUT', 'OVER', 'OVERLAPS', 'OVERLAY', 'OVERRIDING', 'OWNER', 'PACK_KEYS', 'PAD', 'PARAMETER', 'PARAMETER_MODE', 'PARAMETER_NAME', 'PARAMETER_ORDINAL_POSITION', 'PARAMETER_SPECIFIC_CATALOG', 'PARAMETER_SPECIFIC_NAME', 'PARAMETER_SPECIFIC_SCHEMA', 'PARAMETERS', 'PARTIAL', 'PARTITION', 'PASCAL', 'PASSWORD', 'PATH', 'PCTFREE', 'PERCENT', 'PERCENT_RANK', 'PERCENTILE_CONT', 'PERCENTILE_DISC', 'PLACING', 'PLAN', 'PLI', 'POSITION', 'POSTFIX', 'POWER', 'PRECEDING', 'PRECISION', 'PREFIX', 'PREORDER', 'PREPARE', 'PREPARED', 'PRESERVE', 'PRIMARY', 'PRINT', 'PRIOR', 'PRIVILEGES', 'PROC', 'PROCEDURAL', 'PROCEDURE', 'PROCESS', 'PROCESSLIST', 'PUBLIC', 'PURGE', 'QUOTE', 'RAID0', 'RAISERROR', 'RANGE', 'RANK', 'RAW', 'READ', 'READS', 'READTEXT', 'REAL', 'RECHECK', 'RECONFIGURE', 'RECURSIVE', 'REF', 'REFERENCES', 'REFERENCING', 'REGEXP', 'REGR_AVGX', 'REGR_AVGY', 'REGR_COUNT', 'REGR_INTERCEPT', 'REGR_R2', 'REGR_SLOPE', 'REGR_SXX', 'REGR_SXY', 'REGR_SYY', 'REINDEX', 'RELATIVE', 'RELEASE', 'RELOAD', 'RENAME', 'REPEAT', 'REPEATABLE', 'REPLACE', 'REPLICATION', 'REQUIRE', 'RESET', 'RESIGNAL', 'RESOURCE', 'RESTART', 'RESTORE', 'RESTRICT', 'RESULT', 'RETURN', 'RETURNED_CARDINALITY', 'RETURNED_LENGTH', 'RETURNED_OCTET_LENGTH', 'RETURNED_SQLSTATE', 'RETURNS', 'REVOKE', 'RIGHT', 'RLIKE', 'ROLE', 'ROLLBACK', 'ROLLUP', 'ROUTINE', 'ROUTINE_CATALOG', 'ROUTINE_NAME', 'ROUTINE_SCHEMA', 'ROW', 'ROW_COUNT', 'ROW_NUMBER', 'ROWCOUNT', 'ROWGUIDCOL', 'ROWID', 'ROWNUM', 'ROWS', 'RULE', 'SAVE', 'SAVEPOINT', 'SCALE', 'SCHEMA', 'SCHEMA_NAME', 'SCHEMAS', 'SCOPE', 'SCOPE_CATALOG', 'SCOPE_NAME', 'SCOPE_SCHEMA', 'SCROLL', 'SEARCH', 'SECOND', 'SECOND_MICROSECOND', 'SECTION', 'SECURITY', 'SELECT', 'SELF', 'SENSITIVE', 'SEPARATOR', 'SEQUENCE', 'SERIALIZABLE', 'SERVER_NAME', 'SESSION', 'SESSION_USER', 'SET', 'SETOF', 'SETS', 'SETUSER', 'SHARE', 'SHOW', 'SHUTDOWN', 'SIGNAL', 'SIMILAR', 'SIMPLE', 'SIZE', 'SMALLINT', 'SOME', 'SONAME', 'SOURCE', 'SPACE', 'SPATIAL', 'SPECIFIC', 'SPECIFIC_NAME', 'SPECIFICTYPE', 'SQL', 'SQL_BIG_RESULT', 'SQL_BIG_SELECTS', 'SQL_BIG_TABLES', 'SQL_CALC_FOUND_ROWS', 'SQL_LOG_OFF', 'SQL_LOG_UPDATE', 'SQL_LOW_PRIORITY_UPDATES', 'SQL_SELECT_LIMIT', 'SQL_SMALL_RESULT', 'SQL_WARNINGS', 'SQLCA', 'SQLCODE', 'SQLERROR', 'SQLEXCEPTION', 'SQLSTATE', 'SQLWARNING', 'SQRT', 'SSL', 'STABLE', 'START', 'STARTING', 'STATE', 'STATEMENT', 'STATIC', 'STATISTICS', 'STATUS', 'STDDEV_POP', 'STDDEV_SAMP', 'STDIN', 'STDOUT', 'STORAGE', 'STRAIGHT_JOIN', 'STRICT', 'STRING', 'STRUCTURE', 'STYLE', 'SUBCLASS_ORIGIN', 'SUBLIST', 'SUBMULTISET', 'SUBSTRING', 'SUCCESSFUL', 'SUM', 'SUPERUSER', 'SYMMETRIC', 'SYNONYM', 'SYSDATE', 'SYSID', 'SYSTEM', 'SYSTEM_USER', 'TABLE', 'TABLE_NAME', 'TABLES', 'TABLESAMPLE', 'TABLESPACE', 'TEMP', 'TEMPLATE', 'TEMPORARY', 'TERMINATE', 'TERMINATED', 'TEXT', 'TEXTSIZE', 'THAN', 'THEN', 'TIES', 'TIME', 'TIMESTAMP', 'TIMEZONE_HOUR', 'TIMEZONE_MINUTE', 'TINYBLOB', 'TINYINT', 'TINYTEXT', 'TO', 'TOAST', 'TOP', 'TOP_LEVEL_COUNT', 'TRAILING', 'TRAN', 'TRANSACTION', 'TRANSACTION_ACTIVE', 'TRANSACTIONS_COMMITTED', 'TRANSACTIONS_ROLLED_BACK', 'TRANSFORM', 'TRANSFORMS', 'TRANSLATE', 'TRANSLATION', 'TREAT', 'TRIGGER', 'TRIGGER_CATALOG', 'TRIGGER_NAME', 'TRIGGER_SCHEMA', 'TRIM', 'TRUE', 'TRUNCATE', 'TRUSTED', 'TSEQUAL', 'TYPE', 'UESCAPE', 'UID', 'UNBOUNDED', 'UNCOMMITTED', 'UNDER', 'UNDO', 'UNENCRYPTED', 'UNION', 'UNIQUE', 'UNKNOWN', 'UNLISTEN', 'UNLOCK', 'UNNAMED', 'UNNEST', 'UNSIGNED', 'UNTIL', 'UPDATE', 'UPDATETEXT', 'UPPER', 'USAGE', 'USE', 'USER', 'USER_DEFINED_TYPE_CATALOG', 'USER_DEFINED_TYPE_CODE', 'USER_DEFINED_TYPE_NAME', 'USER_DEFINED_TYPE_SCHEMA', 'USING', 'UTC_DATE', 'UTC_TIME', 'UTC_TIMESTAMP', 'VACUUM', 'VALID', 'VALIDATE', 'VALIDATOR', 'VALUE', 'VALUES', 'VAR_POP', 'VAR_SAMP', 'VARBINARY', 'VARCHAR', 'VARCHAR2', 'VARCHARACTER', 'VARIABLE', 'VARIABLES', 'VARYING', 'VERBOSE', 'VIEW', 'VOLATILE', 'WAITFOR', 'WHEN', 'WHENEVER', 'WHERE', 'WHILE', 'WIDTH_BUCKET', 'WINDOW', 'WITH', 'WITHIN', 'WITHOUT', 'WORK', 'WRITE', 'WRITETEXT', 'X509', 'XOR', 'YEAR', 'YEAR_MONTH', 'ZEROFILL', 'ZONE', 'created', 'created_by', 'created_src', 'created_by_surname', 'created_by_name', 'last_upd', 'last_upd_by', 'last_upd_src', 'grp', 'last_upd_by_name', 'last_upd_by_surname', 'mod_num', 'is_deleted', 'info', 'cf_bool_is_selected', 'cf_bool_is_special', 'share_key', 'share_canupdate', 'share_caninsert', 'share_candelete', 'token');
-    
+        
     
     
     function translation_init()
@@ -490,8 +487,8 @@ class configurator
                     'visible' => 'y',
                     'required' => 'n',
                     'sequence' => $count++,
-                    'maxlength' => $this->default_maxlength[$type],
-                    'size' => $this->default_size[$type] ?? null,
+                    'maxlength' => Types::MAXLENGTH[$type],
+                    'size' => Types::SIZE[$type] ?? null,
                 ));
             }
             return $sheet;
@@ -523,7 +520,7 @@ class configurator
                 'required'               => array_search($cell[7], $yesNoArr),
                 'sequence'               => $cell[2],
                 'maxlength'              => $cell[6],
-                'size'                   => $this->default_size[$type] ?? null,
+                'size'                   => Types::SIZE[$type] ?? null,
                 'force_case'             => array_search($cell[11], $forceArr),
                 'default_value'          => $cell[8],
                 'field_options'          => $cell[13],
@@ -835,7 +832,7 @@ class configurator
     {
         $physical = $this->physical_types($id);
         foreach ($this->live_columns($id) as $column) {
-            if (($physical[strtolower((string) $column['col_name'])] ?? null) !== $this->schema_type($column['type']))
+            if (($physical[strtolower((string) $column['col_name'])] ?? null) !== Types::schemaType($column['type']))
                 return false;
         }
         return $physical !== array();
@@ -889,7 +886,7 @@ class configurator
             return true;
         foreach ($this->live_columns($id) as $column) {
             $current = $physical[strtolower((string) $column['col_name'])] ?? null;
-            if ($current !== null && $current !== $this->schema_type($column['type']))
+            if ($current !== null && $current !== Types::schemaType($column['type']))
                 return true;
         }
         return false;
@@ -905,8 +902,8 @@ class configurator
         foreach ($columns as $column) {
             if (isset($physical[strtolower((string) $column['col_name'])]))
                 continue;
-            $type = $this->schema_type($column['type']);
-            $field = $column['col_name'] . ' ' . $type . ($type === 'C' ? '(' . $this->column_size['C'] . ')' : '');
+            $type = Types::schemaType($column['type']);
+            $field = $column['col_name'] . ' ' . $type . ($type === 'C' ? '(' . Types::STRING_LENGTH . ')' : '');
             foreach ($dictionary->AddColumnSQL(CAMILA_TABLE_WORKP . $id, $field) as $sql)
                 $this->execute($sql);
         }
@@ -1718,34 +1715,13 @@ class configurator
     
     
     /* The type of the database column of a field type, as the XML schema writes it. */
-    function schema_type($fieldType)
-    {
-        switch ($fieldType) {
-            case 'integer':
-            case 'integer-listofvalues':
-            case 'autoincrement':
-                return 'I';
-            case 'date':
-                return 'D';
-            case 'datetime':
-                return 'T';
-            case 'textarea':
-            case 'html-textarea':
-                return 'X';
-            case 'float':
-                return 'F';
-            default:
-                return 'C';
-        }
-    }
-
     function get_xml_schema_tag($rs)
     {
         
         $tag = "<field name=\"" . $rs['col_name'] . "\"";
         
-        $type = $this->schema_type($rs['type']);
-        $tag .= " type=\"$type\"" . ($type == 'C' ? " size=\"" . $this->column_size['C'] . "\"" : '') . '>';
+        $type = Types::schemaType($rs['type']);
+        $tag .= " type=\"$type\"" . ($type == 'C' ? " size=\"" . Types::STRING_LENGTH . "\"" : '') . '>';
         
         $tag .= "</field>\n";
         
@@ -1783,10 +1759,10 @@ class configurator
         }
         
         if ($size == '')
-            $size = $this->default_size[$rs['type']] ?? null;
+            $size = Types::SIZE[$rs['type']] ?? null;
 		
 		if ($size == '')
-            $size = $this->default_size['string'];
+            $size = Types::SIZE['string'];
 		
 		$visibleCheckStart = '';
 		$visibleCheckEnd = '';
@@ -1984,8 +1960,8 @@ class configurator
         $name = $properties['name'];
         $record = $properties + array(
             'type' => $type, 'name_abbrev' => $name, 'readonly' => 'n', 'must_be_unique' => 'n', 'visible' => 'y',
-            'required' => 'n', 'sequence' => $sequence, 'maxlength' => $this->default_maxlength[$type] ?? null,
-            'size' => $this->default_size[$type] ?? null, 'help' => '',
+            'required' => 'n', 'sequence' => $sequence, 'maxlength' => Types::MAXLENGTH[$type] ?? null,
+            'size' => Types::SIZE[$type] ?? null, 'help' => '',
         );
         $record['id'] = $this->db->GenID(CAMILA_APPLICATION_PREFIX . 'worktablecolseq', 10000);
         $record['wt_id'] = $id;
@@ -2040,32 +2016,12 @@ class configurator
         return $types;
     }
 
-    private function value_fits($value, string $type): bool
-    {
-        $value = (string) $value;
-        if ($value === '' || $type === 'X')
-            return true;
-        $date = fn($d) => preg_match('/^(\d{4})-(\d{2})-(\d{2})\z/', $d, $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
-        switch ($type) {
-            case 'I':
-                return preg_match('/^[+-]?\d{1,10}\z/', $value) && $value >= -2147483648 && $value <= 2147483647;
-            case 'F':
-                return preg_match('/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?\z/', $value) === 1;
-            case 'D':
-                return $date($value);
-            case 'T':
-                return preg_match('/^(\S+) ([01]\d|2[0-3]):[0-5]\d:[0-5]\d\z/', $value, $m) && $date($m[1]);
-            default:
-                return mb_strlen($value, 'UTF-8') <= $this->column_size['C'];
-        }
-    }
-
     /* Stops when a value of $column, a row of the definition, cannot become the type $type. */
     private function check_values($id, array $column, array $physical, string $type)
     {
         $name = (string) $column['col_name'];
         $current = $physical[strtolower($name)] ?? null;
-        $target = $this->schema_type($type);
+        $target = Types::schemaType($type);
         if ($current === null || $current === $target)
             return;
         $invalid = 0;
@@ -2076,7 +2032,7 @@ class configurator
             if ($result === false)
                 throw new RuntimeException($this->db->ErrorMsg());
             while (!$result->EOF) {
-                if (!$this->value_fits($result->fields['v'], $target))
+                if (!Types::fits($result->fields['v'], $target))
                     $invalid++;
                 $result->MoveNext();
             }
@@ -2098,7 +2054,7 @@ class configurator
         foreach ($this->live_columns($id) as $column) {
             $name = (string) $column['col_name'];
             $current = $physical[strtolower($name)] ?? null;
-            $target = $this->schema_type($column['type']);
+            $target = Types::schemaType($column['type']);
             if ($current === null || $current === $target || $target === 'C' || $target === 'X')
                 continue;
             if (!$this->uses_sqlite_sql() && $current !== 'C' && $current !== 'X')
@@ -2751,7 +2707,7 @@ class configurator
         $columns = array();
         foreach ($this->live_columns($id) as $row) {
             $columns[] = array('id' => (int) $row['id'], 'name' => $names->getSheetApiName($row['name']))
-                + CamilaWorkTable::columnEntry($row)
+                + Column::entry($row)
                 + array(
                     'maxlength' => null,
                     'default' => '',
@@ -2775,8 +2731,9 @@ class configurator
         $names = array('I' => 'integer', 'F' => 'double', 'D' => 'date', 'T' => 'timestamp', 'X' => 'clob',
             'C' => 'varchar');
         $types = array();
-        foreach ($this->camila_get_translation_array('camila.worktable.options.fieldtype') as $type => $label) {
-            $types[] = array('type' => $type, 'label' => $label, 'dbType' => $names[$this->schema_type($type)]);
+        $labels = $this->camila_get_translation_array('camila.worktable.options.fieldtype');
+        foreach (Types::ALL as $type) {
+            $types[] = array('type' => $type, 'label' => $labels[$type], 'dbType' => $names[Types::schemaType($type)]);
         }
         return $types;
     }
@@ -3217,40 +3174,13 @@ class configurator
     }
 
 
+    // a column name free among $this->fields, to which it is added
     function get_field_name($name)
     {
-        $fieldname = preg_replace('/[^a-z]/', '', strtolower($name));
-        
-        if ($fieldname == '')
-            $fieldname = 'field';
-        
-        $origfieldname = $fieldname;
-        
-        if (!$this->check_fieldname($fieldname)) {
-            $i = 0;
-            do {
-                $i++;
-                $fieldname = $origfieldname . $i;
-            } while (!$this->check_fieldname($fieldname));
-            
-        }
-        
-        $this->fields[] = $fieldname;
-        
-        return $fieldname;
+        return $this->fields[] = Names::columnName((string) $name, $this->fields);
     }
-    
-    
-    function check_fieldname($field)
-    {
-        
-        if (in_array(strtoupper($field), $this->sql_reserved_words) || in_array($field, $this->fields))
-            return false;
-        else
-            return true;
-    }
-    
-    
+
+
     /*function add_require($require)
     {
         
