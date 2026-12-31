@@ -549,7 +549,7 @@ class configurator
     private function write_spreadsheet($id, array $sheet, string $lang): bool
     {
         $success = true;
-        $this->fields = Tables::SYSTEM_COLUMNS;
+        $this->fields = array_keys(Tables::SYSTEM_COLUMNS);
         $names = array();
         foreach ($sheet['columns'] as $column) {
             $record = $column['record'];
@@ -782,12 +782,7 @@ class configurator
 
     private function tables(): Tables
     {
-        $createTable = function (string $file, bool $drop): array {
-            require_once(CAMILA_DIR . 'db/schema.inc.php');
-            return create_table($file, '', $this->db, $drop);
-        };
-        return new Tables($this->database(), $this->catalogue(), new Lock(CAMILA_WORKTABLES_DIR), CAMILA_TABLE_WORKP,
-            CAMILA_TMP_DIR, $createTable);
+        return new Tables($this->database(), $this->catalogue(), new Lock(CAMILA_WORKTABLES_DIR), CAMILA_TABLE_WORKP);
     }
 
     // A caller that configures many sheets in a row sets it to false and calls
@@ -1685,7 +1680,7 @@ class configurator
        It gets to the table when the definition is applied. Returns its id. */
     public function add_column($id, array $properties): int
     {
-        $this->fields = Tables::SYSTEM_COLUMNS;
+        $this->fields = array_keys(Tables::SYSTEM_COLUMNS);
         $sequence = 1;
         foreach ($this->definition_rows('select col_name, sequence from ' . CAMILA_TABLE_WORKC . ' where wt_id=' . $this->db->qstr($id)) as $row) {
             $this->fields[] = $row['col_name'];
@@ -1807,7 +1802,7 @@ class configurator
         $name = $names->getSheetApiName($label);
         if ($name === '')
             throw new InvalidArgumentException('label gives no name to the API');
-        if (in_array($name, Tables::SYSTEM_COLUMNS, true))
+        if (in_array($name, array_keys(Tables::SYSTEM_COLUMNS), true))
             throw new DomainException('label is the name of a system column');
         if (in_array($name, $taken, true))
             throw new DomainException('another column has this name');

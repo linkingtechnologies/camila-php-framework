@@ -41,7 +41,9 @@ The list of reserved words credits a Drupal page; it is a list of SQL keywords.
   reads the request. A test of the framework fails when it does (`tests/cases/worktable_package.php`).
 - **Move, then change.** A step keeps the behaviour, the database format, the table and column names and
   the API answers. New behaviour (constraints in the records API, ids by `uuid`) comes later.
-- The database stays **ADOdb**: a move is not a rewrite.
+- The database stays **ADOdb**: a move is not a rewrite. Data tables are written with its data
+  dictionary, part of ADOdb itself; the XML schema library, a layer above it, is not used (the statements
+  were compared with those it produced, on SQLite, GrugletDB and the MySQL dictionary).
 - One step, one commit: the code leaves the framework in the same commit that adds it here.
 - The classic pages keep calling `configurator`, whose public methods become one-line delegates.
 
@@ -53,9 +55,7 @@ The list of reserved words credits a Drupal page; it is a list of SQL keywords.
 | Names of the catalogue tables, prefix of the data tables | `CAMILA_TABLE_WORKT`, `_WORKC`, `_WORKP` |
 | Name of the column id sequence | `CAMILA_APPLICATION_PREFIX . 'worktablecolseq'` |
 | Folder of the lock files | `CAMILA_WORKTABLES_DIR` |
-| Folder for the temporary schema file | `CAMILA_TMP_DIR` |
 | Language of the names (accents are removed by language) | `CAMILA_LANG` |
-| Function that runs an ADOdb schema file | `create_table` (`camila/db/schema.inc.php`) |
 | Largest worktable id | 99, the number of classic pages |
 | Hooks: after apply, after delete | scripts, menu, titles, bookmarks |
 
@@ -116,7 +116,7 @@ Here now:
 ```php
 $database = new Database($adodb);
 $tables = new Tables($database, new Catalogue($database, $columnsTable), new Lock($lockFolder),
-    $dataTablePrefix, $temporaryFolder, $runSchemaFile);
+    $dataTablePrefix);
 $tables->apply($id);                   // array('existed' => bool, 'failure' => string)
 ```
 
@@ -175,8 +175,6 @@ folder, loads `schema/` too.
   `Types::schemaType` without `float` and `html-textarea`. It was left alone: using the other one
   changes behaviour.
 - **ADOdb.** The framework pins a `dev-master` commit; the constraint of the package must accept it.
-- **Schema files.** `create_table` and the modified copy of `camila/db/adodb-xmlschema03.inc.php` stay
-  in the framework, which creates its own tables with them; the package receives the function. In a
-  repository of its own the package needs one of its own to offer, and the copy (a fix for PHP 8.4,
-  ADOdb issue 1076) or an ADOdb that has it.
+- **Catalogue tables.** Their XML moves to `schema/` with step 4. The framework installer loads it as it
+  loads its other tables; a repository of its own needs a few lines to create them.
 - **Rows.** Step 5 is a different job: the records API is third-party code with changes inside.

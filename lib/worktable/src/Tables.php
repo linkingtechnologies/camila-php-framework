@@ -8,31 +8,30 @@ namespace LinkingTechnologies\Worktable;
 /* The data tables of the worktables: one each, written from the definition. */
 final class Tables
 {
-    // the columns every data table has, before those of the definition
-    const SYSTEM_COLUMNS = array('id', 'uuid', 'created', 'created_by', 'created_by_name', 'created_by_surname',
-        'created_src', 'last_upd', 'last_upd_by', 'last_upd_by_name', 'last_upd_by_surname', 'last_upd_src',
-        'grp', 'mod_num', 'is_deleted', 'cf_bool_is_selected', 'cf_bool_is_special');
+    // the columns every data table has, before those of the definition: name => type and size
+    const SYSTEM_COLUMNS = array(
+        'id' => array('I'), 'uuid' => array('C', '36'), 'created' => array('T'), 'created_by' => array('C', '50'),
+        'created_by_name' => array('C', '50'), 'created_by_surname' => array('C', '50'),
+        'created_src' => array('C', '30'), 'last_upd' => array('T'), 'last_upd_by' => array('C', '50'),
+        'last_upd_by_name' => array('C', '50'), 'last_upd_by_surname' => array('C', '50'),
+        'last_upd_src' => array('C', '30'), 'grp' => array('C', '20'), 'mod_num' => array('I'),
+        'is_deleted' => array('C', '1'), 'cf_bool_is_selected' => array('C', '1'),
+        'cf_bool_is_special' => array('C', '1'));
+    // the ones that are 'n' when nothing is written
+    private const NOT_SET = array('cf_bool_is_selected', 'cf_bool_is_special');
 
     private $database;
     private $catalogue;
     private $lock;
     private $prefix;
-    private $temporaryFolder;
-    private $createTable;
 
-    /* $prefix: the data table of the worktable 3 is called $prefix . '3'. $temporaryFolder: where the
-       XML of a table is written before it is run. $createTable: runs such a file of the ADOdb schema
-       library, as function (string $file, bool $drop): array('result' => 2 when every statement
-       went through, 'sql' => string, 'statements' => string). */
-    public function __construct(Database $database, Catalogue $catalogue, Lock $lock, string $prefix,
-        string $temporaryFolder, callable $createTable)
+    /* $prefix: the data table of the worktable 3 is called $prefix . '3'. */
+    public function __construct(Database $database, Catalogue $catalogue, Lock $lock, string $prefix)
     {
         $this->database = $database;
         $this->catalogue = $catalogue;
         $this->lock = $lock;
         $this->prefix = $prefix;
-        $this->temporaryFolder = $temporaryFolder;
-        $this->createTable = $createTable;
     }
 
     public function name($id): string
@@ -83,7 +82,7 @@ final class Tables
         if ($applied > 0 && !$rebuild)
             $this->checkTypes($id, $physical);
 
-        $schema = $this->schema($id, $physical);
+        $fields = $this->fields($id, $physical);
         $table = $this->name($id);
         $temp = 'temp_' . $table;
         $keep = !$rebuild && $applied > 0;
@@ -100,14 +99,10 @@ final class Tables
             $add = !$copy;
         }
 
-        $filename = $this->temporaryFolder . '/' . $table . '.xml';
-        if ($add) {
+        $failure = '';
+        if ($add)
             $this->addColumns($id, $physical);
-            $result = array('result' => 0, 'sql' => '', 'statements' => '');
-        } else {
-            if (file_put_contents($filename, $schema) === false)
-                throw new StorageError("$filename was not written");
-
+        else {
             // on the other databases the table is altered: nothing is kept aside
             if ($keep && !$sqlite)
                 $this->emptyToNull($id, $physical);
@@ -127,17 +122,19 @@ final class Tables
             } elseif ($rebuild && $connection->databaseType === 'grugletdb')
                 $this->database->dropTable($table);
 
-            $result = ($this->createTable)($filename, !($keep && !$sqlite));
-            unlink($filename);
+            $failure = $this->createOrAlter($table, $fields, !($keep && !$sqlite));
         }
 
-        // The library says "failed" for an index that is there already too, when it alters a table:
+        // ADOdb says "failed" for an index that is there already too, when it alters a table:
         // then the table itself says whether the definition got there.
-        $failure = '';
-        if ($result['result'] == 2 || $this->matches($id))
+        if ($add || $failure !== '') {
+            if ($this->matches($id))
+                $failure = '';
+            elseif ($failure === '')
+                $failure = "$table - the columns were not added";
+        }
+        if ($failure === '')
             $this->catalogue->markApplied($id);
-        else
-            $failure = $filename . ' - KO - ' . $result['sql'] . ' - ' . $result['statements'];
 
         if ($copy) {
             $result = $this->database->execute('pragma table_info (' . $temp . ')');
@@ -155,37 +152,64 @@ final class Tables
         return array('existed' => $applied > 0, 'failure' => $failure);
     }
 
-    /* The XML of the data table. A removed column stays in it, with the type it has. */
-    private function schema($id, array $physical): string
+    /* The columns of the data table, as the data dictionary of ADOdb takes them. A removed column
+       stays in the table, with the type it has. */
+    private function fields($id, array $physical): array
     {
-        $table = $this->name($id);
-        $schema = "<?xml version=\"1.0\"?>\n<schema version=\"0.3\">\n<table name=\"$table\">\n"
-            . "<field name=\"id\" type=\"I\">\n<KEY/>\n</field>\n"
-            . "<field name=\"uuid\" type=\"C\" size=\"36\" />\n"
-            . "<field name=\"created\" type=\"T\"/>\n"
-            . "<field name=\"created_by\" type=\"C\" size=\"50\"/>\n"
-            . "<field name=\"created_by_name\" type=\"C\" size=\"50\"/>\n"
-            . "<field name=\"created_by_surname\" type=\"C\" size=\"50\"/>\n"
-            . "<field name=\"created_src\" type=\"C\" size=\"30\"/>\n"
-            . "<field name=\"last_upd\" type=\"T\"/>\n"
-            . "<field name=\"last_upd_by\" type=\"C\" size=\"50\"/>\n"
-            . "<field name=\"last_upd_by_name\" type=\"C\" size=\"50\"/>\n"
-            . "<field name=\"last_upd_by_surname\" type=\"C\" size=\"50\"/>\n"
-            . "<field name=\"last_upd_src\" type=\"C\" size=\"30\"/>\n"
-            . "<field name=\"grp\" type=\"C\" size=\"20\"/>\n"
-            . "<field name=\"mod_num\" type=\"I\"/>\n"
-            . "<field name=\"is_deleted\" type=\"C\" size=\"1\"/>\n"
-            . "<field name=\"cf_bool_is_selected\" type=\"C\" size=\"1\"><DEFAULT value=\"n\"/>\n</field>\n"
-            . "<field name=\"cf_bool_is_special\" type=\"C\" size=\"1\"><DEFAULT value=\"n\"/>\n</field>\n";
-
-        foreach ($this->catalogue->columns($id) as $column) {
-            $current = $physical[strtolower((string) $column['col_name'])] ?? null;
-            $type = $column['is_deleted'] === 'y' && $current !== null ? $current : Types::schemaType($column['type']);
-            $schema .= "<field name=\"" . $column['col_name'] . "\" type=\"$type\""
-                . ($type == 'C' ? " size=\"" . Types::STRING_LENGTH . "\"" : '') . "></field>\n";
+        $fields = array();
+        foreach (self::SYSTEM_COLUMNS as $name => $column) {
+            $fields[strtoupper($name)] = array('NAME' => $name, 'TYPE' => $column[0], 'SIZE' => $column[1] ?? '')
+                + ($name === 'id' ? array('KEY' => 'KEY') : array())
+                + (in_array($name, self::NOT_SET, true) ? array('DEFAULT' => 'n') : array());
         }
 
-        return $schema . "<index name=\"{$table}_uuid\"><col>uuid</col></index></table>\n</schema>\n";
+        foreach ($this->catalogue->columns($id) as $column) {
+            $name = (string) $column['col_name'];
+            $current = $physical[strtolower($name)] ?? null;
+            $type = $column['is_deleted'] === 'y' && $current !== null ? $current : Types::schemaType($column['type']);
+            $fields[strtoupper($name)] = array('NAME' => $name, 'TYPE' => $type,
+                'SIZE' => $type === 'C' ? (string) Types::STRING_LENGTH : '');
+        }
+
+        return $fields;
+    }
+
+    /* Creates the table of $fields, after dropping it when $drop, or alters the one that is there,
+       with the index on uuid. Returns '', or what the database answered and the statements. */
+    private function createOrAlter(string $table, array $fields, bool $drop): string
+    {
+        $connection = $this->database->connection;
+        if ($drop)
+            $connection->Execute('DROP TABLE ' . $table);  // fails when there is none
+
+        $dictionary = NewDataDictionary($connection);
+        $statements = $this->statements($dictionary, $table, $fields);
+        if ($dictionary->ExecuteSQLArray($statements, false) == 2)
+            return '';
+        return "$table - " . $connection->ErrorMsg() . ' - ' . print_r($statements, true);
+    }
+
+    private function statements($dictionary, string $table, array $fields): array
+    {
+        $statements = array();
+        $current = array();
+        $found = $dictionary->MetaTables('T', '', $table);
+        if (is_array($found) && count($found) > 0 && $found[0] == $table) {
+            // the indexes are made again, and the columns the definition does not have go
+            foreach ($dictionary->MetaIndexes($table) ?: array() as $index => $details)
+                $statements = array_merge($statements, $dictionary->DropIndexSQL($index, $table));
+            $current = $dictionary->MetaColumns($table) ?: array();
+            foreach ($current as $name => $column) {
+                if (!isset($fields[$name]))
+                    $statements = array_merge($statements, $dictionary->DropColumnSQL($table, $column->name));
+            }
+        }
+
+        $statements = array_merge($statements, empty($current)
+            ? $dictionary->CreateTableSQL($table, $fields, array())
+            : $dictionary->ChangeTableSQL($table, $fields, array()));
+
+        return array_merge($statements, $dictionary->CreateIndexSQL($table . '_uuid', $table, array('UUID' => 'uuid'), array()));
     }
 
     // whether the table has every column of the definition, with its type
@@ -202,7 +226,7 @@ final class Tables
     // whether the table has to be written again, on SQLite and GrugletDB
     private function needsNewTable($id, array $physical): bool
     {
-        if (array_diff(self::SYSTEM_COLUMNS, array_keys($physical)))
+        if (array_diff(array_keys(self::SYSTEM_COLUMNS), array_keys($physical)))
             return true;
         foreach ($this->catalogue->liveColumns($id) as $column) {
             $current = $physical[strtolower((string) $column['col_name'])] ?? null;

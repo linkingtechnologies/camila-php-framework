@@ -535,6 +535,20 @@ test('worktables api: a draft is created, and applied later', function (TestApp 
     worktable_api_send($admin, 'DELETE', 'worktables/3');
 });
 
+test('worktables api: a table the database refuses is not marked as applied', function (TestApp $app) {
+    $admin = $app->login('admin1');
+    $id = worktable_api_send($admin, 'POST', 'worktables', array('label' => 'Doppia', 'apply' => false,
+        'columns' => array(array('label' => 'Uno'), array('label' => 'Due'))), 201)['id'];
+    // a name no database takes unquoted, which the API never gives
+    $columns = $app->table('camila_worktables_cols');
+    $app->sql("UPDATE $columns SET col_name = '1due' WHERE wt_id = $id AND col_name = 'due'");
+    worktable_api_send($admin, 'POST', "worktables/$id/apply", null, 500);
+    same(0, (int) $app->value("SELECT COUNT(*) FROM $columns WHERE wt_id = $id AND applied_to_database <> 'n'"), 'marked as applied');
+    check(!in_array($app->table("worktable$id"), $app->tables(), true), 'a table was made');
+    // the failures of that apply are the ones expected
+    @unlink("{$app->dir}/var/log/php-errors.log");
+});
+
 test('worktables api: creations that are refused leave nothing', function (TestApp $app) {
     $admin = $app->login('admin1');
     $before = worktable_leftovers($app);
@@ -568,13 +582,13 @@ test('worktables api: creations that are refused leave nothing', function (TestA
     worktable_api_send($admin, 'POST', 'worktables/99/empty', null, 404);
     same($before, worktable_leftovers($app), 'something was written');
 
-    // a creation that fails half way: the schema of the table cannot be written
-    $schema = "{$app->dir}/var/tmp/" . $app->table('worktable2') . '.xml';
-    mkdir($schema);
+    // a creation that fails half way: the table is there, its page cannot be written
+    $script = "{$app->dir}/var/worktables/" . $app->table('worktable2') . '.inc.php';
+    mkdir($script);
     worktable_api_send($admin, 'POST', 'worktables', $ok, 500);
-    rmdir($schema);
+    rmdir($script);
     // the warning of that failure is the one expected
-    check(preg_grep('/file_put_contents\(.*worktable2\.xml/', $app->phpErrors()) !== array(), 'it failed for another reason');
+    check(preg_grep('/fopen\(.*worktable2\.inc\.php/', $app->phpErrors()) !== array(), 'it failed for another reason');
     unlink("{$app->dir}/var/log/php-errors.log");
     same($before, worktable_leftovers($app), 'the half made one was left');
 
