@@ -1020,7 +1020,6 @@ class configurator implements Host
         
         $report_fields = 'id,';
 
-		$visibility_script = "\$camila_vg=[];\n\$camila_vp=[];\n";
 		$access_script = "\$camila_access_c=[];\$camila_access_r=[];\$camila_access_u=[];\$camila_access_d=[];";
 		$hierarchy_script = "if (!isset(\$camila_parent_id_query)) \$camila_parent_id_query=[];\nif (!isset(\$camila_child_worktable_name)) \$camila_child_worktable_name=[];\n";
 
@@ -1121,14 +1120,13 @@ class configurator implements Host
             $rcount++;
             $t->setVariable('form_element', $this->get_form_element($result->fields, CAMILA_TABLE_WORKP . $id, $forceReadonly,$t,$hierarchy_script));
 
-			if (stripos($result->fields['field_options'] ?? '', $this->camila_get_translation('camila.worktable.field.groupvisibilityfield')) !== false) {
+			if (CamilaVisibility::rules()->marks((string) $result->fields['field_options'], 'group')) {
 				$groupvisibilityfield = $result->fields['col_name'];
-				$visibility_script .= "\$camila_vg['".$id."']='".$groupvisibilityfield."';\n";
 			}
 
-			/*if (stripos(strtolower($result->fields['field_options'] ?? ''), $this->camila_get_translation('camila.worktable.field.groupvisibilityfield')) !== false) {
-				$groupvisibilityfield = $result->fields['col_name'];
-			}*/
+			if (CamilaVisibility::rules()->marks((string) $result->fields['field_options'], 'personal')) {
+				$personalvisibilityfield = $result->fields['col_name'];
+			}
 			
 			if (stripos(strtolower($result->fields['field_options'] ?? ''), $this->camila_get_translation('camila.worktable.field.recordreadonlifnotnullfields')) !== false) {
 				$recordReadOnlyIfNotNullFields[] = $result->fields['col_name'];
@@ -1453,14 +1451,6 @@ class configurator implements Host
 		fwrite($fh, \ForceUTF8\Encoding::toUTF8($output));
         //fclose($fh);
 		
-		$t2 = new MiniTemplator;
-        $t2->readTemplateFromFile(CAMILA_DIR . 'templates/visibility.inc.php');
-		$t2->setVariable('visibility_script', $visibility_script);
-		$output2 = '';
-		$t2->generateOutputToString($output2);
-        $fh = fopen(CAMILA_WORKTABLES_DIR . '/' . CAMILA_TABLE_WORKP . $id . '.visibility.inc.php', 'wb');
-		fwrite($fh, \ForceUTF8\Encoding::toUTF8($output2));
-
 		$t3 = new MiniTemplator;
         $t3->readTemplateFromFile(CAMILA_DIR . 'templates/hierarchy.inc.php');
 		$t3->setVariable('hierarchy_script', $hierarchy_script);
@@ -1698,12 +1688,12 @@ class configurator implements Host
         }
 		
 		//2017
-		if (stripos(strtolower($rs['field_options'] ?? ''), $this->camila_get_translation('camila.worktable.field.groupvisibilityfield')) !== false) {
+		if (CamilaVisibility::rules()->marks((string) ($rs['field_options'] ?? ''), 'group')) {
 			$script .= "\nif (isset(\$form->fields['$field'])) \$form->fields['$field']->defaultvalue = \$_CAMILA['user_group'];";
 			$script .= "\nif (\$_CAMILA['adm_user_group'] != CAMILA_ADM_USER_GROUP && isset(\$form->fields['$field'])) \$form->fields['$field']->updatable = false;";
 		}
 
-		if (stripos(strtolower($rs['field_options'] ?? ''), $this->camila_get_translation('camila.worktable.field.personalvisibilityfield')) !== false) {
+		if (CamilaVisibility::rules()->marks((string) ($rs['field_options'] ?? ''), 'personal')) {
 			$script .= "\nif (isset(\$form->fields['$field']) && \$_CAMILA['user_visibility_type'] != 'group') \$form->fields['$field']->defaultvalue = \$_CAMILA['user'];";
 			$script .= "\nif (\$_CAMILA['adm_user_group'] != CAMILA_ADM_USER_GROUP && \$_CAMILA['user_visibility_type'] != 'group' && isset(\$form->fields['$field'])) \$form->fields['$field']->updatable = false;";
 		}

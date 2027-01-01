@@ -2907,26 +2907,12 @@ namespace Tqdev\PhpCrudApi\Database {
         private function getVisibilityCondition(string $tableRealName): string
         {
             global $_CAMILA;
-            static $columns = array();
             $type = $_CAMILA['user_visibility_type'] ?? '';
             if ($type !== 'personal' && $type !== 'group') {
                 return '';
             }
-            if (!preg_match('/^' . preg_quote(CAMILA_TABLE_WORKP, '/') . '(\d+)$/', $tableRealName, $matches)) {
-                return '';
-            }
-            $id = $matches[1];
-            if (!isset($columns[$id])) {
-                $camila_vp = array();
-                $camila_vg = array();
-                $file = CAMILA_WORKTABLES_DIR . '/' . $tableRealName . '.visibility.inc.php';
-                if (is_file($file)) {
-                    include $file;
-                }
-                $columns[$id] = array('personal' => $camila_vp[$id] ?? '', 'group' => $camila_vg[$id] ?? '');
-            }
-            return \LinkingTechnologies\Worktable\Rows::visibility($type, $columns[$id], $_CAMILA['user'], $_CAMILA['user_group'],
-                fn($value) => $_CAMILA['db']->qstr($value));
+            return \LinkingTechnologies\Worktable\Rows::visibility($type, \CamilaVisibility::columns($tableRealName),
+                $_CAMILA['user'], $_CAMILA['user_group'], fn($value) => $_CAMILA['db']->qstr($value));
         }
 
         private function addVisibility(string $whereClause, string $tableRealName): string

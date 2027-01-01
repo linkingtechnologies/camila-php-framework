@@ -169,10 +169,8 @@ test('api: group visibility holds for lists and for single records', function (T
     $mine = $v->api('POST', 'records/rubrica', array('nominativo' => 'mine', 'titolo' => 'ORG-A'), ADMIN)->json();
     $theirs = $v->api('POST', 'records/rubrica', array('nominativo' => 'theirs', 'titolo' => 'ORG-B'), ADMIN)->json();
 
-    // what a worktable with a "VG" column generates: here the column is "titolo"
-    $file = "{$app->dir}/var/worktables/$table.visibility.inc.php";
-    $original = file_get_contents($file);
-    file_put_contents($file, "<?php\n\$camila_vg=[];\n\$camila_vp=[];\n\$camila_vg['1']='titolo';\n");
+    // "titolo" becomes the VG column of the sheet
+    $app->sql('UPDATE ' . $app->table('camila_worktables_cols') . " SET field_options='VG' WHERE col_name='titolo'");
     $app->sql('UPDATE ' . $app->table('camila_users')
         . " SET grp='ORG-A', visibility_type='group' WHERE username='oper1'");
 
@@ -219,7 +217,6 @@ test('api: group visibility holds for lists and for single records', function (T
         same(200, $v->api('GET', "records/rubrica/$theirs", null, ADMIN)->status,
             'a user with full visibility lost access');
     } finally {
-        file_put_contents($file, $original);
         remove_tree($attachments, true);
     }
 }, array('quick' => true, 'adodb' => true));

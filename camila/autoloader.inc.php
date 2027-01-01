@@ -59,6 +59,10 @@ function camila_autoloader($class) {
 			include(CAMILA_DIR . 'plugins.class.inc.php');
 			break;
 		
+		case 'CamilaVisibility':
+			include(CAMILA_DIR . 'visibility.class.inc.php');
+			break;
+
 		case 'CamilaWorkTable':
 			include(CAMILA_DIR . 'worktable.class.inc.php');
 			break;

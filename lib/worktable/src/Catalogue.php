@@ -14,6 +14,8 @@ final class Catalogue
     private $columnIds;
 
     /* $columnIds: the sequence that numbers the columns. */
+    private static $columnOptions = array();
+
     public function __construct(Database $database, string $worktables, string $columns, string $columnIds)
     {
         $this->database = $database;
@@ -90,6 +92,16 @@ final class Catalogue
         return $this->database->rows('select * from ' . $this->columns . ' where ' . $this->of($id) . ' order by sequence');
     }
 
+    /* What Visibility needs of the columns, the removed ones too. It is asked for at every request
+       on the rows, so it is read once per request: every write of a column forgets it. */
+    public function columnOptions($id): array
+    {
+        $key = $this->columns . ' ' . $id;
+        return self::$columnOptions[$key] ??= $this->database->rows(
+            'select col_name, field_options, is_deleted, applied_to_database from ' . $this->columns
+            . ' where ' . $this->of($id) . ' order by sequence, id');
+    }
+
     public function liveColumns($id): array
     {
         return $this->database->rows('select * from ' . $this->columns . ' where ' . $this->of($id)
@@ -120,6 +132,7 @@ final class Catalogue
     public function markApplied($id)
     {
         $this->database->write($this->columns, array('applied_to_database' => 'y'), 'UPDATE', $this->of($id));
+        self::$columnOptions = array();
     }
 
     /* Returns the id given to the column. */
@@ -127,12 +140,14 @@ final class Catalogue
     {
         $record['id'] = $this->database->nextId($this->columnIds, 10000);
         $this->database->write($this->columns, $record, 'INSERT', '');
+        self::$columnOptions = array();
         return (int) $record['id'];
     }
 
     public function updateColumn($columnId, array $record)
     {
         $this->database->write($this->columns, $record, 'UPDATE', $this->is('id', $columnId));
+        self::$columnOptions = array();
     }
 
     /* The definition of an existing column changed and is to be applied. Not "n", which says the
@@ -141,6 +156,7 @@ final class Catalogue
     {
         $this->database->write($this->columns, array('applied_to_database' => 'c'), 'UPDATE', $this->is('id', $columnId)
             . ' and ' . $this->is('applied_to_database', 'y'));
+        self::$columnOptions = array();
     }
 
     /* Takes a column out of a definition. Its values stay in the table. */
@@ -154,5 +170,6 @@ final class Catalogue
     public function removeColumns($id)
     {
         $this->database->execute('delete from ' . $this->columns . ' where ' . $this->of($id));
+        self::$columnOptions = array();
     }
 }

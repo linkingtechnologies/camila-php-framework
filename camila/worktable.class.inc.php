@@ -322,24 +322,10 @@ class CamilaWorkTable
 
 						$addWhere = '';
 
-						if ($_CAMILA['user_visibility_type'] == 'personal') {
-							require(CAMILA_WORKTABLES_DIR . '/' . CAMILA_TABLE_WORKP . $worktableId . '.visibility.inc.php');
-							if (preg_match('/(\d+)$/', $worktableId, $matches)) {
-								$wd = $matches[1];
-								if (array_key_exists($wd, $camila_vp)) {
-									$addWhere .= $camila_vp[$wd] . '=' . $_CAMILA['db']->qstr($_CAMILA['user']);
-								}
-							}	
-						}
-
-						if ($_CAMILA['user_visibility_type'] == 'group') {
-							require(CAMILA_WORKTABLES_DIR . '/' . CAMILA_TABLE_WORKP . $worktableId . '.visibility.inc.php');
-							if (preg_match('/(\d+)$/', $worktableId, $matches)) {
-								$wd = $matches[1];
-								if (array_key_exists($wd, $camila_vg)) {
-									$addWhere .= $camila_vg[$wd] . '=' . $_CAMILA['db']->qstr($_CAMILA['user_group']);
-								}
-							}
+						$type = $_CAMILA['user_visibility_type'];
+						$column = CamilaVisibility::columns($table)[$type];
+						if ($column !== '') {
+							$addWhere = $column . '=' . $_CAMILA['db']->qstr($type == 'personal' ? $_CAMILA['user'] : $_CAMILA['user_group']);
 						}
 						
 						if ($addWhere != '') {

@@ -2,8 +2,7 @@
 PHP_SAPI === 'cli' || exit;
 
 // Which rows a user sees, by the visibility of the user and by the VG and VP columns of a sheet.
-// This is how it is today, and installations rely on it: a change of what is asserted here changes
-// what their users see.
+// Installations rely on this: a change of what is asserted here changes what their users see.
 
 /* Gives the ordinary user a visibility: "all", "group" or "personal". The group is what keeps the
    user from being an administrator. */
@@ -97,12 +96,14 @@ test('visibility: a sheet with VG and VP columns', function (TestApp $app) {
     visibility_rows($app, true);
     same(visibility_expected(VISIBILITY_EVERY_ROW, VISIBILITY_EVERY_ROW), visibility_seen($app, 'all'), 'all');
     same(visibility_expected('alfa charlie', 'alfa charlie'), visibility_seen($app, 'group'), 'group');
-    // VP changes nothing: "zzbravo", assigned to the user, is not in the list page
-    same(visibility_expected('alfa', VISIBILITY_EVERY_ROW), visibility_seen($app, 'personal'), 'personal');
-    // and through the API a "personal" user changes the rows of others too
-    $id = $app->value('SELECT id FROM ' . $app->table('worktable1') . " WHERE created_by='admin1' AND ente='ORG-B'");
-    same('1', trim($app->visitor()->api('PUT', "records/rubrica/$id", array('titolo' => 'x'), OPERATOR)->body),
-        'a "personal" user updates the row of another');
+    // the VP column says whose a row is, whoever inserted it: "zzbravo" is the one assigned to the user
+    same(visibility_expected('bravo', 'bravo'), visibility_seen($app, 'personal'), 'personal');
+    $update = function (string $group) use ($app) {
+        $id = $app->value('SELECT id FROM ' . $app->table('worktable1') . " WHERE ente='$group' ORDER BY id");
+        return trim($app->visitor()->api('PUT', "records/rubrica/$id", array('titolo' => 'x'), OPERATOR)->body);
+    };
+    same('1', $update('ORG-B'), 'a "personal" user updates an own row');
+    same('0', $update('ORG-A'), 'a "personal" user updates the row of another');
 
     // the API does not fill in the group: its author does not see the row
     visibility_user($app, 'group');
@@ -111,6 +112,35 @@ test('visibility: a sheet with VG and VP columns', function (TestApp $app) {
     same('alfa charlie', visibility_names($app->visitor()->api('GET', 'records/rubrica', null, OPERATOR)->body),
         'a row created with no group');
 }, array('quick' => true));
+
+// the records API asks the definition of the sheet, not the scripts written when it was updated
+test('visibility: the API follows the definition of the sheet', function (TestApp $app) {
+    $admin = $app->login('admin1');
+    foreach (array('Ente', 'Assegnatario') as $label) {
+        worktable_api_send($admin, 'POST', 'worktables/1/columns', array('label' => $label), 201);
+    }
+    worktable_api_send($admin, 'POST', 'worktables/1/apply');
+    visibility_rows($app, true);
+    visibility_user($app, 'personal');
+    $seen = fn() => visibility_names($app->visitor()->api('GET', 'records/rubrica', null, OPERATOR)->body);
+    $page = fn() => visibility_names($app->login('oper1')->get('cf_worktable1.php')->body);
+    $id = $app->value('SELECT id FROM ' . $app->table('camila_worktables_cols') . " WHERE col_name='assegnatario'");
+
+    // marked after the sheet was generated: the API filters at once, the list page once updated
+    worktable_api_send($admin, 'PATCH', "worktables/1/columns/$id", array('fieldOptions' => 'VP'));
+    same('bravo', $seen(), 'API, before the update');
+    same('alfa', $page(), 'list page, before the update');
+    worktable_api_send($admin, 'POST', 'worktables/1/apply');
+    same('bravo', $page(), 'list page, after the update');
+
+    // a column not yet in the table does not count, and the query does not fail
+    worktable_api_send($admin, 'POST', 'worktables/1/columns', array('label' => 'Altro', 'fieldOptions' => 'VP'), 201);
+    same('bravo', $seen(), 'with a column to be applied');
+
+    // a removed column filters until the removal is applied
+    worktable_api_send($admin, 'DELETE', "worktables/1/columns/$id", null, 200);
+    same('bravo', $seen(), 'removed, before the update');
+}, array('quick' => true, 'adodb' => true));
 
 test('visibility: the forms fill in the VG and VP columns', function (TestApp $app) {
     visibility_columns($app);

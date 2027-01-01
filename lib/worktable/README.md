@@ -111,9 +111,14 @@ tables are the package's:
 | System columns of a new and of a changed row | `Rows::inserted`, `Rows::updated` | who the user is, the uuid |
 | Numbers of the rows | `Database::nextNumber`, `raiseNumber` | the name of the counter |
 | The uuid as identifier | `Rows::isUuid`, `withUuidAsId` | whether it is used |
-| Who reaches which rows | `Rows::visibility`, `restricted` | the columns, read from the scripts of the worktable |
+| Who reaches which rows | `Visibility`, `Rows::visibility`, `restricted` | the words that mark a column, who the user is |
 
-What a user may do (create, update, delete) is still read by the framework from those scripts.
+The columns that say whose a row is come from the definition, not from the generated scripts: a mark
+changed in a worktable counts at once for the records API, and for the classic list page once the worktable
+has been updated. `Catalogue::columnOptions` reads them once per request; nothing is kept between requests,
+where a stale answer would show rows to the wrong user.
+
+What a user may do (create, update, delete) is still read by the framework from its scripts.
 
 **Stays**, by name:
 
@@ -137,6 +142,7 @@ and the checks of `Input`.
   definition says.
 - `Columns` (`$worktables->columns($id)`): `add`, `change`, `remove`, and `insert` without checks.
 - `Rows`: what is written in the system columns, the uuid as identifier, the rows a user reaches.
+- `Visibility` (built with the words of the application): `marks`, and `columns($catalogue, $id)`.
 - `Host`: what the application does beside the data. It is given to `Worktables`.
 - `Input`: the checks of what is given for a definition.
 - `Catalogue`: the two tables of the definitions.
@@ -202,8 +208,8 @@ Each step ends with the whole suite on SQLite and GrugletDB; MySQL runs in CI.
 - **Reading and writing rows.** The package has the rules, not the queries. To be used by itself, by a
   version in Python or by tools for a language model, it needs simple ones of its own: create, read, update,
   delete, list with a few filters.
-- **Permissions from the catalogue.** The framework reads them from the scripts it generates. Reading them
-  from the catalogue frees the package from those, and changes behaviour: the mark of a visibility column
-  is a word of the language of the application, and a script changes only when it is written again.
-- **"Personal" visibility, kept as it was.** Nothing writes its column, so the records API shows those users
-  every row, while the classic pages show them the rows they inserted, whatever the VP column says.
+- **Permissions from the catalogue.** What a user may do is read by the framework from the scripts it
+  generates. Reading it from the catalogue frees the package from those, as was done for the visibility
+  columns.
+- **"Personal" visibility without a VP column.** The classic pages show those users the rows they inserted,
+  the records API shows them every row.

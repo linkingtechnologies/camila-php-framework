@@ -147,3 +147,17 @@ CODE);
     same(array(" WHERE ente='A' ", " WHERE (a=1 OR b=2) AND ente='A' "), array($r[5], $r[6]), 'where');
     same(array(array('id' => 'u', 'id2' => 7)), $r[7], 'the uuid as id');
 });
+
+// the word of the language of the application is found anywhere in the options, as it always was;
+// the words of the other languages only on their own
+test('worktable package: the words that mark a visibility column', function (TestApp $app) {
+    $r = run_in_app($app, <<<'CODE'
+$visibility = new \LinkingTechnologies\Worktable\Visibility(array('group' => array('VG', 'GV'), 'personal' => array('VP', 'PV')));
+$marked = array();
+foreach (array('VP', 'autofocusVP', 'PV', 'autofocus, pv', 'PROVINCE(PV)', '${ELENCO.PV}', 'D.V.G.', '') as $options)
+    $marked[] = $visibility->marks($options, 'personal');
+echo "\nRESULT " . json_encode($marked) . "\n";
+CODE);
+    same(array(true, true, true, true, false, false, false, false), $r, 'personal');
+});
+

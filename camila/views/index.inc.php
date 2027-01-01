@@ -75,15 +75,12 @@ function camila_autosuggest_visibility($table)
 {
     global $_CAMILA;
     $type = $_CAMILA['user_visibility_type'];
-    $file = CAMILA_WORKTABLES_DIR . '/' . $table . '.visibility.inc.php';
-    if (($type != 'personal' && $type != 'group') || !preg_match('/(\d+)$/', $table, $matches) || !is_file($file))
+    if ($type != 'personal' && $type != 'group')
         return '';
-    $camila_vp = $camila_vg = [];
-    require $file;
-    $columns = $type == 'personal' ? $camila_vp : $camila_vg;
-    if (!isset($columns[$matches[1]]))
+    $column = CamilaVisibility::columns($table)[$type];
+    if ($column === '')
         return '';
-    return ' and ' . $columns[$matches[1]] . '=' . $_CAMILA['db']->qstr($type == 'personal' ? $_CAMILA['user'] : $_CAMILA['user_group']);
+    return ' and ' . $column . '=' . $_CAMILA['db']->qstr($type == 'personal' ? $_CAMILA['user'] : $_CAMILA['user_group']);
 }
 
 if (isset($_REQUEST['camila_autosuggest'])) {

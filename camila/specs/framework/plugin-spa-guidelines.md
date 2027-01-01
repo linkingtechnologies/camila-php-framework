@@ -266,6 +266,8 @@ visibility. `D.V.G.` is only the description that goes with the group code.
 
 Which column filters depends on the user's `visibility_type`: `group` compares `VG` with the user's group,
 `personal` compares `VP` with the user name. Other users, and tables without that column, are not filtered.
+`VP` filters from the framework of 2027-01-01 on. The API reads the definition of the worktable; the
+classic list page filters once the worktable has been updated again.
 
 What the API does (framework of 2026-12-13 or later):
 
