@@ -45,6 +45,87 @@ final class Database
         return (int) $this->connection->GenID($name, $first);
     }
 
+    private function onSqlite(): bool
+    {
+        return in_array($this->connection->databaseType, array('sqlite', 'sqlite3'));
+    }
+
+    /* The next number of the counter $sequence, which starts from $first, for a caller that writes
+       through a connection of its own, $writer. On SQLite the number has to come from that one:
+       inside a transaction of the caller the other finds the database locked, and GenID() returns
+       false. The counter is the one of nextId(): same table, same first value. */
+    public function nextNumber(string $sequence, int $first, \PDO $writer)
+    {
+        if (!$this->onSqlite()) {
+            $db = $this->connection;
+            if ($db->dataProvider !== 'mysql')
+                return $db->GenID($sequence, $first);
+            // On MySQL ADOdb creates a missing counter in several steps, and a request that finds
+            // it half made gets id 0: one request at a time asks for an id.
+            $lock = 'MD5(CONCAT(DATABASE(), ' . $db->qstr('/' . $sequence) . '))';
+            $db->Execute("SELECT GET_LOCK($lock, 10)");
+            try {
+                return $db->GenID($sequence, $first);
+            } finally {
+                $db->Execute("SELECT RELEASE_LOCK($lock)");
+            }
+        }
+        // A savepoint works both inside a transaction and on its own.
+        $writer->exec('SAVEPOINT worktable_number');
+        try {
+            // Write first. A transaction that has already read the database gets "locked" at once
+            // instead of waiting for another writer.
+            try {
+                $found = $this->send($writer, "UPDATE $sequence SET id = id + 1")->rowCount();
+            } catch (\PDOException $e) {
+                if (strpos($e->getMessage(), 'no such table') === false)
+                    throw $e;
+                // On a new database another request may be creating it right now: then its row is
+                // there and must be the one counted.
+                $this->send($writer, "CREATE TABLE IF NOT EXISTS $sequence (id integer)");
+                $found = $this->send($writer, "UPDATE $sequence SET id = id + 1")->rowCount();
+            }
+            if (!$found)
+                $this->send($writer, "INSERT INTO $sequence VALUES($first)");
+            $number = (int) $this->send($writer, "SELECT id FROM $sequence")->fetchColumn(0);
+            $writer->exec('RELEASE worktable_number');
+        } catch (\Exception $e) {
+            $writer->exec('ROLLBACK TO worktable_number');
+            $writer->exec('RELEASE worktable_number');
+            throw $e;
+        }
+        return $number;
+    }
+
+    /* Moves the counter up to $number, a number given without it: a later nextNumber() would ask
+       for one already taken. */
+    public function raiseNumber(string $sequence, int $first, int $number, \PDO $writer)
+    {
+        // also creates the counter when it is missing
+        $current = (int) $this->nextNumber($sequence, $first, $writer);
+        if ($current >= $number)
+            return;
+        $db = $this->connection;
+        $raise = "UPDATE $sequence SET id = $number WHERE id < $number";
+        if ($this->onSqlite()) {
+            $this->send($writer, $raise);
+        } elseif (method_exists($db, 'GenIDBlock')) {
+            // GrugletDB: the counter is written only by the driver, on its own connection
+            $db->GenIDBlock($sequence, $number - $current, $first);
+        } elseif (str_contains((string) $db->databaseType, 'postgres')) {
+            $db->Execute("SELECT setval('$sequence', GREATEST($number, last_value)) FROM $sequence");
+        } else {
+            $db->Execute($raise);
+        }
+    }
+
+    private function send(\PDO $writer, string $sql): \PDOStatement
+    {
+        $statement = $writer->prepare($sql);
+        $statement->execute(array());
+        return $statement;
+    }
+
     public function quote($value): string
     {
         return $this->connection->qstr($value);

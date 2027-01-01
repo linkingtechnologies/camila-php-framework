@@ -7,11 +7,12 @@ tables, not as entity-attribute-value rows. From a definition it creates the tab
 while keeping the data: new columns are added, removed columns keep their values, a type change is
 refused when a value cannot be converted, and only one update of a table runs at a time. It works with
 SQLite, MySQL and GrugletDB through ADOdb, and depends on no framework. With SQLite or GrugletDB it needs
-no database server. It also keeps the definitions and checks what is asked of them.
+no database server. It also keeps the definitions, checks what
+is asked of them and holds the rules of the rows; reading and writing the rows is left to the application.
 
-**Status: step 4 of 5 done**: types, names, definitions, data tables and the lock are here. The rest of the code lives in the Camila PHP Framework and moves
-into this folder one step at a time, without copies. When the steps are done the folder becomes its own
-repository (`git subtree split --prefix=lib/worktable`) and the framework requires it with Composer.
+**Status: the five steps are done.** The code left the Camila PHP Framework one step at a time, without
+copies. Next, the folder becomes its own repository (`git subtree split --prefix=lib/worktable`) and the
+framework requires it with Composer.
 
 ## Layout
 
@@ -101,6 +102,19 @@ Method names are those of `camila/datagrid/configurator.class.php`, unless anoth
 | `deleteWorktable`, `delete_worktable`, `drop_worktable` | data table, temporary table, catalogue | bookmarks, menu, scripts |
 | `worktableList` | everything but the category | the category, read from the menu |
 
+**Rows.** PHP-CRUD-API, as changed inside `api.include.php`, stays the records API of the framework: routes,
+filters, ordering, pagination, joins, authentication and answers. The rules it had of its own for the data
+tables are the package's:
+
+| Rule | Package | Framework |
+|---|---|---|
+| System columns of a new and of a changed row | `Rows::inserted`, `Rows::updated` | who the user is, the uuid |
+| Numbers of the rows | `Database::nextNumber`, `raiseNumber` | the name of the counter |
+| The uuid as identifier | `Rows::isUuid`, `withUuidAsId` | whether it is used |
+| Who reaches which rows | `Rows::visibility`, `restricted` | the columns, read from the scripts of the worktable |
+
+What a user may do (create, update, delete) is still read by the framework from those scripts.
+
 **Stays**, by name:
 
 - Scripts and classic pages: `create_script_from_template`, `create_all_scripts`, `get_form_element`,
@@ -122,6 +136,7 @@ and the checks of `Input`.
   `finish` for a host that fills a new one its own way; `write`, which writes the data table whatever the
   definition says.
 - `Columns` (`$worktables->columns($id)`): `add`, `change`, `remove`, and `insert` without checks.
+- `Rows`: what is written in the system columns, the uuid as identifier, the rows a user reaches.
 - `Host`: what the application does beside the data. It is given to `Worktables`.
 - `Input`: the checks of what is given for a definition.
 - `Catalogue`: the two tables of the definitions.
@@ -174,7 +189,7 @@ Each step ends with the whole suite on SQLite and GrugletDB; MySQL runs in CI.
 | 2 | Folder, autoload, `composer.json`, rule test; types and names | field types, a column of each type, rename | names of accented labels, in each language in use |
 | 3 | Tables, apply, lock; `Conflict` | apply, type changes, large table, lock | |
 | 4 | Definitions, catalogue schema, `Host` | the tests of `worktables_api.php` and `worktables.php` | the order in which the host is called on delete |
-| 5 | Rows: create, read and update, out of the customised PHP-CRUD-API in `api.include.php` | `api.php` | a design of its own |
+| 5 | Rules of the rows, out of the customised PHP-CRUD-API in `api.include.php` | `api.php` | |
 
 ## Open decisions
 
@@ -184,4 +199,12 @@ Each step ends with the whole suite on SQLite and GrugletDB; MySQL runs in CI.
 - **ADOdb.** The framework pins a `dev-master` commit; the constraint of the package must accept it.
 - **Catalogue tables.** The installer of the framework loads `schema/` with its own tables
   (`camila_table_schema_files`). A repository of its own needs a few lines to create them.
-- **Rows.** Step 5 is a different job: the records API is third-party code with changes inside.
+- **Reading and writing rows.** The package has the rules, not the queries. To be used by itself, by a
+  version in Python or by tools for a language model, it needs simple ones of its own: create, read, update,
+  delete, list with a few filters.
+- **Permissions from the catalogue.** The framework reads them from the scripts it generates. Reading them
+  from the catalogue frees the package from those, and changes behaviour: the mark of a visibility column
+  is a word of the language of the application, and a script changes only when it is written again.
+- **Two things kept as they were.** A changed row gets `APIAPI` in `last_upd_src`. Nothing writes the
+  column of the "personal" visibility, so the records API shows those users every row, while the classic
+  pages show them their own.

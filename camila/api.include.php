@@ -2179,7 +2179,7 @@ namespace Tqdev\PhpCrudApi\Database {
             return implode(',', $results);
         }
 
-        public function getInsert(ReflectedTable $table, array $columnValues, bool $camilaReplica = false): string
+        public function getInsert(ReflectedTable $table, array $columnValues, array $systemColumns = array()): string
         {
             $columns = array();
             $values = array();
@@ -2190,36 +2190,9 @@ namespace Tqdev\PhpCrudApi\Database {
                 $columnValue = $this->converter->convertColumnValue($column);
                 $values[] = $columnValue;
             }
-			// with _replica the caller sends these columns itself
-			if (str_contains($table->getRealName(),'_worktable') && !$camilaReplica) {
-				$columns[] = '"' . 'id' . '"';
+			foreach ($systemColumns as $systemColumn) {
+				$columns[] = '"' . $systemColumn . '"';
 				$values[] = '?';
-				if (defined('CAMILA_APPLICATION_UUID_ENABLED') && CAMILA_APPLICATION_UUID_ENABLED === true) {
-					$columns[] = '"' . 'uuid' . '"';
-					$values[] = '?';
-				}
-				$columns[] = '"' . 'created_by' . '"';
-				$values[] = '?';
-				$columns[] = '"' . 'created' . '"';
-				$values[] = '?';
-				$columns[] = '"' . 'created_src' . '"';
-				$values[] = '?';
-				$columns[] = '"' . 'created_by_surname' . '"';
-				$values[] = '?';
-				$columns[] = '"' . 'created_by_name' . '"';
-				$values[] = '?';
-				$columns[] = '"' . 'last_upd' . '"';
-				$values[] = '?';
-				$columns[] = '"' . 'last_upd_by' . '"';
-				$values[] = '?';
-				$columns[] = '"' . 'last_upd_src' . '"';
-				$values[] = '?';
-				$columns[] = '"' . 'last_upd_by_surname' . '"';
-				$values[] = '?';
-				$columns[] = '"' . 'last_upd_by_name' . '"';
-				$values[] = '?';
-				$columns[] = '"' . 'mod_num' . '"';
-				$values[] = '?';				
 			}
             $columnsSql = '(' . implode(',', $columns) . ')';
             $valuesSql = '(' . implode(',', $values) . ')';
@@ -2237,7 +2210,7 @@ namespace Tqdev\PhpCrudApi\Database {
             }
         }
 
-        public function getUpdate(ReflectedTable $table, array $columnValues, bool $camilaReplica = false): string
+        public function getUpdate(ReflectedTable $table, array $columnValues, array $systemColumns = array()): string
         {
             $results = array();
             foreach ($columnValues as $columnName => $columnValue) {
@@ -2246,16 +2219,13 @@ namespace Tqdev\PhpCrudApi\Database {
                 $columnValue = $this->converter->convertColumnValue($column);
                 $results[] = $quotedColumnName . '=' . $columnValue;
             }
-			
-			if (str_contains($table->getRealName(),'_worktable') && !$camilaReplica) {
-				$results[] = '"' . 'last_upd' . '" = ?';
-				$results[] = '"' . 'last_upd_by' . '" = ?';
-				$results[] = '"' . 'last_upd_src' . '" = ?';
-				$results[] = '"' . 'last_upd_by_surname' . '" = ?';
-				$results[] = '"' . 'last_upd_by_name' . '" = ?';
+			foreach ($systemColumns as $systemColumn) {
+				$results[] = '"' . $systemColumn . '" = ?';
+			}
+			if ($systemColumns) {
 				$results[] = '"' . 'mod_num' . '" = mod_num + 1';
 			}
-			
+
             return implode(',', $results);
         }
 
@@ -2819,83 +2789,28 @@ namespace Tqdev\PhpCrudApi\Database {
             return $condition;
         }
 
-        // Camila: the id of a new worktable record. On SQLite it has to come from
-        // the API's own connection: inside a batch transaction the application's
-        // connection finds the database locked and GenID() returns false.
-        private function camilaNextWorktableId()
+        // Camila: the counter of the ids of the worktable records (see Database::nextNumber).
+        private function camilaCounter(): array
         {
             global $_CAMILA;
-            $sequence = CAMILA_APPLICATION_PREFIX . 'worktableseq';
-            if (!in_array($_CAMILA['db']->databaseType, ['sqlite', 'sqlite3'])) {
-                $db = $_CAMILA['db'];
-                if ($db->dataProvider !== 'mysql') {
-                    return $db->GenID($sequence, 100000);
-                }
-                // On MySQL ADOdb creates a missing counter in several steps, and a request
-                // that finds it half made gets id 0: one request at a time asks for an id.
-                $lock = 'MD5(CONCAT(DATABASE(), ' . $db->qstr('/' . $sequence) . '))';
-                $db->Execute("SELECT GET_LOCK($lock, 10)");
-                try {
-                    return $db->GenID($sequence, 100000);
-                } finally {
-                    $db->Execute("SELECT RELEASE_LOCK($lock)");
-                }
-            }
-            // A savepoint works both inside the batch transaction and on its own.
-            $this->pdo->exec('SAVEPOINT camila_genid');
-            try {
-                // Write first. A transaction that has already read the database
-                // gets "locked" at once instead of waiting for another writer.
-                try {
-                    $found = $this->query("UPDATE $sequence SET id = id + 1", [])->rowCount();
-                } catch (\PDOException $e) {
-                    if (strpos($e->getMessage(), 'no such table') === false) {
-                        throw $e;
-                    }
-                    // On a new database another request may be creating it right
-                    // now: then its row is there and must be the one counted.
-                    $this->query("CREATE TABLE IF NOT EXISTS $sequence (id integer)", []);
-                    $found = $this->query("UPDATE $sequence SET id = id + 1", [])->rowCount();
-                }
-                // same table and first value (100000) as ADOdb's GenID()
-                if (!$found) {
-                    $this->query("INSERT INTO $sequence VALUES(100000)", []);
-                }
-                $id = (int) $this->query("SELECT id FROM $sequence", [])->fetchColumn(0);
-                $this->pdo->exec('RELEASE camila_genid');
-            } catch (\Exception $e) {
-                $this->pdo->exec('ROLLBACK TO camila_genid');
-                $this->pdo->exec('RELEASE camila_genid');
-                throw $e;
-            }
-            return $id;
+            return array(new \LinkingTechnologies\Worktable\Database($_CAMILA['db']),
+                CAMILA_APPLICATION_PREFIX . 'worktableseq', 100000);
+        }
+
+        private function camilaNextWorktableId()
+        {
+            list($database, $sequence, $first) = $this->camilaCounter();
+            return $database->nextNumber($sequence, $first, $this->pdo);
         }
 
         /**
          * A row copied with _replica keeps the id of its source: move the counter of the
-         * worktable ids up to it, or a later insert would ask for a number already taken.
+         * worktable ids up to it.
          */
         private function camilaRaiseWorktableId(int $id): void
         {
-            global $_CAMILA;
-            // also creates the counter when it is missing
-            $current = (int) $this->camilaNextWorktableId();
-            if ($current >= $id) {
-                return;
-            }
-            $sequence = CAMILA_APPLICATION_PREFIX . 'worktableseq';
-            $db = $_CAMILA['db'];
-            $raise = "UPDATE $sequence SET id = $id WHERE id < $id";
-            if (in_array($db->databaseType, ['sqlite', 'sqlite3'])) {
-                $this->query($raise, []);
-            } elseif (method_exists($db, 'GenIDBlock')) {
-                // GrugletDB: the counter is written only by the driver, on its own connection
-                $db->GenIDBlock($sequence, $id - $current, 100000);
-            } elseif (str_contains((string) $db->databaseType, 'postgres')) {
-                $db->Execute("SELECT setval('$sequence', GREATEST($id, last_value)) FROM $sequence");
-            } else {
-                $db->Execute($raise);
-            }
+            list($database, $sequence, $first) = $this->camilaCounter();
+            $database->raiseNumber($sequence, $first, $id, $this->pdo);
         }
 
         public function createSingle(ReflectedTable $table, array $columnValues) /*: ?String*/
@@ -2906,27 +2821,15 @@ namespace Tqdev\PhpCrudApi\Database {
             $pkName = $table->getPk()->getName();
 			// _replica keeps the caller's id and audit fields: admins only.
 			$camilaReplica = isset($_GET['_replica']) && ($_CAMILA['adm_user_group'] ?? '') === CAMILA_ADM_USER_GROUP;
-			$insertColumns = $this->columns->getInsert($table, $columnValues, $camilaReplica);
+			$system = array();
 			if (str_contains($table->getRealName(),'_worktable') && !$camilaReplica) {
-				$id  = $this->camilaNextWorktableId();
-				$now = $_CAMILA['db']->BindTimeStamp(date("Y-m-d H:i:s", time()));
-				$columnValues['id'] = $id;
-
-				if (defined('CAMILA_APPLICATION_UUID_ENABLED') && CAMILA_APPLICATION_UUID_ENABLED === true) {
-					$columnValues['uuid'] = camila_generate_uuid();
-				}
-				$columnValues['created_by']='API';
-				$columnValues['created'] = $now;
-				$columnValues['created_src'] = 'API';
-				$columnValues['created_by_surname']  = $_CAMILA['user_surname'];
-				$columnValues['created_by_name']     = $_CAMILA['user_name'];
-				$columnValues['last_upd']            = $now;
-				$columnValues['last_upd_by']         = 'API';/*$_CAMILA['user'];*/
-				$columnValues['last_upd_src']        = 'API';
-				$columnValues['last_upd_by_surname'] = $_CAMILA['user_surname'];
-				$columnValues['last_upd_by_name']    = $_CAMILA['user_name'];
-				$columnValues['mod_num']             = 0;
+				$uuid = defined('CAMILA_APPLICATION_UUID_ENABLED') && CAMILA_APPLICATION_UUID_ENABLED === true
+					? camila_generate_uuid() : null;
+				$system = \LinkingTechnologies\Worktable\Rows::inserted($this->camilaNextWorktableId(), $uuid,
+					$_CAMILA['db']->BindTimeStamp(date("Y-m-d H:i:s", time())), $_CAMILA['user_surname'], $_CAMILA['user_name']);
 			}
+			$insertColumns = $this->columns->getInsert($table, $columnValues, array_keys($system));
+			$columnValues = array_replace($columnValues, $system);
 			$parameters = array_values($columnValues);
 				
             $sql = 'INSERT INTO "' . $tableRealName . '" ' . $insertColumns;
@@ -2983,28 +2886,13 @@ namespace Tqdev\PhpCrudApi\Database {
             if (!$this->isWorktableUuidMode($table)) {
                 return $records;
             }
-            $pkName = $table->getPk()->getName();
-            foreach ($records as &$record) {
-                $numericId = $record[$pkName] ?? null;
-                if (isset($record['uuid'])) {
-                    $record['id'] = $record['uuid'];
-                    unset($record['uuid']);
-                }
-                if ($numericId !== null) {
-                    $record['id2'] = $numericId;
-                    if ($pkName !== 'id') {
-                        unset($record[$pkName]);
-                    }
-                }
-            }
-            unset($record);
-            return $records;
+            return \LinkingTechnologies\Worktable\Rows::withUuidAsId($records, $table->getPk()->getName());
         }
 
         private function getLookupColumn(ReflectedTable $table, string $id) /*: ReflectedColumn*/
         {
             if (defined('CAMILA_APPLICATION_UUID_ENABLED') && CAMILA_APPLICATION_UUID_ENABLED
-                && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $id)
+                && \LinkingTechnologies\Worktable\Rows::isUuid($id)
                 && in_array('uuid', $table->getColumnNames())) {
                 return $table->getColumn('uuid');
             }
@@ -3037,23 +2925,13 @@ namespace Tqdev\PhpCrudApi\Database {
                 }
                 $columns[$id] = array('personal' => $camila_vp[$id] ?? '', 'group' => $camila_vg[$id] ?? '');
             }
-            if ($columns[$id][$type] === '') {
-                return '';
-            }
-            $value = $type === 'personal' ? $_CAMILA['user'] : $_CAMILA['user_group'];
-            return $columns[$id][$type] . '=' . $_CAMILA['db']->qstr($value);
+            return \LinkingTechnologies\Worktable\Rows::visibility($type, $columns[$id], $_CAMILA['user'], $_CAMILA['user_group'],
+                fn($value) => $_CAMILA['db']->qstr($value));
         }
 
         private function addVisibility(string $whereClause, string $tableRealName): string
         {
-            $visibility = $this->getVisibilityCondition($tableRealName);
-            if ($visibility === '') {
-                return $whereClause;
-            }
-            if (trim($whereClause) === '') {
-                return ' WHERE ' . $visibility . ' ';
-            }
-            return ' WHERE (' . substr(ltrim($whereClause), strlen('WHERE ')) . ') AND ' . $visibility . ' ';
+            return \LinkingTechnologies\Worktable\Rows::restricted($whereClause, $this->getVisibilityCondition($tableRealName));
         }
 
         /* Whether the current user may reach the record with this id. */
@@ -3203,21 +3081,18 @@ namespace Tqdev\PhpCrudApi\Database {
             $this->converter->convertColumnValues($table, $columnValues);
 			// as in createSingle: with _replica the audit fields are the caller's
 			$camilaReplica = isset($_GET['_replica']) && ($_CAMILA['adm_user_group'] ?? '') === CAMILA_ADM_USER_GROUP;
-            $updateColumns = $this->columns->getUpdate($table, $columnValues, $camilaReplica);
+			$system = array();
+			if (str_contains($table->getRealName(),'_worktable') && !$camilaReplica) {
+				$system = \LinkingTechnologies\Worktable\Rows::updated($_CAMILA['db']->BindTimeStamp(date("Y-m-d H:i:s", time())),
+					$_CAMILA['user_surname'], $_CAMILA['user_name']);
+			}
+            $updateColumns = $this->columns->getUpdate($table, $columnValues, array_keys($system));
             $tableName = $table->getName();
             $tableRealName = $table->getRealName();
             $condition = new ColumnCondition($this->getLookupColumn($table, $id), 'eq', $id);
             $condition = $this->addMiddlewareConditions($tableName, $condition);
 
-			if (str_contains($table->getRealName(),'_worktable') && !$camilaReplica) {
-				$now = $_CAMILA['db']->BindTimeStamp(date("Y-m-d H:i:s", time()));
-				$columnValues['last_upd']            = $now;
-				$columnValues['last_upd_by']         = 'API' . /*$_CAMILA['user'];*/
-				$columnValues['last_upd_src']        = 'API';
-				$columnValues['last_upd_by_surname'] = $_CAMILA['user_surname'];
-				$columnValues['last_upd_by_name']    = $_CAMILA['user_name'];
-				//$columnValues['mod_num']             = 0;
-			}
+			$columnValues = array_replace($columnValues, $system);
 
             $parameters = array_values($columnValues);
             $whereClause = $this->conditions->getWhereClause($condition, $parameters);

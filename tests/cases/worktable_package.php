@@ -123,3 +123,27 @@ CODE);
         'publish Magazzino', 'changed', 'applied: table, definition',
         'deleting page2: no table, definition', 'deleted: no table, no definition'), $r, 'calls');
 });
+
+// what whoever writes and reads the rows asks the package: the API does, and so would another one
+test('worktable package: the rules of the rows', function (TestApp $app) {
+    $r = run_in_app($app, <<<'CODE'
+use LinkingTechnologies\Worktable\Rows;
+$quote = fn($value) => "'$value'";
+$columns = array('personal' => '', 'group' => 'ente');
+echo "\nRESULT " . json_encode(array(
+    array_keys(Rows::inserted(5, null, 'now', 'Rossi', 'Anna')),
+    array_slice(array_keys(Rows::inserted(5, 'u', 'now', 'Rossi', 'Anna')), 0, 2),
+    Rows::visibility('group', $columns, 'anna', 'A', $quote),
+    Rows::visibility('personal', $columns, 'anna', 'A', $quote),
+    Rows::visibility('', $columns, 'anna', 'A', $quote),
+    Rows::restricted('', "ente='A'"), Rows::restricted(' WHERE a=1 OR b=2', "ente='A'"),
+    Rows::withUuidAsId(array(array('id' => 7, 'uuid' => 'u')), 'id'),
+)) . "\n";
+CODE);
+    same(array('id', 'created_by', 'created', 'created_src', 'created_by_surname', 'created_by_name',
+        'last_upd', 'last_upd_by', 'last_upd_src', 'last_upd_by_surname', 'last_upd_by_name', 'mod_num'), $r[0], 'a new row');
+    same(array('id', 'uuid'), $r[1], 'with a uuid');
+    same(array("ente='A'", '', ''), array($r[2], $r[3], $r[4]), 'visibility');
+    same(array(" WHERE ente='A' ", " WHERE (a=1 OR b=2) AND ente='A' "), array($r[5], $r[6]), 'where');
+    same(array(array('id' => 'u', 'id2' => 7)), $r[7], 'the uuid as id');
+});
