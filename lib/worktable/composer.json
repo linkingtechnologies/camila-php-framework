@@ -1,6 +1,6 @@
 {
     "name": "linkingtechnologies/worktable",
-    "description": "Metadata-driven tables: defined at run time, each a real database table",
+    "description": "Metadata-driven tables for PHP: defined at run time, stored as real database tables (SQLite, MySQL, GrugletDB)",
     "type": "library",
     "license": "LGPL-3.0-only",
     "require": {

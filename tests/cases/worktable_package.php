@@ -56,6 +56,20 @@ CODE);
     same(array('datainizio', 'citt', 'order1', 'note2', 'field', 'citta-d-arte'), $r, 'names');
 });
 
+// what differs from a database to another, and ADOdb, stay in two classes: a version in another
+// language writes those again and translates the rest
+test('worktable package: only Schema and Database know the database', function (TestApp $app) {
+    $found = array();
+    foreach (glob($app->root . '/lib/worktable/src/*.php') as $file) {
+        if (in_array(basename($file), array('Schema.php', 'Database.php'), true))
+            continue;
+        if (preg_match('/->connection\b|databaseType|ADODB_|NewDataDictionary|->Meta[A-Z]|SetFetchMode|\bpragma\b|sqlite_master/i',
+            php_strip_whitespace($file), $match))
+            $found[] = basename($file) . ': ' . $match[0];
+    }
+    same(array(), $found, 'database specifics outside Schema and Database');
+});
+
 test('worktable package: it uses nothing of the framework', function (TestApp $app) {
     $files = glob($app->root . '/lib/worktable/src/*.php');
     check(count($files) > 0, 'no source file found');

@@ -55,26 +55,21 @@ final class Names
     /* A free title for the worktable $id, when a person chooses one: formulas, movements and the
        API find a worktable by its title. Returns $title, followed by a number when another
        worktable of the catalogue table $catalogue already answers to it. To be called before the
-       title is saved: a worktable keeps the name it already has. $db is an ADOdb connection. */
-    public static function uniqueTitle($db, string $catalogue, $title, $id, string $language): string
+       title is saved: a worktable keeps the name it already has. */
+    public static function uniqueTitle(Database $database, string $catalogue, $title, $id, string $language): string
     {
         $title = trim((string) $title);
         if ($title === '')
             return $title;
 
-        $old = $db->SetFetchMode(ADODB_FETCH_ASSOC);
-        $result = $db->Execute('SELECT id,short_title FROM ' . $catalogue);
-        $db->SetFetchMode($old);
-
         $own = null;
         $taken = array();
-        while (!$result->EOF) {
-            $name = self::apiName((string) $result->fields['short_title'], $language);
-            if ($result->fields['id'] == $id)
+        foreach ($database->rows('SELECT id,short_title FROM ' . $catalogue) as $row) {
+            $name = self::apiName((string) $row['short_title'], $language);
+            if ($row['id'] == $id)
                 $own = $name;
             else
                 $taken[$name] = true;
-            $result->MoveNext();
         }
         if (self::apiName($title, $language) === $own)
             return $title;

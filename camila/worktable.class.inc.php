@@ -61,7 +61,7 @@ class CamilaWorkTable
 	// the title is saved: a sheet keeps the name it already has.
 	function getUniqueSheetTitle($title, $id)
 	{
-		return \LinkingTechnologies\Worktable\Names::uniqueTitle($this->db, $this->wtTable, $title, $id, CAMILA_LANG);
+		return \LinkingTechnologies\Worktable\Names::uniqueTitle(new \LinkingTechnologies\Worktable\Database($this->db), $this->wtTable, $title, $id, CAMILA_LANG);
 	}
 
 	function getWorktableSheets()

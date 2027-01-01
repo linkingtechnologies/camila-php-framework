@@ -1,6 +1,13 @@
 # linkingtechnologies/worktable
 
-Metadata-driven tables: administrators define them at run time, and each one is a real database table.
+> Draft description, to be revised.
+
+A PHP library for metadata-driven tables: tables that are defined at run time and exist as real database
+tables, not as entity-attribute-value rows. From a definition it creates the table and later changes it
+while keeping the data: new columns are added, removed columns keep their values, a type change is
+refused when a value cannot be converted, and only one update of a table runs at a time. It works with
+SQLite, MySQL and GrugletDB through ADOdb, and depends on no framework. With SQLite or GrugletDB it needs
+no database server.
 
 **Status: step 3 of 5 done**: types, names, data tables and the lock are here. The rest of the code lives in the Camila PHP Framework and moves
 into this folder one step at a time, without copies. When the steps are done the folder becomes its own
@@ -34,6 +41,15 @@ accents typed as separate characters are now removed also without the `intl` ext
 already were with it.
 
 The list of reserved words credits a Drupal page; it is a list of SQL keywords.
+
+## Another language
+
+A version of the package in Python writes `Schema` and `Database` again, for MySQL, SQLite and
+GrugletDB, and translates the rest. A test keeps ADOdb and the differences between databases inside
+those two (`tests/cases/worktable_package.php`).
+
+Translate with care where the languages differ without an error: `strtolower` changes ASCII letters
+only, and `\d` in a pattern means the ten ASCII digits. Shared test cases are still to be written.
 
 ## Rules
 
@@ -110,7 +126,9 @@ Here now:
 - `Column`: what the API says of a column.
 - `Tables`: writes the data table of a worktable from its definition, one update at a time.
 - `Catalogue`: reads the columns of a definition; step 4 adds the rest.
-- `Database`, `Lock`: what the package does with the ADOdb connection, and the lock files.
+- `Schema`: everything that differs from a database to another, reading and changing the structure of a
+  table. `Tables` decides what to do, `Schema` knows how.
+- `Database`, `Lock`: the queries through the ADOdb connection, and the lock files.
 - `Conflict`, `StorageError`: see below.
 
 ```php

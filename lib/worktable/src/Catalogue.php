@@ -19,7 +19,7 @@ final class Catalogue
 
     private function of($id): string
     {
-        return 'wt_id=' . $this->database->connection->qstr($id);
+        return 'wt_id=' . $this->database->quote($id);
     }
 
     /* Every column of the worktable, the removed ones too. */
@@ -31,7 +31,7 @@ final class Catalogue
     public function liveColumns($id): array
     {
         return $this->database->rows('select * from ' . $this->columns . ' where ' . $this->of($id)
-            . ' and is_deleted<>' . $this->database->connection->qstr('y') . ' order by sequence, id');
+            . ' and is_deleted<>' . $this->database->quote('y') . ' order by sequence, id');
     }
 
     /* How many columns have reached the data table. Removed ones count too: any applied column means
@@ -40,7 +40,7 @@ final class Catalogue
     public function appliedColumns($id): int
     {
         $rows = $this->database->rows('select count(*) as c from ' . $this->columns . ' where (' . $this->of($id)
-            . ' and applied_to_database <> ' . $this->database->connection->qstr('n') . ')');
+            . ' and applied_to_database <> ' . $this->database->quote('n') . ')');
         return intval($rows[0]['c']);
     }
 
