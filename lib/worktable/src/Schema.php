@@ -47,9 +47,15 @@ final class Schema
         return $this->usesSqliteSql() || $type === 'C' || $type === 'X';
     }
 
+    /* The names of the tables of the database, in lower case. */
+    public function tableNames(): array
+    {
+        return array_map('strtolower', (array) $this->database->connection->MetaTables('TABLES'));
+    }
+
     private function hasTable(string $table): bool
     {
-        return in_array(strtolower($table), array_map('strtolower', (array) $this->database->connection->MetaTables('TABLES')), true);
+        return in_array(strtolower($table), $this->tableNames(), true);
     }
 
     /* Column => the schema type it has now (see Types). Empty without a table. */

@@ -7,9 +7,9 @@ tables, not as entity-attribute-value rows. From a definition it creates the tab
 while keeping the data: new columns are added, removed columns keep their values, a type change is
 refused when a value cannot be converted, and only one update of a table runs at a time. It works with
 SQLite, MySQL and GrugletDB through ADOdb, and depends on no framework. With SQLite or GrugletDB it needs
-no database server.
+no database server. It also keeps the definitions and checks what is asked of them.
 
-**Status: step 3 of 5 done**: types, names, data tables and the lock are here. The rest of the code lives in the Camila PHP Framework and moves
+**Status: step 4 of 5 done**: types, names, definitions, data tables and the lock are here. The rest of the code lives in the Camila PHP Framework and moves
 into this folder one step at a time, without copies. When the steps are done the folder becomes its own
 repository (`git subtree split --prefix=lib/worktable`) and the framework requires it with Composer.
 
@@ -20,7 +20,7 @@ lib/worktable/
   README.md
   LICENSE, COPYING
   composer.json   name linkingtechnologies/worktable, licence LGPL-3.0-only, PSR-4 LinkingTechnologies\Worktable\ -> src/
-  schema/         XML of the two catalogue tables (from step 4)
+  schema/         XML of the two catalogue tables, loaded by the installer with those of the framework
   src/
 ```
 
@@ -88,7 +88,7 @@ Method names are those of `camila/datagrid/configurator.class.php`, unless anoth
 |---|---|
 | Types and names (done) | `schema_type`, `value_fits`, `get_field_name`, `check_fieldname`, the reserved words, default sizes, the types of `fieldTypes`; from `CamilaWorkTable`: `getSheetApiName`, `removeSpaces`, `remove_accents` and its helpers, `columnEntry`, `getUniqueSheetTitle`, `REMOVED_COLUMN` |
 | Tables (done) | `physical_types`, `needs_new_table`, `add_columns`, `table_matches`, `row_blocks`, `drop_table`, `empty_to_null`, `check_values`, `check_types`, `stop_if_rows_left_in`, `one_update_at_a_time`, `get_xml_schema_tag`, `uses_sqlite_sql`, `execute`, `write`, `definition_rows`, `live_columns`, the table part of `update_table` |
-| Definitions | `add_column`, `mark_changed`, `remove_column`, `addColumn`, `updateColumn`, `removeColumn`, `column_record`, `column_row`, `column_definition`, `check_column_name`, `check_column_label`, `check_separators`, `check_lookup`, `text_value`, `only_keys`, `worktable_label`, `insert_worktable`, `worktableList`, `worktableDefinition`, `emptyWorktable` |
+| Definitions (done) | `add_column`, `mark_changed`, `remove_column`, `addColumn`, `updateColumn`, `removeColumn`, `column_record`, `column_row`, `column_definition`, `check_column_name`, `check_column_label`, `check_separators`, `check_lookup`, `text_value`, `only_keys`, `worktable_label`, `insert_worktable`, `worktableList`, `worktableDefinition`, `emptyWorktable` |
 
 **Split**: the package does the data, the framework adds menu and pages.
 
@@ -109,53 +109,46 @@ Method names are those of `camila/datagrid/configurator.class.php`, unless anoth
 - Spreadsheets: `xls_import`, `importXlsData`, `xls_read`, `xls_count_sheets`, `creation_failed`,
   `read_spreadsheet`, `write_spreadsheet`, `is_configuration_sheet`, `createWorktableFromSpreadsheet`.
 - Menu and categories: `category_page`, `menu_parents`, `publish_in_menu`, `hide_unused_categories`,
-  `name_category_in_worktables`, `category_label`, `categoryList`, `updateCategory`.
+  `name_category_in_worktables`, `categoryName`, `categoryList`, `updateCategory`.
 - Translations (`translation_init`, `camila_get_translation`, `camila_get_translation_array`,
   `camila_information_text`), login and permissions of users, the REST API.
 
-`createWorktableFromSpreadsheet` stays and still needs, public in the package: a new worktable with its
-columns (`insert_worktable`, `add_column`, `finish_worktable`) and `text_value`, `check_column_label`,
-`check_separators`.
+`createWorktableFromSpreadsheet` stays and asks the package for the rest: `Worktables::insert` and `finish`,
+and the checks of `Input`.
 
 ## Public API
 
-Here now:
-
-- `Types`: the types, their database type, their default sizes, what a value of each can hold.
-- `Names`: the name in the API, the name of the column of the table, a free title for a worktable.
-- `Column`: what the API says of a column.
+- `Worktables`: the worktables. `all`, `get`, `create`, `update`, `apply`, `truncate`, `delete`; `insert` and
+  `finish` for a host that fills a new one its own way; `write`, which writes the data table whatever the
+  definition says.
+- `Columns` (`$worktables->columns($id)`): `add`, `change`, `remove`, and `insert` without checks.
+- `Host`: what the application does beside the data. It is given to `Worktables`.
+- `Input`: the checks of what is given for a definition.
+- `Catalogue`: the two tables of the definitions.
 - `Tables`: writes the data table of a worktable from its definition, one update at a time.
-- `Catalogue`: reads the columns of a definition; step 4 adds the rest.
 - `Schema`: everything that differs from a database to another, reading and changing the structure of a
   table. `Tables` decides what to do, `Schema` knows how.
+- `Types`, `Names`, `Column`: types, names, and what the API says of a column.
 - `Database`, `Lock`: the queries through the ADOdb connection, and the lock files.
-- `Conflict`, `StorageError`: see below.
+- `InvalidDefinition`, `Conflict`, `StorageError`: see below.
 
 ```php
 $database = new Database($adodb);
-$tables = new Tables($database, new Catalogue($database, $columnsTable), new Lock($lockFolder),
-    $dataTablePrefix);
-$tables->apply($id);                   // array('existed' => bool, 'failure' => string)
+$catalogue = new Catalogue($database, $worktablesTable, $columnsTable, $columnSequence);
+$tables = new Tables($database, $catalogue, new Lock($lockFolder), $dataTablePrefix);
+$worktables = new Worktables($catalogue, $tables, $host, $nameLanguage, $largestId);
+
+$made = $worktables->create(array('label' => 'Materials',
+    'columns' => array(array('label' => 'Quantity', 'type' => 'integer'))), $language);
+$worktables->columns($made['id'])->add(array('label' => 'Note'));
+$worktables->apply($made['id'], $language);
 ```
 
-`configurator` calls it, then writes the scripts and the titles of the menu.
+A definition is given and returned as the arrays the API uses. `configurator` is the host of the framework:
+its public methods call these, and its methods of `Host` write the menu, the scripts and the bookmarks.
 
-A sketch of the rest; the signatures are settled by the step that moves the code.
-
-```php
-$worktables = new LinkingTechnologies\Worktable\Worktables($adodb, $config, $hooks);
-
-$worktables->all();                    // worktableList
-$worktables->get($id);                 // worktableDefinition
-$worktables->create($definition);      // createWorktable
-$worktables->update($id, $changes);    // updateWorktable
-$worktables->apply($id);               // applyWorktable
-$worktables->truncate($id);            // emptyWorktable
-$worktables->delete($id);              // deleteWorktable
-$worktables->columns($id)->add($column);
-```
-
-A definition is given and returned as the arrays the API already uses.
+The host is called in this order when a worktable is deleted, while no other request updates it: the data
+table is dropped (when it cannot be, the definition stays), `deleting`, the definition goes, `deleted`.
 
 ## Errors
 
@@ -168,9 +161,8 @@ The exceptions extend the ones thrown today, so the `catch` blocks of `cf_handle
 | `StorageError` | `RuntimeException` | 500 |
 
 `Conflict` carries a reason (`busy`, `rows_left`, `invalid_values`, ...) and its details. The messages
-are English; the framework translates by reason, as it does today for `camila.worktable.busy` and
-`camila.worktable.rowsleft`. `CamilaWorktableConflict` is gone: no caller was left, plugins included.
-`InvalidDefinition` comes with step 4.
+are English; the framework translates by reason `busy` and `rows_left`. `CamilaWorktableConflict` is gone: no caller was left, plugins included.
+The other reasons name what the definition runs into: see `Conflict`.
 
 ## Steps
 
@@ -181,11 +173,8 @@ Each step ends with the whole suite on SQLite and GrugletDB; MySQL runs in CI.
 | 1 | This design | | |
 | 2 | Folder, autoload, `composer.json`, rule test; types and names | field types, a column of each type, rename | names of accented labels, in each language in use |
 | 3 | Tables, apply, lock; `Conflict` | apply, type changes, large table, lock | |
-| 4 | Definitions, catalogue schema, hooks | the tests of `worktables_api.php` and `worktables.php` | the order in which hooks run on delete |
+| 4 | Definitions, catalogue schema, `Host` | the tests of `worktables_api.php` and `worktables.php` | the order in which the host is called on delete |
 | 5 | Rows: create, read and update, out of the customised PHP-CRUD-API in `api.include.php` | `api.php` | a design of its own |
-
-The catalogue XML moves from `camila/tables/` in step 4; the installer, which loads every file of that
-folder, loads `schema/` too.
 
 ## Open decisions
 
@@ -193,6 +182,6 @@ folder, loads `schema/` too.
   `Types::schemaType` without `float` and `html-textarea`. It was left alone: using the other one
   changes behaviour.
 - **ADOdb.** The framework pins a `dev-master` commit; the constraint of the package must accept it.
-- **Catalogue tables.** Their XML moves to `schema/` with step 4. The framework installer loads it as it
-  loads its other tables; a repository of its own needs a few lines to create them.
+- **Catalogue tables.** The installer of the framework loads `schema/` with its own tables
+  (`camila_table_schema_files`). A repository of its own needs a few lines to create them.
 - **Rows.** Step 5 is a different job: the records API is third-party code with changes inside.

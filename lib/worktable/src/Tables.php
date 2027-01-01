@@ -42,6 +42,12 @@ final class Tables
         return $this->prefix . $id;
     }
 
+    /* The tables of the database there are, data tables among them, in lower case. */
+    public function existing(): array
+    {
+        return $this->schema->tableNames();
+    }
+
     /* Runs $update while no other request updates the worktable. */
     public function oneAtATime($id, callable $update)
     {

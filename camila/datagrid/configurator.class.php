@@ -19,13 +19,16 @@ require_once CAMILA_VENDOR_DIR . 'autoload.php';
 
 use \ForceUTF8\Encoding;
 use LinkingTechnologies\Worktable\Catalogue;
-use LinkingTechnologies\Worktable\Column;
 use LinkingTechnologies\Worktable\Conflict;
 use LinkingTechnologies\Worktable\Database;
+use LinkingTechnologies\Worktable\Host;
+use LinkingTechnologies\Worktable\Input;
+use LinkingTechnologies\Worktable\InvalidDefinition;
 use LinkingTechnologies\Worktable\Lock;
 use LinkingTechnologies\Worktable\Names;
 use LinkingTechnologies\Worktable\Tables;
 use LinkingTechnologies\Worktable\Types;
+use LinkingTechnologies\Worktable\Worktables;
 
 function camila_configurator_db_onupdate_field($lform)
 {
@@ -190,7 +193,7 @@ function camila_import_number($value)
 }
 
 #[\AllowDynamicProperties]
-class configurator
+class configurator implements Host
 {
     var $i18n = null;
     
@@ -421,26 +424,8 @@ class configurator
     /* A new worktable without columns, not applied. Returns its id. */
     private function insert_worktable(string $filename, $sheetnum, string $title, string $description, $sequence): int
     {
-        $last = $this->definition_rows('select max(id) as id from ' . CAMILA_TABLE_WORKT);
-        $id = (int) ($last[0]['id'] ?? 0) + 1;
-        if ($id > self::MAX_WORKTABLES)
-            throw new DomainException('there are no pages for more than ' . self::MAX_WORKTABLES . ' worktables');
-        $this->write(CAMILA_TABLE_WORKT, array(
-            'id' => $id,
-            'parent_id' => 0,
-            'status' => 'd',
-            'active' => 'n',
-            'filename' => basename($filename),
-            'sheetnum' => $sheetnum,
-            'scriptname' => 'cf_worktable' . $id . '.php',
-            'short_title' => $this->interactive ? camila_worktable_unique_title($this->db, $title, $id) : $title,
-            'full_title' => $description,
-            'tablename' => CAMILA_TABLE_WORKP . $id,
-            'sequence' => $sequence > 0 ? $sequence : $id,
-        ), 'INSERT', '');
-        // older versions left the removed columns of a deleted sheet: they are not of this one
-        $this->db->Execute('delete from ' . CAMILA_TABLE_WORKC . ' where wt_id=' . $this->db->qstr($id));
-        return $id;
+        return $this->worktables()->insert($title, $description, $sequence, $this->interactive,
+            array('filename' => basename($filename), 'sheetnum' => $sheetnum));
     }
 
     /* What a spreadsheet says about a new worktable: its columns, from the names in the first row
@@ -596,39 +581,7 @@ class configurator
     /* Removes a worktable with its data table. False when there is none with $id. */
     public function delete_worktable($id): bool
     {
-        return $this->one_update_at_a_time($id, fn() => $this->drop_worktable($id));
-    }
-
-    private function drop_worktable($id): bool
-    {
-        $rows = $this->definition_rows('select tablename, scriptname from ' . CAMILA_TABLE_WORKT . ' where id=' . $this->db->qstr($id));
-        if (!$rows)
-            return false;
-        $table = (string) $rows[0]['tablename'] ?: CAMILA_TABLE_WORKP . (int) $id;
-        $page = $rows[0]['scriptname'];
-
-        // The table first: when it cannot be dropped, the definition stays. With it goes the copy
-        // that a failed update may have left, which the next worktable with this id would trip on.
-        foreach (array($table, 'temp_' . $table) as $name)
-            $this->tables()->drop($name);
-        $this->database()->execute('delete from ' . CAMILA_APPLICATION_PREFIX . 'camila_bookmarks where base_url=' . $this->db->qstr($page));
-        // removed columns too: the next worktable can get the same id
-        $this->database()->execute('delete from ' . CAMILA_TABLE_WORKC . ' where wt_id=' . $this->db->qstr($id));
-        $this->database()->execute('delete from ' . CAMILA_TABLE_WORKT . ' where id=' . $this->db->qstr($id));
-
-        // the page of the menu goes back to what the installation puts there
-        $this->write(CAMILA_TABLE_PAGES, array('active' => 'no', 'visible' => 'no', 'parent' => '', 'level' => 5,
-            'label_order' => (int) $id), 'UPDATE', 'url=' . $this->db->qstr($page));
-        $this->write(CAMILA_TABLE_PLANG, array('short_title' => $page, 'full_title' => $page), 'UPDATE',
-            'page_url=' . $this->db->qstr($page));
-        $this->hide_unused_categories();
-
-        foreach (array('', '.visibility', '.hierarchy', '.access') as $part) {
-            $script = CAMILA_WORKTABLES_DIR . '/' . CAMILA_TABLE_WORKP . (int) $id . $part . '.inc.php';
-            if (is_file($script) && !unlink($script))
-                throw new RuntimeException("$script was not deleted");
-        }
-        return true;
+        return $this->one_update_at_a_time($id, fn() => $this->worktables()->delete($id));
     }
 
     function configure_columns($id, $returl = '')
@@ -777,12 +730,18 @@ class configurator
 
     private function catalogue(): Catalogue
     {
-        return new Catalogue($this->database(), CAMILA_TABLE_WORKC);
+        return new Catalogue($this->database(), CAMILA_TABLE_WORKT, CAMILA_TABLE_WORKC,
+            CAMILA_APPLICATION_PREFIX . 'worktablecolseq');
     }
 
     private function tables(): Tables
     {
         return new Tables($this->database(), $this->catalogue(), new Lock(CAMILA_WORKTABLES_DIR), CAMILA_TABLE_WORKP);
+    }
+
+    private function worktables(): Worktables
+    {
+        return new Worktables($this->catalogue(), $this->tables(), $this, CAMILA_LANG, self::MAX_WORKTABLES);
     }
 
     // A caller that configures many sheets in a row sets it to false and calls
@@ -817,15 +776,21 @@ class configurator
        writes the scripts. Says whether the table was already there. Draws nothing. */
     public function apply($id, bool $rebuild = false): bool
     {
-        return $this->one_update_at_a_time($id, fn() => $this->update_table($id, $rebuild));
+        return $this->one_update_at_a_time($id, fn() => $this->worktables()->write($id, $rebuild))['existed'];
     }
 
     /* Runs $update while no other request updates the worktable: the second one is refused, it
-       does not wait. What the package refuses is said in the language of the application. */
+       does not wait. */
     public function one_update_at_a_time($id, callable $update)
     {
+        return $this->translated(fn() => $this->tables()->oneAtATime($id, $update));
+    }
+
+    /* What the package refuses is said in the language of the application. */
+    private function translated(callable $work)
+    {
         try {
-            return $this->tables()->oneAtATime($id, $update);
+            return $work();
         } catch (Conflict $e) {
             if ($e->reason === Conflict::BUSY)
                 $message = $this->camila_get_translation('camila.worktable.busy');
@@ -837,20 +802,55 @@ class configurator
         }
     }
 
-    private function update_table($id, bool $rebuild): bool
+    // What follows is what the package asks of its host (see Host): the pages, the menu and the
+    // scripts of a worktable.
+
+    public function newWorktableColumns(int $id): array
+    {
+        return array('parent_id' => 0, 'status' => 'd', 'active' => 'n', 'filename' => '', 'sheetnum' => 0,
+            'scriptname' => 'cf_worktable' . $id . '.php');
+    }
+
+    /* Where the menu shows each worktable: imports set it there only. */
+    public function categories(array $worktables): array
+    {
+        $parents = $this->menu_parents();
+        $categories = array();
+        foreach ($worktables as $row) {
+            $categories[$row['id']] = preg_match('/^cf_app\.php\?cat([1-9])$/', (string) ($parents[$row['scriptname']] ?? ''), $m)
+                ? (int) $m[1] : null;
+        }
+        return $categories;
+    }
+
+    public function categoryName($number, string $language): string
+    {
+        $names = array_column($this->categoryList($language), 'label', 'number');
+        if (!is_int($number) || !isset($names[$number]))
+            throw new InvalidDefinition('category must be the number of a category, or null');
+        return (string) $names[$number];
+    }
+
+    public function publish($id, array $settings, string $language)
+    {
+        $this->publish_in_menu($id, $settings['label'], $settings['description'], $settings['visibilityFilter'],
+            $settings['sequence'], $settings['category'] === null ? '' : 'cf_app.php?cat' . $settings['category'], $language);
+    }
+
+    /* The scripts of the worktable, those of the others, and the titles of its page. */
+    public function applied($id, array $result)
     {
         global $_CAMILA;
+
+        $this->schema_failure = $result['failure'];
 
         $currMode = $this->db->SetFetchMode(ADODB_FETCH_ASSOC);
         $resultTable = $this->db->Execute('select * from ' . CAMILA_TABLE_WORKT . ' where id=' . $this->db->qstr($id));
         if ($resultTable === false)
             throw new RuntimeException($this->db->ErrorMsg());
 
-        $applied = $this->tables()->apply($id, $rebuild);
-        $this->schema_failure = $applied['failure'];
+        $this->create_script_from_template($id);
 
-        $success3 = $this->create_script_from_template($id);
-        
         // The scripts of the others too, since they may look this one up. Not of one never applied,
         // which would show in the menu, and without the columns not applied yet.
         if ($this->create_other_scripts) {
@@ -870,15 +870,51 @@ class configurator
         $record                = Array();
         $record['short_title'] = $resultTable->fields['short_title'];
         $record['full_title']  = $resultTable->fields['full_title'];
-        
+
         $updateSQL = $this->db->AutoExecute(CAMILA_TABLE_PLANG, $record, 'UPDATE', 'page_url=' . $this->db->qstr($resultTable->fields['scriptname']) . ' and lang=' . $this->db->qstr($_CAMILA['lang'] ?? ''));
-        
+
         if (!$updateSQL) {
             $this->camila_information_text($this->camila_get_translation('camila.worktable.db.error'));
         }
-        
+
         $this->db->SetFetchMode($currMode);
-        return $applied['existed'];
+    }
+
+    /* The API reads permissions, and the classic pages everything, from the scripts of the
+       worktable. A column not applied yet is left out: the table does not have it. */
+    public function changed($id)
+    {
+        $this->scripts_of_applied_columns_only = true;
+        try {
+            if (!$this->create_script_from_template($id))
+                throw new RuntimeException('the scripts of the worktable were not written');
+        } finally {
+            $this->scripts_of_applied_columns_only = false;
+        }
+    }
+
+    public function deleting($id, array $worktable)
+    {
+        $this->database()->execute('delete from ' . CAMILA_APPLICATION_PREFIX . 'camila_bookmarks where base_url='
+            . $this->db->qstr($worktable['scriptname']));
+    }
+
+    public function deleted($id, array $worktable)
+    {
+        $page = $worktable['scriptname'];
+
+        // the page of the menu goes back to what the installation puts there
+        $this->write(CAMILA_TABLE_PAGES, array('active' => 'no', 'visible' => 'no', 'parent' => '', 'level' => 5,
+            'label_order' => (int) $id), 'UPDATE', 'url=' . $this->db->qstr($page));
+        $this->write(CAMILA_TABLE_PLANG, array('short_title' => $page, 'full_title' => $page), 'UPDATE',
+            'page_url=' . $this->db->qstr($page));
+        $this->hide_unused_categories();
+
+        foreach (array('', '.visibility', '.hierarchy', '.access') as $part) {
+            $script = CAMILA_WORKTABLES_DIR . '/' . CAMILA_TABLE_WORKP . (int) $id . $part . '.inc.php';
+            if (is_file($script) && !unlink($script))
+                throw new RuntimeException("$script was not deleted");
+        }
     }
 
     function configure_table($id, $rebuild = false, $returl = '')
@@ -1680,239 +1716,41 @@ class configurator
        It gets to the table when the definition is applied. Returns its id. */
     public function add_column($id, array $properties): int
     {
-        $this->fields = array_keys(Tables::SYSTEM_COLUMNS);
-        $sequence = 1;
-        foreach ($this->definition_rows('select col_name, sequence from ' . CAMILA_TABLE_WORKC . ' where wt_id=' . $this->db->qstr($id)) as $row) {
-            $this->fields[] = $row['col_name'];
-            $sequence = max($sequence, (int) $row['sequence'] + 1);
-        }
-
-        $type = $properties['type'] ?? 'string';
-        $name = $properties['name'];
-        $record = $properties + array(
-            'type' => $type, 'name_abbrev' => $name, 'readonly' => 'n', 'must_be_unique' => 'n', 'visible' => 'y',
-            'required' => 'n', 'sequence' => $sequence, 'maxlength' => Types::MAXLENGTH[$type] ?? null,
-            'size' => Types::SIZE[$type] ?? null, 'help' => '',
-        );
-        $record['id'] = $this->db->GenID(CAMILA_APPLICATION_PREFIX . 'worktablecolseq', 10000);
-        $record['wt_id'] = $id;
-        $record['applied_to_database'] = 'n';
-        $record['is_deleted'] = 'n';
-        $record['orig_name'] = $name;
-        $record['orig_type'] = $type;
-        $record['col_name'] = $this->get_field_name($name);
-        if (!$this->db->AutoExecute(CAMILA_TABLE_WORKC, $record, 'INSERT'))
-            throw new RuntimeException($this->db->ErrorMsg());
-        return (int) $record['id'];
+        return $this->worktables()->columns($id)->insert($properties);
     }
 
-    /* The definition of an existing column changed and is to be applied. Not "n", which says the
-       column is new: a table whose columns are all new is created again, without rows. */
     public function mark_changed($columnId)
     {
-        $this->write(CAMILA_TABLE_WORKC, array('applied_to_database' => 'c'), 'UPDATE', 'id=' . $this->db->qstr($columnId)
-            . ' and applied_to_database=' . $this->db->qstr('y'));
+        $this->catalogue()->markChanged($columnId);
     }
 
     /* Takes a column out of a definition. Its values stay in the table. */
     public function remove_column($columnId)
     {
-        $this->write(CAMILA_TABLE_WORKC, array('is_deleted' => 'y'), 'UPDATE', 'id=' . $this->db->qstr($columnId));
-        $this->mark_changed($columnId);
-    }
-
-    /* The properties of a column as the API names them => the columns of the definition. */
-    private function column_record(array $body): array
-    {
-        $record = array();
-        $texts = array('abbrev' => array('name_abbrev', 40), 'default' => array('default_value', 100),
-            'fieldOptions' => array('field_options', 500), 'help' => array('help', 1000));
-        $flags = array('required' => 'required', 'readonly' => 'readonly', 'visible' => 'visible', 'unique' => 'must_be_unique');
-        foreach ($body as $key => $value) {
-            if ($key === 'label') {
-                $record['name'] = $this->text_value($value, 'label', 40, true);
-            } elseif (isset($texts[$key])) {
-                $record[$texts[$key][0]] = $this->text_value($value, $key, $texts[$key][1]);
-            } elseif (isset($flags[$key])) {
-                if (!is_bool($value))
-                    throw new InvalidArgumentException("$key must be true or false");
-                $record[$flags[$key]] = $value ? 'y' : 'n';
-            } elseif ($key === 'type') {
-                if (!in_array($value, array_column($this->fieldTypes(), 'type'), true))
-                    throw new InvalidArgumentException('type is not one of GET /worktable-field-types');
-                $record['type'] = $value;
-            } elseif ($key === 'sequence' || $key === 'size' || $key === 'maxlength') {
-                if (!($value === null && $key !== 'sequence') && (!is_int($value) || $value < 1 || $value > 99999))
-                    throw new InvalidArgumentException("$key must be a number from 1 to 99999");
-                $record[$key] = $value;
-            } elseif ($key === 'forceCase') {
-                if (!in_array($value, array('no', 'upper', 'lower'), true))
-                    throw new InvalidArgumentException('forceCase must be no, upper or lower');
-                $record['force_case'] = $value;
-            } elseif ($key === 'options') {
-                if (!is_array($value))
-                    throw new InvalidArgumentException('options must be a list of texts');
-                $options = array();
-                foreach ($value as $option) {
-                    $option = $this->text_value($option, 'options', 255, true);
-                    if (str_contains($option, ','))
-                        throw new InvalidArgumentException('an option cannot contain a comma');
-                    $options[] = $option;
-                }
-                $record['listbox_options'] = $this->text_value(implode(',', $options), 'options', 9999);
-            } elseif ($key === 'autosuggest') {
-                $this->only_keys($value, array('worktable', 'column'), 'autosuggest');
-                if (array_key_exists('worktable', $value))
-                    $record['autosuggest_wt_name'] = $this->text_value($value['worktable'], 'autosuggest', 100);
-                if (array_key_exists('column', $value))
-                    $record['autosuggest_wt_colname'] = $this->text_value($value['column'], 'autosuggest', 100);
-            }
-        }
-        $this->check_separators($record);
-        return $record;
-    }
-
-    // these characters separate the names in the mappings of the API and of the classic pages
-    private function check_separators(array $record)
-    {
-        foreach (array('name' => 'label', 'name_abbrev' => 'abbrev') as $field => $key) {
-            if (isset($record[$field]) && preg_match('/[,=#\\\\]/', (string) $record[$field]))
-                throw new InvalidArgumentException("$key cannot contain , = # or a backslash");
-        }
-    }
-
-    private const COLUMN_PROPERTIES = array('label', 'abbrev', 'type', 'sequence', 'options', 'size', 'maxlength',
-        'required', 'readonly', 'visible', 'unique', 'default', 'forceCase', 'fieldOptions', 'help', 'autosuggest');
-
-    private function check_column_name($id, string $label, ?int $columnId)
-    {
-        $names = new CamilaWorkTable();
-        $taken = array();
-        foreach ($this->live_columns($id) as $column) {
-            if ((int) $column['id'] !== $columnId)
-                $taken[] = $names->getSheetApiName($column['name']);
-        }
-        $this->check_column_label($label, $taken);
-    }
-
-    /* A label must give a name the records API can serve, and not one of $taken. Returns it. */
-    private function check_column_label(string $label, array $taken): string
-    {
-        $names = new CamilaWorkTable();
-        $name = $names->getSheetApiName($label);
-        if ($name === '')
-            throw new InvalidArgumentException('label gives no name to the API');
-        if (in_array($name, array_keys(Tables::SYSTEM_COLUMNS), true))
-            throw new DomainException('label is the name of a system column');
-        if (in_array($name, $taken, true))
-            throw new DomainException('another column has this name');
-        return $name;
-    }
-
-    /* A card lookup says where it takes its values: "Worktable(Column)". */
-    private function check_lookup(string $type, string $options)
-    {
-        if ($type !== 'lookup')
-            return;
-        if (preg_match('/^(.+?)\s*\((.+)\)\s*\z/', $options, $m)) {
-            foreach ($this->definition_rows('select id, short_title from ' . CAMILA_TABLE_WORKT) as $sheet) {
-                if (mb_strtolower($sheet['short_title'], 'UTF-8') !== mb_strtolower(trim($m[1]), 'UTF-8'))
-                    continue;
-                foreach ($this->live_columns($sheet['id']) as $column) {
-                    if (mb_strtolower($column['name'], 'UTF-8') === mb_strtolower(trim($m[2]), 'UTF-8'))
-                        return;
-                }
-            }
-        }
-        throw new InvalidArgumentException('a lookup needs fieldOptions "Worktable(Column)" of an existing column');
-    }
-
-    private function column_definition(int $id, int $columnId): ?array
-    {
-        $definition = $this->worktableDefinition($id);
-        return array_column($definition['columns'] ?? array(), null, 'id')[$columnId] ?? null;
+        $this->catalogue()->deleteColumn($columnId);
     }
 
     /* Adds a column to a worktable; null when there is no worktable with $id. */
     public function addColumn(int $id, $body): ?array
     {
-        if (!$this->worktableList($id))
-            return null;
-        $this->only_keys($body, self::COLUMN_PROPERTIES, 'column');
-        if (!array_key_exists('label', $body))
-            throw new InvalidArgumentException('label is required');
-        $record = $this->column_record($body);
-        $this->check_column_name($id, $record['name'], null);
-        $this->check_lookup($record['type'] ?? 'string', $record['field_options'] ?? '');
-        return $this->column_definition($id, $this->add_column($id, $record));
-    }
-
-    private function column_row(int $id, int $columnId): ?array
-    {
-        return array_column($this->live_columns($id), null, 'id')[$columnId] ?? null;
+        return $this->worktables()->columns($id)->add($body);
     }
 
     /* Changes the definition of a column; null when the worktable does not have it. */
     public function updateColumn(int $id, int $columnId, $body): ?array
     {
-        $column = $this->column_row($id, $columnId);
-        if ($column === null)
-            return null;
-        $this->only_keys($body, self::COLUMN_PROPERTIES, 'column');
-        $record = $this->column_record($body);
-        if (isset($record['name']))
-            $this->check_column_name($id, $record['name'], $columnId);
-        if (isset($record['type']) || isset($record['field_options']))
-            $this->check_lookup($record['type'] ?? $column['type'], $record['field_options'] ?? (string) $column['field_options']);
-        // apply checks again: rows can be written in between
-        if (isset($record['type']) && $column['applied_to_database'] !== 'n')
-        {
-            $tables = $this->tables();
-            $tables->checkValues($id, $column, $tables->physicalTypes($id), $record['type']);
-        }
-
-        $names = new CamilaWorkTable();
-        $before = $names->getSheetApiName($column['name']);
-        $this->write(CAMILA_TABLE_WORKC, $record, 'UPDATE', 'id=' . $this->db->qstr($columnId));
-        $this->mark_changed($columnId);
-        $after = $this->column_definition($id, $columnId);
-        if ($after['name'] !== $before)
-            $after['previousName'] = $before;
-        return $after;
+        return $this->worktables()->columns($id)->change($columnId, $body);
     }
 
     public function removeColumn(int $id, int $columnId): ?array
     {
-        $column = $this->column_row($id, $columnId);
-        if ($column === null)
-            return null;
-        $this->remove_column($columnId);
-        $this->write(CAMILA_TABLE_WORKT, array('order_field' => ''), 'UPDATE', 'id=' . $this->db->qstr($id)
-            . ' and order_field=' . $this->db->qstr($column['col_name']));
-        return array('status' => 'ok', 'id' => $columnId);
+        return $this->worktables()->columns($id)->remove($columnId);
     }
 
     /* Applies the definition of a worktable; null when there is none with $id. */
     public function applyWorktable(int $id, string $lang): ?array
     {
-        $definition = $this->worktableDefinition($id);
-        if ($definition === null)
-            return null;
-        if (!$definition['columns'])
-            throw new DomainException('the worktable has no columns');
-        if (!$definition['exists']) {
-            // what the last step of the wizard proposes, written where the scripts read it
-            foreach (array('caninsert' => 'y', 'canupdate' => 'y', 'candelete' => 'y', 'order_dir' => 'asc') as $field => $value) {
-                $this->write(CAMILA_TABLE_WORKT, array($field => $value), 'UPDATE', 'id=' . $this->db->qstr($id)
-                    . " and ($field is null or $field='')");
-            }
-            $this->publish_in_menu($id, $definition['label'], $definition['description'], $definition['visibilityFilter'],
-                $definition['sequence'], $definition['category'] === null ? '' : 'cf_app.php?cat' . $definition['category'], $lang);
-        }
-        $this->apply($id);
-        if ($this->schema_failure !== '')
-            throw new RuntimeException($this->schema_failure);
-        return $this->worktableDefinition($id);
+        return $this->translated(fn() => $this->worktables()->apply($id, $lang));
     }
 
     // What follows reads and writes the definitions for the API (specs/api/worktables/design.md)
@@ -1992,80 +1830,10 @@ class configurator
         }
     }
 
-    private function text_value($value, string $name, int $max, bool $required = false): string
-    {
-        if (!is_string($value))
-            throw new InvalidArgumentException("$name must be a text");
-        $value = trim($value);
-        if (mb_strlen($value, 'UTF-8') > $max)
-            throw new InvalidArgumentException("$name is longer than $max characters");
-        if ($required && $value === '')
-            throw new InvalidArgumentException("$name is required");
-        return $value;
-    }
-
-    private function only_keys($given, array $allowed, string $name)
-    {
-        if (!is_array($given) || !$given)
-            throw new InvalidArgumentException("$name: nothing to change");
-        if ($unknown = array_diff(array_keys($given), $allowed))
-            throw new InvalidArgumentException("$name: unknown " . implode(', ', $unknown));
-    }
-
-    private function worktable_label($value): string
-    {
-        $label = $this->text_value($value, 'label', 50, true);
-        if ((new CamilaWorkTable())->getSheetApiName($label) === '')
-            throw new InvalidArgumentException('label gives no name to the API');
-        return $label;
-    }
-
-    private function category_label($number, string $lang): string
-    {
-        $names = array_column($this->categoryList($lang), 'label', 'number');
-        if (!is_int($number) || !isset($names[$number]))
-            throw new InvalidArgumentException('category must be the number of a category, or null');
-        return (string) $names[$number];
-    }
-
     /* A new worktable from a list of columns; applied unless "apply" is false. */
     public function createWorktable($body, string $lang): array
     {
-        if (!is_array($body) || !$body)
-            throw new InvalidArgumentException('a worktable is given as a JSON object, or as a file');
-        $this->only_keys($body, array('label', 'description', 'category', 'columns', 'apply'), 'worktable');
-        $label = $this->worktable_label($body['label'] ?? null);
-        $description = $this->text_value($body['description'] ?? '', 'description', 50);
-        $apply = $body['apply'] ?? true;
-        if (!is_bool($apply))
-            throw new InvalidArgumentException('apply must be true or false');
-        $category = $body['category'] ?? null;
-        if ($category !== null)
-            $this->category_label($category, $lang);
-        $columns = $body['columns'] ?? array();
-        if (!is_array($columns) || $columns !== array_values($columns))
-            throw new InvalidArgumentException('columns must be a list');
-
-        // everything is checked before anything is written
-        $records = array();
-        $taken = array();
-        foreach ($columns as $column) {
-            $this->only_keys($column, self::COLUMN_PROPERTIES, 'column');
-            if (!array_key_exists('label', $column))
-                throw new InvalidArgumentException('column: label is required');
-            $record = $this->column_record($column);
-            $taken[] = $this->check_column_label($record['name'], $taken);
-            $this->check_lookup($record['type'] ?? 'string', $record['field_options'] ?? '');
-            $records[] = $record;
-        }
-        if ($apply && !$records)
-            throw new InvalidArgumentException('columns are needed, unless apply is false');
-
-        $id = $this->insert_worktable('', 0, $label, $description, 0);
-        return $this->finish_worktable($id, function () use ($id, $records) {
-            foreach ($records as $record)
-                $this->add_column($id, $record);
-        }, $description, $category, $apply, $lang);
+        return $this->translated(fn() => $this->worktables()->create($body, $lang));
     }
 
     /* A new worktable from a spreadsheet: the columns, and what its configuration sheet says, but no
@@ -2073,7 +1841,7 @@ class configurator
     public function createWorktableFromSpreadsheet(string $path, string $filename, array $fields, string $lang): array
     {
         if ($fields)
-            $this->only_keys($fields, array('sheet', 'label', 'description', 'apply'), 'worktable');
+            Input::onlyKeys($fields, array('sheet', 'label', 'description', 'apply'), 'worktable');
         if (!in_array(strtolower(pathinfo($filename, PATHINFO_EXTENSION)), array('xls', 'xlsx'), true))
             throw new InvalidArgumentException('only .xlsx and .xls files are supported');
         $sheetnum = $fields['sheet'] ?? '0';
@@ -2100,12 +1868,12 @@ class configurator
             $record = $column['record'];
             $where = 'column ' . ($i + 1);
             try {
-                $this->text_value((string) $record['name'], 'label', 40, true);
-                $this->text_value((string) $record['name_abbrev'], 'abbrev', 40);
-                $this->check_separators($record);
+                Input::text((string) $record['name'], 'label', 40, true);
+                Input::text((string) $record['name_abbrev'], 'abbrev', 40);
+                Input::separators($record);
                 if (!in_array($record['type'], $types, true))
                     throw new InvalidArgumentException('unknown type');
-                $name = $this->check_column_label($record['name'], $taken);
+                $name = Input::columnName($record['name'], $taken, CAMILA_LANG);
                 // a configuration sheet is taken as the installation takes it, two columns of a name too
                 if ($sheet['settings'] === null)
                     $taken[] = $name;
@@ -2117,37 +1885,20 @@ class configurator
         }
 
         $settings = $sheet['settings'] ?? array();
-        $label = $this->worktable_label($fields['label'] ?? $settings['short_title'] ?? null);
-        $description = $this->text_value($fields['description'] ?? $settings['full_title'] ?? '', 'description', 50);
+        $label = Input::worktableLabel($fields['label'] ?? $settings['short_title'] ?? null, CAMILA_LANG);
+        $description = Input::text($fields['description'] ?? $settings['full_title'] ?? '', 'description', 50);
         // a category of that name; an installation would also rename a free one, this does not
         $page = $this->category_page($settings['category'] ?? '', $lang);
         $category = $page === '' ? null : (int) substr($page, strlen('cf_app.php?cat'));
 
         $id = $this->insert_worktable($filename, (int) $sheetnum, $label, $description, 0);
-        return $this->finish_worktable($id, function () use ($id, $sheet, $label, $description, $lang) {
+        return $this->translated(fn() => $this->worktables()->finish($id, function () use ($id, $sheet, $label, $description, $lang) {
             if (!$this->write_spreadsheet($id, $sheet, $lang))
                 throw new RuntimeException($this->db->ErrorMsg());
             // what was asked for comes before what the configuration sheet says
             $this->write(CAMILA_TABLE_WORKT, array('short_title' => camila_worktable_unique_title($this->db, $label, $id),
                 'full_title' => $description), 'UPDATE', 'id=' . $this->db->qstr($id));
-        }, $description, $category, $apply, $lang);
-    }
-
-    /* Fills a worktable just created and puts it in the menu. When a step fails, it goes. */
-    private function finish_worktable(int $id, callable $fill, string $description, ?int $category, bool $apply, string $lang): array
-    {
-        try {
-            $fill();
-            $definition = $this->updateWorktable($id, array('description' => $description, 'category' => $category), $lang);
-            return $apply ? $this->applyWorktable($id, $lang) : $definition;
-        } catch (Throwable $e) {
-            try {
-                $this->delete_worktable($id);
-            } catch (RuntimeException $left) {
-                error_log('worktables API: ' . $left->getMessage());
-            }
-            throw $e;
-        }
+        }, $description, $category, $apply, $lang));
     }
 
     /* Deletes a worktable with all its rows; null when there is none with $id. */
@@ -2160,107 +1911,14 @@ class configurator
        no worktable with $id. */
     public function emptyWorktable(int $id): ?array
     {
-        $definition = $this->worktableDefinition($id);
-        if ($definition === null)
-            return null;
-        if (!$definition['exists'])
-            throw new DomainException('the worktable has never been applied');
-        $this->apply($id, true);
-        if ($this->schema_failure !== '')
-            throw new RuntimeException($this->schema_failure);
-        return $this->worktableDefinition($id);
+        return $this->translated(fn() => $this->worktables()->truncate($id));
     }
 
-    /* Changes the settings of a worktable, never its data table: everything is checked before
-       anything is written. Returns its definition, or null when there is none with $id. */
+    /* Changes the settings of a worktable, never its data table. Returns its definition, or null
+       when there is none with $id. */
     public function updateWorktable(int $id, $changes, string $lang): ?array
     {
-        $before = $this->worktableDefinition($id);
-        if ($before === null)
-            return null;
-        $this->only_keys($changes, array('label', 'description', 'category', 'sequence', 'visibilityFilter', 'order', 'can'), 'worktable');
-
-        $record = array();
-        if (array_key_exists('label', $changes)) {
-            $label = $this->worktable_label($changes['label']);
-            // another worktable answering to the same name: this one gets a number
-            $record['short_title'] = camila_worktable_unique_title($this->db, $label, $id);
-            if (mb_strlen($record['short_title'], 'UTF-8') > 50)
-                throw new DomainException('the label is taken, and too long to add a number');
-        }
-        if (array_key_exists('description', $changes))
-            $record['full_title'] = $this->text_value($changes['description'], 'description', 50);
-        if (array_key_exists('sequence', $changes)) {
-            if (!is_int($changes['sequence']) || $changes['sequence'] < 1 || $changes['sequence'] > 999)
-                throw new InvalidArgumentException('sequence must be a number from 1 to 999');
-            $record['sequence'] = $changes['sequence'];
-        }
-        if (array_key_exists('visibilityFilter', $changes))
-            $record['filter'] = $this->text_value($changes['visibilityFilter'], 'visibilityFilter', 250);
-
-        $categoryPage = $before['category'] === null ? '' : 'cf_app.php?cat' . $before['category'];
-        if (array_key_exists('category', $changes)) {
-            $number = $changes['category'];
-            $categoryPage = '';
-            $record['category'] = '';
-            if ($number !== null) {
-                $record['category'] = $this->category_label($number, $lang);
-                $categoryPage = 'cf_app.php?cat' . $number;
-            }
-        }
-
-        if (array_key_exists('order', $changes)) {
-            $order = $changes['order'];
-            $record['order_field'] = '';
-            $record['order_dir'] = 'asc';
-            if ($order !== null) {
-                $this->only_keys($order, array('column', 'direction'), 'order');
-                $record['order_dir'] = $order['direction'] ?? 'asc';
-                if ($record['order_dir'] !== 'asc' && $record['order_dir'] !== 'desc')
-                    throw new InvalidArgumentException('order: direction must be asc or desc');
-                foreach ($this->live_columns($id) as $column) {
-                    if ((int) $column['id'] !== ($order['column'] ?? null))
-                        continue;
-                    if ($before['exists'] && $column['applied_to_database'] === 'n')
-                        throw new DomainException('order: the column is not applied yet');
-                    $record['order_field'] = $column['col_name'];
-                }
-                if ($record['order_field'] === '')
-                    throw new InvalidArgumentException('order: column must be the id of a column of this worktable');
-            }
-        }
-
-        if (array_key_exists('can', $changes)) {
-            $fields = array('create' => 'caninsert', 'update' => 'canupdate', 'delete' => 'candelete');
-            $this->only_keys($changes['can'], array_keys($fields), 'can');
-            foreach ($changes['can'] as $action => $allowed) {
-                if (!is_bool($allowed))
-                    throw new InvalidArgumentException("can: $action must be true or false");
-                $record[$fields[$action]] = $allowed ? 'y' : 'n';
-            }
-        }
-
-        $this->write(CAMILA_TABLE_WORKT, $record, 'UPDATE', 'id=' . $this->db->qstr($id));
-        if (array_intersect_key($changes, array_flip(array('label', 'description', 'category', 'sequence', 'visibilityFilter'))))
-            $this->publish_in_menu($id, $record['short_title'] ?? $before['label'], $record['full_title'] ?? $before['description'],
-                $record['filter'] ?? $before['visibilityFilter'], $record['sequence'] ?? $before['sequence'], $categoryPage, $lang);
-
-        // The API reads permissions, and the classic pages everything, from the scripts of the
-        // worktable. A column not applied yet is left out: the table does not have it.
-        if ($before['exists'] && array_intersect_key($changes, array_flip(array('label', 'description', 'order', 'can')))) {
-            $this->scripts_of_applied_columns_only = true;
-            try {
-                if (!$this->create_script_from_template($id))
-                    throw new RuntimeException('the scripts of the worktable were not written');
-            } finally {
-                $this->scripts_of_applied_columns_only = false;
-            }
-        }
-
-        $after = $this->worktableDefinition($id);
-        if ($after['name'] !== $before['name'])
-            $after['previousName'] = $before['name'];
-        return $after;
+        return $this->worktables()->update($id, $changes, $lang);
     }
 
     /* Renames a category, in the language $lang. Null when there is none with $number. */
@@ -2269,11 +1927,11 @@ class configurator
         $categories = array_column($this->categoryList($lang), null, 'number');
         if (!isset($categories[$number]))
             return null;
-        $this->only_keys($changes, array('label', 'description'), 'category');
+        Input::onlyKeys($changes, array('label', 'description'), 'category');
 
         $record = array();
         if (array_key_exists('label', $changes)) {
-            $record['short_title'] = $this->text_value($changes['label'], 'label', 50, true);
+            $record['short_title'] = Input::text($changes['label'], 'label', 50, true);
             // the classic page offers the categories in a list separated by commas
             if (str_contains($record['short_title'], ','))
                 throw new InvalidArgumentException('label cannot contain a comma');
@@ -2283,7 +1941,7 @@ class configurator
             }
         }
         if (array_key_exists('description', $changes))
-            $record['full_title'] = $this->text_value($changes['description'], 'description', 50);
+            $record['full_title'] = Input::text($changes['description'], 'description', 50);
 
         $page = 'cf_app.php?cat' . $number;
         $this->write(CAMILA_TABLE_PLANG, $record, 'UPDATE', 'page_url=' . $this->db->qstr($page) . ' and lang=' . $this->db->qstr($lang));
@@ -2298,83 +1956,16 @@ class configurator
         return $this->database()->rows($sql);
     }
 
-    private function live_columns($id): array
-    {
-        return $this->catalogue()->liveColumns($id);
-    }
-
     /* The worktables, those never applied included; only one with $id. */
     public function worktableList(?int $id = null): array
     {
-        $names = new CamilaWorkTable();
-        $tables = array_map('strtolower', (array) $this->db->MetaTables('TABLES'));
-        $list = array();
-        // where the menu shows each worktable: imports set it there only
-        $parents = $this->menu_parents();
-        $rows = $this->definition_rows('select * from ' . CAMILA_TABLE_WORKT
-            . ($id === null ? '' : ' where id=' . $this->db->qstr($id)) . ' order by sequence, id');
-        foreach ($rows as $row) {
-            $columns = $this->live_columns($row['id']);
-            $exists = in_array(strtolower((string) $row['tablename']), $tables, true);
-            // new columns, and changes to the others, removals included
-            $changed = $this->definition_rows('select count(*) as c from ' . CAMILA_TABLE_WORKC . ' where wt_id='
-                . $this->db->qstr($row['id']) . ' and applied_to_database=' . $this->db->qstr('c'));
-            $pending = !$exists || in_array('n', array_column($columns, 'applied_to_database'), true) || $changed[0]['c'] > 0;
-
-            $order = null;
-            foreach ($columns as $column) {
-                if ($column['col_name'] === $row['order_field'])
-                    $order = array('column' => (int) $column['id'], 'direction' => $row['order_dir'] === 'desc' ? 'desc' : 'asc');
-            }
-
-            // not chosen yet: the last step of the wizard proposes yes
-            $can = fn($value) => $value === 'y' || (!$exists && (string) $value === '');
-
-            $list[] = array(
-                'id' => (int) $row['id'],
-                'name' => $names->getSheetApiName($row['short_title']),
-                'label' => (string) $row['short_title'],
-                'description' => (string) $row['full_title'],
-                'category' => preg_match('/^cf_app\.php\?cat([1-9])$/', (string) ($parents[$row['scriptname']] ?? ''), $m)
-                    ? (int) $m[1] : null,
-                'sequence' => (int) $row['sequence'],
-                'visibilityFilter' => (string) $row['filter'],
-                'order' => $order,
-                'can' => array('create' => $can($row['caninsert']), 'update' => $can($row['canupdate']),
-                    'delete' => $can($row['candelete'])),
-                'exists' => $exists,
-                'pending' => $pending,
-            );
-        }
-        return $list;
+        return $this->worktables()->all($id);
     }
 
     /* One worktable with its columns as they are defined, or null when there is none. */
     public function worktableDefinition(int $id): ?array
     {
-        $list = $this->worktableList($id);
-        if (!$list)
-            return null;
-
-        $names = new CamilaWorkTable();
-        $columns = array();
-        foreach ($this->live_columns($id) as $row) {
-            $columns[] = array('id' => (int) $row['id'], 'name' => $names->getSheetApiName($row['name']))
-                + Column::entry($row)
-                + array(
-                    'maxlength' => null,
-                    'default' => '',
-                    'options' => array(),
-                    'size' => (string) $row['size'] === '' ? null : (int) $row['size'],
-                    'forceCase' => (string) $row['force_case'] ?: 'no',
-                    'fieldOptions' => (string) $row['field_options'],
-                    'help' => (string) $row['help'],
-                    'autosuggest' => array('worktable' => (string) $row['autosuggest_wt_name'],
-                        'column' => (string) $row['autosuggest_wt_colname']),
-                    'applied' => $row['applied_to_database'] === 'y',
-                );
-        }
-        return $list[0] + array('columns' => $columns);
+        return $this->worktables()->get($id);
     }
 
     /* The types a column can have, with their labels and the type of the database column. */

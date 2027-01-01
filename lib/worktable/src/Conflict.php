@@ -12,6 +12,12 @@ class Conflict extends \DomainException
     const BUSY = 'busy';                      // another request is updating the worktable
     const ROWS_LEFT = 'rows_left';            // an update failed halfway; details: table
     const INVALID_VALUES = 'invalid_values';  // details: column, label, invalidRows
+    const NAME_TAKEN = 'name_taken';          // another column has this name
+    const SYSTEM_NAME = 'system_name';        // a system column has this name
+    const TITLE_TOO_LONG = 'title_too_long';  // taken, and too long to add a number
+    const TOO_MANY = 'too_many';              // no id left for a new worktable
+    const NO_COLUMNS = 'no_columns';
+    const NOT_APPLIED = 'not_applied';        // the worktable, or the column
 
     public $reason;
     public $details;

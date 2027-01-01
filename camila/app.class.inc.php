@@ -9,20 +9,14 @@ class CamilaApp
 
 	public function resetTables($tablesDir) {
 		global $_CAMILA;
-		if (is_dir($tablesDir)) {
-			if ($dh = opendir($tablesDir)) {
-				while (($file = readdir($dh)) !== false) {
-					if ($file != '.' && $file != '..' && substr($file,-3) == 'xml') {
-						$result = create_table($tablesDir.'/'.$file, CAMILA_APPLICATION_PREFIX, $this->db);
+		foreach (camila_table_schema_files($tablesDir) as $path) {
+			$file = basename($path);
+			$result = create_table($path, CAMILA_APPLICATION_PREFIX, $this->db);
 
-						if ($result['result'] == 2)
-							CamilaLogger::logMe(time(),$file . ' - OK', 10);
-						else
-							CamilaLogger::logMe(time(),$file . ' - KO - ' . $result['sql'] . ' - ' . $result['statements'], 10);
-					}
-				}
-				closedir($dh);
-			}
+			if ($result['result'] == 2)
+				CamilaLogger::logMe(time(),$file . ' - OK', 10);
+			else
+				CamilaLogger::logMe(time(),$file . ' - KO - ' . $result['sql'] . ' - ' . $result['statements'], 10);
 		}
 
 		if (is_dir($tablesDir)) {

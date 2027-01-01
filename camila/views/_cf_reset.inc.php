@@ -101,20 +101,16 @@ class CamilaAppReset extends LongRunningTaskLogger
 	public $lang;
 
 	public function reset($tablesDir) {
-		if (is_dir($tablesDir)) {
-			if ($dh = opendir($tablesDir)) {
-				while (($file = readdir($dh)) !== false) {
-					// the parameters stay: only the reset of a plugin puts values back
-					if ($file != '.' && $file != '..' && substr($file,-3) == 'xml' && $file != 'camila_params.xml') {
-						$result = create_table($tablesDir.'/'.$file, CAMILA_APPLICATION_PREFIX, $this->db);
+		foreach (camila_table_schema_files($tablesDir) as $path) {
+			$file = basename($path);
+			// the parameters stay: only the reset of a plugin puts values back
+			if ($file != 'camila_params.xml') {
+				$result = create_table($path, CAMILA_APPLICATION_PREFIX, $this->db);
 
-						if ($result['result'] == 2)
-							$this->logMe(time(),$file . ' - OK', 10);
-						else
-							$this->logMe(time(),$file . ' - KO - ' . $result['sql'] . ' - ' . $result['statements'], 10);
-					}
-				}
-				closedir($dh);
+				if ($result['result'] == 2)
+					$this->logMe(time(),$file . ' - OK', 10);
+				else
+					$this->logMe(time(),$file . ' - KO - ' . $result['sql'] . ' - ' . $result['statements'], 10);
 			}
 		}
 

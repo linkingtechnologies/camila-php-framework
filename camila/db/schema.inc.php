@@ -61,4 +61,19 @@ function create_table($schemaFile, $prefix, $db, $drop=true) {
 
 }
 
-?>
+/* The XML files of the tables in $tablesDir. Those of the framework go with the ones of the
+   catalogue of the worktables, which are with its package. */
+function camila_table_schema_files(string $tablesDir): array
+{
+    $dirs = array($tablesDir);
+    if (realpath($tablesDir) === realpath(__DIR__ . '/../tables'))
+        $dirs[] = __DIR__ . '/../../lib/worktable/schema';
+    $files = array();
+    foreach ($dirs as $dir) {
+        foreach (is_dir($dir) ? scandir($dir) : array() as $file) {
+            if (substr($file, -3) == 'xml')
+                $files[] = rtrim($dir, '/\\') . '/' . $file;
+        }
+    }
+    return $files;
+}

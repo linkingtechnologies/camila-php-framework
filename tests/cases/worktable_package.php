@@ -82,3 +82,44 @@ test('worktable package: it uses nothing of the framework', function (TestApp $a
     }
     same(array(), $found, 'what the package takes from the framework');
 });
+
+// as an application that is not the framework uses it: it keeps nothing of its own but a name, and
+// shows nothing. A deletion tells it when the table is gone, before and after the definition goes.
+test('worktable package: an application gets its calls in order', function (TestApp $app) {
+    $r = run_in_app($app, <<<'CODE'
+use LinkingTechnologies\Worktable\{Catalogue, Database, Host, Lock, Tables, Worktables};
+
+$database = new Database($_CAMILA['db']);
+$catalogue = new Catalogue($database, CAMILA_TABLE_WORKT, CAMILA_TABLE_WORKC,
+    CAMILA_APPLICATION_PREFIX . 'worktablecolseq');
+$tables = new Tables($database, $catalogue, new Lock(CAMILA_WORKTABLES_DIR), CAMILA_TABLE_WORKP);
+$host = new class($catalogue, $tables) implements Host {
+    public $calls = array();
+    public function __construct(private $catalogue, private $tables) {}
+    private function state($id): string
+    {
+        return (in_array(strtolower($this->tables->name($id)), $this->tables->existing(), true) ? 'table' : 'no table')
+            . ($this->catalogue->worktable($id) === null ? ', no definition' : ', definition');
+    }
+    public function newWorktableColumns(int $id): array { return array('scriptname' => "page$id"); }
+    public function categories(array $worktables): array { return array(); }
+    public function categoryName($number, string $language): string { return "category $number"; }
+    public function publish($id, array $settings, string $language) { $this->calls[] = "publish {$settings['label']}"; }
+    public function applied($id, array $result) { $this->calls[] = 'applied: ' . $this->state($id); }
+    public function changed($id) { $this->calls[] = 'changed'; }
+    public function deleting($id, array $worktable) { $this->calls[] = "deleting {$worktable['scriptname']}: " . $this->state($id); }
+    public function deleted($id, array $worktable) { $this->calls[] = 'deleted: ' . $this->state($id); }
+};
+$worktables = new Worktables($catalogue, $tables, $host, 'it', 99);
+
+$made = $worktables->create(array('label' => 'Materiali', 'columns' => array(array('label' => 'Nome'))), 'it');
+$worktables->columns($made['id'])->add(array('label' => 'Note'));
+$worktables->update($made['id'], array('label' => 'Magazzino'), 'it');
+$worktables->apply($made['id'], 'it');
+$worktables->delete($made['id']);
+echo "\nRESULT " . json_encode($host->calls) . "\n";
+CODE);
+    same(array('publish Materiali', 'publish Materiali', 'applied: table, definition',
+        'publish Magazzino', 'changed', 'applied: table, definition',
+        'deleting page2: no table, definition', 'deleted: no table, no definition'), $r, 'calls');
+});

@@ -39,6 +39,12 @@ final class Database
             throw new StorageError($this->connection->ErrorMsg());
     }
 
+    /* The next number of the sequence $name, which starts from $first. */
+    public function nextId(string $name, int $first): int
+    {
+        return (int) $this->connection->GenID($name, $first);
+    }
+
     public function quote($value): string
     {
         return $this->connection->qstr($value);
