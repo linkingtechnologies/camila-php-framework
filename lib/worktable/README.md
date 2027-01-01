@@ -205,6 +205,5 @@ Each step ends with the whole suite on SQLite and GrugletDB; MySQL runs in CI.
 - **Permissions from the catalogue.** The framework reads them from the scripts it generates. Reading them
   from the catalogue frees the package from those, and changes behaviour: the mark of a visibility column
   is a word of the language of the application, and a script changes only when it is written again.
-- **Two things kept as they were.** A changed row gets `APIAPI` in `last_upd_src`. Nothing writes the
-  column of the "personal" visibility, so the records API shows those users every row, while the classic
-  pages show them their own.
+- **"Personal" visibility, kept as it was.** Nothing writes its column, so the records API shows those users
+  every row, while the classic pages show them the rows they inserted, whatever the VP column says.

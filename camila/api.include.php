@@ -2826,7 +2826,7 @@ namespace Tqdev\PhpCrudApi\Database {
 				$uuid = defined('CAMILA_APPLICATION_UUID_ENABLED') && CAMILA_APPLICATION_UUID_ENABLED === true
 					? camila_generate_uuid() : null;
 				$system = \LinkingTechnologies\Worktable\Rows::inserted($this->camilaNextWorktableId(), $uuid,
-					$_CAMILA['db']->BindTimeStamp(date("Y-m-d H:i:s", time())), $_CAMILA['user_surname'], $_CAMILA['user_name']);
+					$_CAMILA['db']->BindTimeStamp(date("Y-m-d H:i:s", time())), $_CAMILA['user'], $_CAMILA['user_surname'], $_CAMILA['user_name']);
 			}
 			$insertColumns = $this->columns->getInsert($table, $columnValues, array_keys($system));
 			$columnValues = array_replace($columnValues, $system);
@@ -3084,7 +3084,7 @@ namespace Tqdev\PhpCrudApi\Database {
 			$system = array();
 			if (str_contains($table->getRealName(),'_worktable') && !$camilaReplica) {
 				$system = \LinkingTechnologies\Worktable\Rows::updated($_CAMILA['db']->BindTimeStamp(date("Y-m-d H:i:s", time())),
-					$_CAMILA['user_surname'], $_CAMILA['user_name']);
+					$_CAMILA['user'], $_CAMILA['user_surname'], $_CAMILA['user_name']);
 			}
             $updateColumns = $this->columns->getUpdate($table, $columnValues, array_keys($system));
             $tableName = $table->getName();

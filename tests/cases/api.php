@@ -329,3 +329,36 @@ test('api: the templates are read and written only in a known language', functio
     same(400, $v->api('GET', 'templates?lang[0][0]=it', null, OPERATOR)->status, 'a lang that is an array');
     same('SECRET', file_get_contents("{$app->dir}/var/outside.txt"), 'a file outside the templates was written');
 }, array('quick' => true));
+
+test('api: a row records the user who wrote it', function (TestApp $app) {
+    $table = $app->table('worktable1');
+    $authorship = fn(int $id) => $app->sql('SELECT created_by, created_src, created_by_surname, created_by_name,'
+        . " last_upd_by, last_upd_src FROM $table WHERE id=$id")[0];
+    $user = fn(string $name) => $app->sql('SELECT surname, name FROM ' . $app->table('camila_users')
+        . " WHERE username='$name'")[0];
+    $v = $app->visitor();
+
+    // with a token
+    $id = (int) $v->api('POST', 'records/rubrica', array('nominativo' => 'one'), OPERATOR)->json();
+    same(array('created_by' => 'oper1', 'created_src' => 'API', 'created_by_surname' => $user('oper1')['surname'],
+        'created_by_name' => $user('oper1')['name'], 'last_upd_by' => 'oper1', 'last_upd_src' => 'API'),
+        $authorship($id), 'a new row');
+    foreach ($v->api('POST', 'records/rubrica', array(array('nominativo' => 'two'), array('nominativo' => 'three')),
+        OPERATOR)->json() as $batch) {
+        same('oper1', $authorship((int) $batch)['created_by'], 'a row of a batch');
+    }
+
+    $v->api('PUT', "records/rubrica/$id", array('nominativo' => 'changed'), ADMIN);
+    $changed = $authorship($id);
+    same(array('oper1', 'admin1', 'API'), array($changed['created_by'], $changed['last_upd_by'], $changed['last_upd_src']),
+        'a changed row');
+
+    // from a page of the application: the session
+    $id = (int) $app->login('admin1')->api('POST', 'records/rubrica', array('nominativo' => 'four'))->json();
+    same('admin1', $authorship($id)['created_by'], 'a row added with the session');
+
+    // so a "personal" user finds in the list page the rows added through the API too
+    visibility_user($app, 'personal');
+    $v->api('POST', 'records/rubrica', array('nominativo' => 'zzdelta'), OPERATOR);
+    same('delta', visibility_names($app->login('oper1')->get('cf_worktable1.php')->body), 'the list page');
+}, array('quick' => true, 'adodb' => true));

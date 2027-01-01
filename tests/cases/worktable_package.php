@@ -131,8 +131,8 @@ use LinkingTechnologies\Worktable\Rows;
 $quote = fn($value) => "'$value'";
 $columns = array('personal' => '', 'group' => 'ente');
 echo "\nRESULT " . json_encode(array(
-    array_keys(Rows::inserted(5, null, 'now', 'Rossi', 'Anna')),
-    array_slice(array_keys(Rows::inserted(5, 'u', 'now', 'Rossi', 'Anna')), 0, 2),
+    array_keys(Rows::inserted(5, null, 'now', 'anna', 'Rossi', 'Anna')),
+    array_slice(array_keys(Rows::inserted(5, 'u', 'now', 'anna', 'Rossi', 'Anna')), 0, 2),
     Rows::visibility('group', $columns, 'anna', 'A', $quote),
     Rows::visibility('personal', $columns, 'anna', 'A', $quote),
     Rows::visibility('', $columns, 'anna', 'A', $quote),

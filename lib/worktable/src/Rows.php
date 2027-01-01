@@ -11,23 +11,23 @@ namespace LinkingTechnologies\Worktable;
 final class Rows
 {
     /* The system columns of a new row, column => value, in the order they are written. $time: as the
-       database takes it; $uuid: null where the application does not use them. */
-    public static function inserted($id, ?string $uuid, string $time, $surname, $name): array
+       database takes it; $uuid: null where the application does not use them; $user, $surname, $name:
+       who writes. "API" in the _src columns says how the row came. */
+    public static function inserted($id, ?string $uuid, string $time, $user, $surname, $name): array
     {
         return array('id' => $id) + ($uuid === null ? array() : array('uuid' => $uuid)) + array(
-            'created_by' => 'API', 'created' => $time, 'created_src' => 'API',
+            'created_by' => $user, 'created' => $time, 'created_src' => 'API',
             'created_by_surname' => $surname, 'created_by_name' => $name,
-            'last_upd' => $time, 'last_upd_by' => 'API', 'last_upd_src' => 'API',
+            'last_upd' => $time, 'last_upd_by' => $user, 'last_upd_src' => 'API',
             'last_upd_by_surname' => $surname, 'last_upd_by_name' => $name,
             'mod_num' => 0,
         );
     }
 
     /* The system columns of a changed row. Beside these, mod_num goes up by one. */
-    public static function updated(string $time, $surname, $name): array
+    public static function updated(string $time, $user, $surname, $name): array
     {
-        // 'APIAPI' is what has been written until now, by a slip of the code this comes from
-        return array('last_upd' => $time, 'last_upd_by' => 'API', 'last_upd_src' => 'APIAPI',
+        return array('last_upd' => $time, 'last_upd_by' => $user, 'last_upd_src' => 'API',
             'last_upd_by_surname' => $surname, 'last_upd_by_name' => $name);
     }
 
