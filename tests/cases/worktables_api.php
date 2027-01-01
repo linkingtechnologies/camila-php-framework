@@ -539,9 +539,10 @@ test('worktables api: a table the database refuses is not marked as applied', fu
     $admin = $app->login('admin1');
     $id = worktable_api_send($admin, 'POST', 'worktables', array('label' => 'Doppia', 'apply' => false,
         'columns' => array(array('label' => 'Uno'), array('label' => 'Due'))), 201)['id'];
-    // a name no database takes unquoted, which the API never gives
+    // a name no database takes, which the API never gives: SQLite and GrugletDB refuse the digit it
+    // starts with, MySQL its length (64 characters at most)
     $columns = $app->table('camila_worktables_cols');
-    $app->sql("UPDATE $columns SET col_name = '1due' WHERE wt_id = $id AND col_name = 'due'");
+    $app->sql("UPDATE $columns SET col_name = '" . '1' . str_repeat('x', 70) . "' WHERE wt_id = $id AND col_name = 'due'");
     worktable_api_send($admin, 'POST', "worktables/$id/apply", null, 500);
     same(0, (int) $app->value("SELECT COUNT(*) FROM $columns WHERE wt_id = $id AND applied_to_database <> 'n'"), 'marked as applied');
     check(!in_array($app->table("worktable$id"), $app->tables(), true), 'a table was made');
