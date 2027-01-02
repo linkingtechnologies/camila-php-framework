@@ -17,7 +17,6 @@ if (is_file(CAMILA_VAR_ROOTDIR . '/flags.php')) {
 // The database of this run (written by TestApp): sets $dsn, and what its driver needs.
 require CAMILA_VAR_ROOTDIR . '/database.php';
 foreach (array(
-    'CAMILA_API_DB_ADODB' => false,
     'CAMILA_MFA_ENABLED' => false,
     'CAMILA_AUTH_TOKEN_HASHING' => false,
     'CAMILA_LOGIN_AUDIT' => false,

@@ -33,7 +33,7 @@ test('access: nothing is served without a login', function (TestApp $app) {
         check($status === 401 || $status === 403, "$call[0] $call[1] with a wrong token answered $status");
     }
     same(0, $app->value('SELECT COUNT(*) FROM ' . $app->table('worktable1')), 'an anonymous call saved a record');
-}, array('quick' => true, 'adodb' => true));
+}, array('quick' => true));
 
 test('access: administration pages refuse ordinary users', function (TestApp $app) {
     $operator = $app->login('oper1');
@@ -147,7 +147,7 @@ test('access: API token', function (TestApp $app) {
     same(200, whoami_status($script, 'token-oper1'), 'a valid token was refused');
     $app->sql('UPDATE ' . $app->table('camila_users') . " SET token='' WHERE username='oper1'");
     same(403, whoami_status($script, 'token-oper1'), 'a removed token still works');
-}, array('adodb' => true));
+}, array());
 
 test('access: hashed API token', function (TestApp $app) {
     $users = $app->table('camila_users');
@@ -156,7 +156,7 @@ test('access: hashed API token', function (TestApp $app) {
     same('sha256:' . hash('sha256', 'token-admin1'), $stored, 'the token was not replaced by its hash');
     same(200, whoami_status($app->visitor(), 'token-admin1'), 'the token no longer works once hashed');
     same(403, whoami_status($app->visitor(), $stored), 'the stored hash works as a token');
-}, array('flags' => array('CAMILA_AUTH_TOKEN_HASHING'), 'adodb' => true));
+}, array('flags' => array('CAMILA_AUTH_TOKEN_HASHING')));
 
 test('access: with MFA a password alone does not open a session', function (TestApp $app) {
     $admin = $app->login('admin1');

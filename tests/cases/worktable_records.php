@@ -505,3 +505,48 @@ echo "\nRESULT " . json_encode(array($next)) . "\n";
 CODE);
     same(array(5), $answer, 'the highest and one');
 }, array('quick' => true));
+
+// the records API is on such a connection: ADOdb says it has no transactions
+test('worktable records: on a connection of ADOdb\'s pdo driver, numbers and transactions', function (TestApp $app) {
+    $answer = run_in_app($app, <<<'CODE'
+use LinkingTechnologies\Worktable\{Actor, Catalogue, Database, InvalidRecord, Records};
+$connection = ADONewConnection('pdo');
+$connection->pdoParameters = array(PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION);
+$connection->Connect('sqlite:' . CAMILA_VAR_ROOTDIR . '/db/camila.db');
+$database = new Database($connection);
+$catalogue = new Catalogue($database, CAMILA_TABLE_WORKT, CAMILA_TABLE_WORKC,
+    CAMILA_APPLICATION_PREFIX . 'worktablecolseq');
+
+// a counter that is not there, on its own and inside a transaction that is undone
+$out = array($database->nextNumber('zz_seq', 500), $database->nextNumber('zz_seq', 500));
+$connection->_connectionID->beginTransaction();
+$out[] = $database->nextNumber('zz_seq', 500);
+$out[] = $database->nextNumber('zz_seq_new', 7);
+$connection->_connectionID->rollBack();
+$out[] = $database->nextNumber('zz_seq', 500);
+$database->raiseNumber('zz_seq', 500, 900);
+$out[] = $database->nextNumber('zz_seq', 500);
+
+$records = Records::open($catalogue, CamilaVisibility::rules(), CAMILA_LANG, 1,
+    new Actor('admin1', '', '', true));
+$count = fn() => $records->find()['total'];
+try {
+    $records->createMany(array(array('nominativo' => 'a'), array()));
+} catch (InvalidRecord $e) {
+    $out[] = $count();
+}
+$first = $records->create(array('nominativo' => 'a'));
+$out[] = $records->createMany(array(array('nominativo' => 'b'), array('nominativo' => 'c')))
+    === array($first + 1, $first + 2);
+// inside a transaction of the caller, which undoes it
+$connection->_connectionID->beginTransaction();
+$records->createMany(array(array('nominativo' => 'd')));
+$connection->_connectionID->rollBack();
+$out[] = $count();
+$out[] = $records->update($first, array('titolo' => 'x')) && $records->delete($first);
+$out[] = preg_match('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/', $database->timestamp()) === 1;
+echo "\nRESULT " . json_encode($out) . "\n";
+CODE);
+    same(array(500, 501, 502, 7, 502, 901, 0, true, 3, true, true), $answer, 'answers');
+}, array('quick' => true, 'db' => array('sqlite')));
+

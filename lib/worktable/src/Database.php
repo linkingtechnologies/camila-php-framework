@@ -58,10 +58,12 @@ final class Database
     public function transaction(callable $work)
     {
         $db = $this->connection;
-        $nested = $db->transCnt > 0;
+        // ADOdb's "pdo" driver says SQLite and MySQL have no transactions: they are those of its PDO
+        $pdo = $db->databaseType === 'pdo' && $db->_connectionID instanceof \PDO ? $db->_connectionID : null;
+        $nested = $pdo ? $pdo->inTransaction() : $db->transCnt > 0;
         if ($nested)
             $this->execute('SAVEPOINT worktable_rows');
-        elseif (!$db->BeginTrans())
+        elseif (!($pdo ? $pdo->beginTransaction() : $db->BeginTrans()))
             throw new StorageError($db->ErrorMsg());
         try {
             $result = $work();
@@ -70,21 +72,22 @@ final class Database
                 $this->execute('ROLLBACK TO SAVEPOINT worktable_rows');
                 $this->execute('RELEASE SAVEPOINT worktable_rows');
             } else {
-                $db->RollbackTrans();
+                $pdo ? $pdo->rollBack() : $db->RollbackTrans();
             }
             throw $e;
         }
         if ($nested)
             $this->execute('RELEASE SAVEPOINT worktable_rows');
-        elseif (!$db->CommitTrans())
+        elseif (!($pdo ? $pdo->commit() : $db->CommitTrans()))
             throw new StorageError($db->ErrorMsg());
         return $result;
     }
 
-    /* The time now, as a row keeps it. */
+    /* The time now, as a row keeps it. Not as the driver formats it: ADOdb's "pdo" driver writes
+       the hour out of 12, with AM or PM. */
     public function timestamp(): string
     {
-        return $this->connection->BindTimeStamp(date('Y-m-d H:i:s'));
+        return date('Y-m-d H:i:s');
     }
 
     /* The highest value of a column and one: an automatic number. */
@@ -106,20 +109,26 @@ final class Database
         return (int) $this->connection->GenID($name, $first);
     }
 
-    private function onSqlite(): bool
+    /* The kind of database. ADOdb's "pdo" driver says only "pdo": the DSN tells. */
+    private function kind(): string
     {
-        return in_array($this->connection->databaseType, array('sqlite', 'sqlite3'));
+        $type = (string) $this->connection->databaseType;
+        return $type === 'pdo' ? (string) $this->connection->dsnType : $type;
     }
 
-    /* The next number of the counter $sequence, which starts from $first, for a caller that may write
-       through a connection of its own, $writer. On SQLite the number then has to come from that one:
-       inside a transaction of the caller the other finds the database locked, and GenID() returns
-       false. The counter is the one of nextId(): same table, same first value. */
-    public function nextNumber(string $sequence, int $first, ?\PDO $writer = null)
+    private function onSqlite(): bool
     {
-        if (!$this->onSqlite() || $writer === null) {
-            $db = $this->connection;
-            if ($db->dataProvider !== 'mysql')
+        return in_array($this->kind(), array('sqlite', 'sqlite3'));
+    }
+
+    /* The next number of the counter $sequence, which starts from $first. The counter is the one of
+       nextId(): same table, same first value. On SQLite the number has to come from the connection
+       that writes the rows: inside its transaction any other finds the database locked. */
+    public function nextNumber(string $sequence, int $first)
+    {
+        $db = $this->connection;
+        if (!$this->onSqlite()) {
+            if ($db->dataProvider !== 'mysql' && $this->kind() !== 'mysql')
                 return $db->GenID($sequence, $first);
             // On MySQL ADOdb creates a missing counter in several steps, and a request that finds
             // it half made gets id 0: one request at a time asks for an id.
@@ -132,59 +141,65 @@ final class Database
             }
         }
         // A savepoint works both inside a transaction and on its own.
-        $writer->exec('SAVEPOINT worktable_number');
+        $this->execute('SAVEPOINT worktable_number');
         try {
             // Write first. A transaction that has already read the database gets "locked" at once
             // instead of waiting for another writer.
-            try {
-                $found = $this->send($writer, "UPDATE $sequence SET id = id + 1")->rowCount();
-            } catch (\PDOException $e) {
-                if (strpos($e->getMessage(), 'no such table') === false)
-                    throw $e;
+            $count = "UPDATE $sequence SET id = id + 1";
+            if (!$this->onTable($count)) {
                 // On a new database another request may be creating it right now: then its row is
                 // there and must be the one counted.
-                $this->send($writer, "CREATE TABLE IF NOT EXISTS $sequence (id integer)");
-                $found = $this->send($writer, "UPDATE $sequence SET id = id + 1")->rowCount();
+                $this->execute("CREATE TABLE IF NOT EXISTS $sequence (id integer)");
+                $this->execute($count);
             }
-            if (!$found)
-                $this->send($writer, "INSERT INTO $sequence VALUES($first)");
-            $number = (int) $this->send($writer, "SELECT id FROM $sequence")->fetchColumn(0);
-            $writer->exec('RELEASE worktable_number');
+            if (!$db->Affected_Rows())
+                $this->execute("INSERT INTO $sequence VALUES($first)");
+            $number = (int) current($this->rows("SELECT id FROM $sequence")[0]);
+            $this->execute('RELEASE SAVEPOINT worktable_number');
         } catch (\Exception $e) {
-            $writer->exec('ROLLBACK TO worktable_number');
-            $writer->exec('RELEASE worktable_number');
+            $this->execute('ROLLBACK TO SAVEPOINT worktable_number');
+            $this->execute('RELEASE SAVEPOINT worktable_number');
             throw $e;
         }
         return $number;
     }
 
+    /* Runs $sql; false when its table is not there. */
+    private function onTable(string $sql): bool
+    {
+        try {
+            // the sqlite3 driver warns and answers false, the pdo driver may throw
+            if (@$this->connection->Execute($sql))
+                return true;
+            $error = new StorageError($this->connection->ErrorMsg());
+        } catch (\Exception $e) {
+            $error = $e;
+        }
+        if (strpos($error->getMessage(), 'no such table') === false)
+            throw $error;
+        return false;
+    }
+
     /* Moves the counter up to $number, a number given without it: a later nextNumber() would ask
        for one already taken. */
-    public function raiseNumber(string $sequence, int $first, int $number, ?\PDO $writer = null)
+    public function raiseNumber(string $sequence, int $first, int $number)
     {
         // also creates the counter when it is missing
-        $current = (int) $this->nextNumber($sequence, $first, $writer);
+        $current = (int) $this->nextNumber($sequence, $first);
         if ($current >= $number)
             return;
         $db = $this->connection;
         $raise = "UPDATE $sequence SET id = $number WHERE id < $number";
-        if ($this->onSqlite() && $writer !== null) {
-            $this->send($writer, $raise);
+        if ($this->onSqlite()) {
+            $this->execute($raise);
         } elseif (method_exists($db, 'GenIDBlock')) {
             // GrugletDB: the counter is written only by the driver, on its own connection
             $db->GenIDBlock($sequence, $number - $current, $first);
-        } elseif (str_contains((string) $db->databaseType, 'postgres')) {
+        } elseif (str_contains($this->kind(), 'postgres') || $this->kind() === 'pgsql') {
             $db->Execute("SELECT setval('$sequence', GREATEST($number, last_value)) FROM $sequence");
         } else {
             $db->Execute($raise);
         }
-    }
-
-    private function send(\PDO $writer, string $sql): \PDOStatement
-    {
-        $statement = $writer->prepare($sql);
-        $statement->execute(array());
-        return $statement;
     }
 
     public function quote($value): string

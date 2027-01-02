@@ -569,7 +569,7 @@ Two constraints found while implementing:
   `CamilaMcpHandler::apiCall()` throws on a second call instead of running it.
   This holds for the legacy `?mcp=1` path too.
 - **SQLite read locks.** Token validation reads through ADOdb (`$_CAMILA['db']`),
-  the tool then writes through the CRUD API's own PDO connection. The ADOdb
+  the tool then writes through the CRUD API's own connection. The ADOdb
   `sqlite3` driver neither finalizes a result on `Close()` nor drops the
   connection's reference to it, so the read lock outlived the read and the
   write failed with `database is locked`. `CamilaOAuth::fetchRow()` finalizes

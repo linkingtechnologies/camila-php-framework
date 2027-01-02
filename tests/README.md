@@ -19,8 +19,6 @@ PHP built-in servers on free local ports and calls the application over HTTP, as
 a browser or a script would. The folder is removed at the end. Installations and
 their data are never touched.
 
-Tests marked `adodb` run a second time with `CAMILA_API_DB_ADODB` on.
-
 The application runs with `error_reporting(E_ALL)`, whatever `php.ini` says, and a test fails if PHP
 reports a warning, a notice or a deprecation while it runs, even when the answer is still right.
 
@@ -29,8 +27,7 @@ or more.
 
 ## Other databases
 
-* **GrugletDB** needs nothing: `--db=grugletdb`. The API goes through ADOdb, as in the packages,
-  so the `adodb` tests do not run twice.
+* **GrugletDB** needs nothing: `--db=grugletdb`.
 * **MySQL** needs an existing database, made for the tests, and its address in `CAMILA_TEST_DB_DSN`:
 
   ```
@@ -74,7 +71,7 @@ In a file of `tests/cases/`:
 test('api: what must stay true', function (TestApp $app) {
     $response = $app->visitor()->api('GET', 'records/rubrica', null, 'token-admin1');
     same(200, $response->status, $response->body);
-}, array('quick' => true, 'adodb' => true, 'flags' => array('CAMILA_LOGIN_AUDIT')));
+}, array('quick' => true, 'flags' => array('CAMILA_LOGIN_AUDIT')));
 ```
 
 Each test starts from the database as it was right after setup. `$app->sql()`

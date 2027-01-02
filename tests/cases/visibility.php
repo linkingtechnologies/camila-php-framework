@@ -140,7 +140,7 @@ test('visibility: the API follows the definition of the sheet', function (TestAp
     // a removed column filters until the removal is applied
     worktable_api_send($admin, 'DELETE', "worktables/1/columns/$id", null, 200);
     same('bravo', $seen(), 'removed, before the update');
-}, array('quick' => true, 'adodb' => true));
+}, array('quick' => true));
 
 test('visibility: the forms fill in the VG and VP columns', function (TestApp $app) {
     visibility_columns($app);

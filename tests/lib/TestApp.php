@@ -133,13 +133,12 @@ class TestApp
             return "<?php\n\$dsn = " . var_export($this->mysql['dsn'], true) . ";\n";
         }
         if ($this->database === 'grugletdb') {
-            // as the packages do: PDO cannot open GrugletDB, so the API goes through ADOdb
+            // PDO cannot open GrugletDB: the application uses its ADOdb driver, and so does the API
             return <<<'PHP'
 <?php
 require_once __DIR__ . '/../../../vendor/adodb/adodb-php/adodb.inc.php';
 require_once __DIR__ . '/../../../vendor/linkingtechnologies/grugletdb/drivers/adodb/register.php';
 $dsn = 'grugletdb://' . str_replace('+', '%20', urlencode(__DIR__ . '/db/grugletdb'));
-defined('CAMILA_API_DB_ADODB') || define('CAMILA_API_DB_ADODB', true);
 
 PHP;
         }

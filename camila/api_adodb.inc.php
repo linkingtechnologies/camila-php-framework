@@ -15,8 +15,7 @@
     You should have received a copy of the GNU General Public License
     along with Camila PHP Framework. If not, see <http://www.gnu.org/licenses/>. */
 
-/*  Lets the CRUD API (php-crud-api) talk to the database through ADOdb instead
-    of PDO. Loaded only when CAMILA_API_DB_ADODB is true
+/*  Lets the CRUD API (php-crud-api) talk to the database through ADOdb
     (camila/specs/api/adodb.md).
 
     php-crud-api expects a PDO object, so these two classes offer the part of
@@ -43,8 +42,8 @@ class CamilaApiAdodbPdo extends \Tqdev\PhpCrudApi\Database\LazyPdo
         $this->camilaOptions = $options;
     }
 
-    /* The connection is opened by the first statement, as LazyPdo does. */
-    private function connection()
+    /* The ADOdb connection of the API, opened when it is first asked for, as LazyPdo does. */
+    public function connection()
     {
         global $_CAMILA;
         if ($this->db !== null) {

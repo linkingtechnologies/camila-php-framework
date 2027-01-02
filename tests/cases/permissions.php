@@ -28,7 +28,7 @@ test('permissions: each setting of a sheet stops users, not administrators', fun
                 "a user, $action with no $denied");
         }
     }
-}, array('quick' => true, 'adodb' => true));
+}, array('quick' => true));
 
 test('permissions: the catalogue is asked, and no file is written', function (TestApp $app) {
     $admin = $app->login('admin1');
@@ -53,4 +53,4 @@ test('permissions: the catalogue is asked, and no file is written', function (Te
     $setting('');
     same(403, $insert(OPERATOR), 'no setting');
     same(200, $insert(ADMIN), 'no setting, an administrator');
-}, array('quick' => true, 'adodb' => true));
+}, array('quick' => true));

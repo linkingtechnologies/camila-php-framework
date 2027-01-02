@@ -2582,7 +2582,6 @@ namespace Tqdev\PhpCrudApi\Database {
 
     class GenericDB
     {
-        private $camilaAdodb;
         private $driver;
         private $address;
         private $port;
@@ -2673,12 +2672,9 @@ namespace Tqdev\PhpCrudApi\Database {
             if ($this->pdo) {
                 $result = $this->pdo->reconstruct($this->getDsn(), $this->username, $this->password, $this->getOptions());
             } else {
-                if ($this->camilaAdodb) {
-                    require_once __DIR__ . '/api_adodb.inc.php';
-                    $this->pdo = new \CamilaApiAdodbPdo($this->getDsn(), $this->username, $this->password, $this->getOptions());
-                } else {
-                    $this->pdo = new LazyPdo($this->getDsn(), $this->username, $this->password, $this->getOptions());
-                }
+                // Camila: always through ADOdb, GrugletDB has no PDO (camila/specs/api/adodb.md)
+                require_once __DIR__ . '/api_adodb.inc.php';
+                $this->pdo = new \CamilaApiAdodbPdo($this->getDsn(), $this->username, $this->password, $this->getOptions());
                 $result = true;
             }
             $commands = $this->getCommands();
@@ -2694,10 +2690,8 @@ namespace Tqdev\PhpCrudApi\Database {
             return $result;
         }
 
-        public function __construct(string $driver, string $address, int $port, string $database, string $command, array $tables, array $mapping, string $username, string $password, int $geometrySrid, bool $camilaAdodb = false)
+        public function __construct(string $driver, string $address, int $port, string $database, string $command, array $tables, array $mapping, string $username, string $password, int $geometrySrid)
         {
-            // Camila: reach the database through ADOdb (camila/specs/api/adodb.md)
-            $this->camilaAdodb = $camilaAdodb;
             $this->driver = $driver;
             $this->address = $address;
             $this->port = $port;
@@ -2793,14 +2787,17 @@ namespace Tqdev\PhpCrudApi\Database {
         private function camilaCounter(): array
         {
             global $_CAMILA;
-            return array(new \LinkingTechnologies\Worktable\Database($_CAMILA['db']),
+            // On SQLite the number comes from the API's own connection: inside its transaction any
+            // other finds the database locked
+            $connection = $this->driver === 'sqlite' ? $this->pdo->connection() : $_CAMILA['db'];
+            return array(new \LinkingTechnologies\Worktable\Database($connection),
                 CAMILA_APPLICATION_PREFIX . 'worktableseq', 100000);
         }
 
         private function camilaNextWorktableId()
         {
             list($database, $sequence, $first) = $this->camilaCounter();
-            return $database->nextNumber($sequence, $first, $this->pdo);
+            return $database->nextNumber($sequence, $first);
         }
 
         /**
@@ -2810,7 +2807,7 @@ namespace Tqdev\PhpCrudApi\Database {
         private function camilaRaiseWorktableId(int $id): void
         {
             list($database, $sequence, $first) = $this->camilaCounter();
-            $database->raiseNumber($sequence, $first, $id, $this->pdo);
+            $database->raiseNumber($sequence, $first, $id);
         }
 
         public function createSingle(ReflectedTable $table, array $columnValues) /*: ?String*/
@@ -10158,8 +10155,7 @@ namespace Tqdev\PhpCrudApi {
                 $config->getMapping(),
                 $config->getUsername(),
                 $config->getPassword(),
-                $config->getGeometrySrid(),
-                defined('CAMILA_API_DB_ADODB') && CAMILA_API_DB_ADODB
+                $config->getGeometrySrid()
             );
             $prefix = sprintf('phpcrudapi-%s-', substr(md5(__FILE__), 0, 8));
             $cache = CacheFactory::create($config->getCacheType(), $prefix, $config->getCachePath());

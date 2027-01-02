@@ -28,7 +28,7 @@ test('api: create, read, update, delete', function (TestApp $app) {
     same('1', trim($v->api('DELETE', "records/rubrica/$id", null, ADMIN)->body), 'delete');
     $list = $v->api('GET', 'records/rubrica', null, ADMIN);
     same(array(), $list->json()['records'], 'a deleted record is still listed');
-}, array('quick' => true, 'adodb' => true));
+}, array('quick' => true));
 
 test('api: framework tables cannot be reached', function (TestApp $app) {
     $v = $app->visitor();
@@ -39,7 +39,7 @@ test('api: framework tables cannot be reached', function (TestApp $app) {
     $openapi = $v->api('GET', 'openapi', null, ADMIN)->body;
     check(str_contains($openapi, 'rubrica'), 'openapi does not list the worktable');
     check(!str_contains($openapi, 'camila_users'), 'openapi lists the users table');
-}, array('quick' => true, 'adodb' => true));
+}, array('quick' => true));
 
 test('api: _sys and _replica are for administrators', function (TestApp $app) {
     $v = $app->visitor();
@@ -52,7 +52,7 @@ test('api: _sys and _replica are for administrators', function (TestApp $app) {
     $v->api('POST', 'records/rubrica', array('nominativo' => 'x'), OPERATOR);
     check(!str_contains($v->api('GET', 'records/rubrica', null, OPERATOR)->body, 'created_by'),
         'the audit columns are visible without _sys');
-}, array('adodb' => true));
+}, array());
 
 test('api: a sheet that is read only for users refuses their writes', function (TestApp $app) {
     $v = $app->visitor();
@@ -77,7 +77,7 @@ test('api: a sheet that is read only for users refuses their writes', function (
     same('a', $app->value("SELECT titolo FROM $table WHERE id=$id"), 'the record was changed');
     same(200, $v->api('GET', "records/rubrica/$id", null, OPERATOR)->status, 'reading is still allowed');
     same('1', trim($v->api('PUT', "records/rubrica/$id", array('titolo' => 'b'), ADMIN)->body), 'administrator');
-}, array('quick' => true, 'adodb' => true));
+}, array('quick' => true));
 
 test('api: importing a sheet is for administrators', function (TestApp $app) {
     $v = $app->visitor();
@@ -114,7 +114,7 @@ test('api: a batch is saved whole or not at all', function (TestApp $app) {
     $next = $v->api('POST', 'records/rubrica', array('nominativo' => 'after'), ADMIN);
     // gaps are fine (not every database gives the numbers back), reusing one is not
     same(true, $next->json() > max($ids), 'id after a refused batch: ' . $next->body);
-}, array('quick' => true, 'adodb' => true));
+}, array('quick' => true));
 
 test('api: first record when the sequence table is missing', function (TestApp $app) {
     $app->sql('DROP TABLE IF EXISTS ' . $app->table('worktableseq'));
@@ -136,7 +136,7 @@ test('api: parallel writes on a new database', function (TestApp $app) {
         same(8, $app->value("SELECT COUNT(DISTINCT id) FROM $table"), "round $round: ids");
         same(1, $app->value('SELECT COUNT(*) FROM ' . $app->table('worktableseq')), "round $round: counter rows");
     }
-}, array('adodb' => true));
+}, array());
 
 test('api: parallel writes', function (TestApp $app) {
     $table = $app->table('worktable1');
@@ -154,7 +154,7 @@ test('api: parallel writes', function (TestApp $app) {
     }
     same($rounds * 24, $app->value("SELECT COUNT(*) FROM $table"), 'rows saved');
     same($rounds * 24, $app->value("SELECT COUNT(DISTINCT id) FROM $table"), 'ids used twice');
-}, array('adodb' => true));
+}, array());
 
 test('api: group visibility holds for lists and for single records', function (TestApp $app) {
     $v = $app->visitor();
@@ -212,7 +212,7 @@ test('api: group visibility holds for lists and for single records', function (T
     } finally {
         remove_tree($attachments, true);
     }
-}, array('quick' => true, 'adodb' => true));
+}, array('quick' => true));
 
 test('api: a filter that cannot be applied is refused, not ignored', function (TestApp $app) {
     $visitor = $app->visitor();
@@ -245,7 +245,7 @@ test('api: a filter that cannot be applied is refused, not ignored', function (T
     same(1005, json_decode($response->body, true)['code'] ?? null, 'distinct');
     $response = $visitor->api('GET', 'records/rubrica/distinct/nominativo', null, 'token-admin1');
     same(200, $response->status, "distinct: $response->body");
-}, array('quick' => true, 'adodb' => true));
+}, array('quick' => true));
 
 // "%" and "_" are characters like the others when a text is searched for
 test('api: a search finds "%" and "_" as they are written', function (TestApp $app) {
@@ -272,7 +272,7 @@ test('api: a search finds "%" and "_" as they are written', function (TestApp $a
         sort($expected);
         same($expected, $found, $filter);
     }
-}, array('quick' => true, 'adodb' => true));
+}, array('quick' => true));
 
 test('api: a column selection that leaves nothing is refused with a clear error', function (TestApp $app) {
     $visitor = $app->visitor();
@@ -298,7 +298,7 @@ test('api: a column selection that leaves nothing is refused with a clear error'
         $response = $get($path);
         same(200, $response->status, "$path: $response->body");
     }
-}, array('quick' => true, 'adodb' => true));
+}, array('quick' => true));
 
 test('api: distinct follows the order and counts the values', function (TestApp $app) {
     foreach (array(array(), array('CAMILA_APPLICATION_UUID_ENABLED')) as $flags) {
@@ -323,7 +323,7 @@ test('api: distinct follows the order and counts the values', function (TestApp 
         same(array('a', null), $values($get('?order=titolo,desc&page=2,2')), "$mode: second page");
         same(2, $get('?filter=titolo,in,a,b&page=1,10')['results'], "$mode: results with a filter");
     }
-}, array('quick' => true, 'adodb' => true));
+}, array('quick' => true));
 
 test('api: the templates are read and written only in a known language', function (TestApp $app) {
     $v = $app->visitor();
@@ -378,4 +378,4 @@ test('api: a row records the user who wrote it', function (TestApp $app) {
     visibility_user($app, 'personal');
     $v->api('POST', 'records/rubrica', array('nominativo' => 'zzdelta'), OPERATOR);
     same('delta', visibility_names($app->login('oper1')->get('cf_worktable1.php')->body), 'the list page');
-}, array('quick' => true, 'adodb' => true));
+}, array('quick' => true));

@@ -1,14 +1,13 @@
 # CRUD API through ADOdb
 
-Optional. Off by default: without the constant the API uses PDO exactly as before.
-
-```php
-define('CAMILA_API_DB_ADODB', true);   // in the application's var/<host>.inc.php
-```
+The API reaches the application database through ADOdb, on every database. Frameworks before 2027-01-02
+did so only with `CAMILA_API_DB_ADODB` set to `true`, and through PDO otherwise; the constant is no longer
+read.
 
 ## Why
 
-To run the API on databases PDO cannot open, such as GrugletDB, which has its own ADOdb driver.
+GrugletDB has a driver for ADOdb and none for PDO, and `lib/worktable`, which the API writes the rows of
+the worktables with, talks to the database through ADOdb only, on the connection of the API.
 
 ## How it works
 
@@ -29,47 +28,26 @@ Rules that must hold:
 - **Parameters are always bound.** A driver whose `_bindInputArray` is off is refused, because
   ADOdb would paste the values into the SQL text. The native `sqlite3` driver cannot bind at all.
 - **Transactions on `pdo` connections are started on the PDO object.** ADOdb's `pdo` driver
-  declares that MySQL has no transactions, and its `BeginTrans()` then silently does nothing.
+  declares that SQLite and MySQL have no transactions, and its `BeginTrans()` then does nothing.
 - **Database errors reach the API as `PDOException`**, so duplicate keys and constraint violations
   keep their API error codes.
 
-The PDO extension is still required.
+The PDO extension is still required. `cf_api_controller.inc.php` treats `grugletdb` like SQLite.
 
-## GrugletDB
+## Tested
 
-`cf_api_controller.inc.php` treats `grugletdb` like SQLite. Still missing:
-
-- **GrugletDB returns quoted aliases in lower case** (`SELECT 1 AS "TABLE_NAME"` gives
-  `table_name`). The API reads the table structure through upper case aliases, so it finds no
-  tables. SQLite keeps the spelling; GrugletDB has to do the same.
-- The application does not register the GrugletDB ADOdb driver (`drivers/adodb/register.php`)
-  before `database.inc.php` opens `CAMILA_DB_DSN`, so Camila as a whole does not run on it yet.
-
-## Tested (2026-12-12)
-
-- SQLite, the same requests with and without the constant: describe, OpenAPI, table list, list /
-  filter / order / page / distinct, create, update, delete, duplicate key, batch with rollback and
-  commit. Same answers, UUIDs and timestamps aside.
-- GrugletDB (temporary database, a copy of GrugletDB patched only for the alias spelling): the
-  same kinds of requests, including batch create.
-- Not tested: MySQL, PostgreSQL, the `/columns` write routes.
+The tests of the framework go through it on SQLite and GrugletDB, and on MySQL in CI. PostgreSQL is not
+tested.
 
 ## Ids of new worktable records
 
-Independent of this option. On SQLite the id is taken on the API's own connection
-(`GenericDB::camilaNextWorktableId`), in a savepoint, writing before reading. `GenID()` on the
-application's connection returned `false` inside a batch transaction ("database is locked"), so a
-`POST` of two or more records failed. Other databases still use `GenID()`. A rolled back batch
-gives its numbers back; a refused single create still uses one, as before.
-
-Tested with and without the constant: batch create, rollback, 8 parallel batches, missing sequence
-table.
+On SQLite the id is taken on the API's own connection (`GenericDB::camilaCounter`), in a savepoint,
+writing before reading: inside a batch transaction any other connection finds the database locked. Other
+databases use `GenID()` on the application's connection. A rolled back batch gives its numbers back on
+SQLite; a refused single create still uses one.
 
 ## Parallel writes on SQLite
 
 ADOdb opens SQLite without any wait, so a request failed at once while another one was writing.
-`database.inc.php` and the two connections in `auth.class.inc.php` now wait up to 10 seconds
+`database.inc.php` and the two connections in `auth.class.inc.php` wait up to 10 seconds
 (`busyTimeout`). PDO connections already wait (60 seconds by default).
-
-64 parallel single creates, failed requests: 16-20 originally, 1-3 with the new ids, 0 with the
-wait (tested with and without the constant).

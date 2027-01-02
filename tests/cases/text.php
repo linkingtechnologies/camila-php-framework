@@ -71,7 +71,7 @@ test('text: emoji saved through the API', function (TestApp $app) {
     $typed = text_kept($app, TEXT_TYPED, TEXT_TYPED_REPLACED);
     same(array(text_kept($app, TEXT_FAMILY, TEXT_FAMILY_REPLACED), $typed, $typed),
         array_column($app->sql('SELECT note FROM ' . $app->table('worktable1') . ' ORDER BY id'), 'note'), 'saved');
-}, array('quick' => true, 'adodb' => true));
+}, array('quick' => true));
 
 test('text: emoji saved from a form, a program and the imports', function (TestApp $app) {
     text_send_form($app, array('nominativo' => 'form', 'note' => TEXT_TYPED));

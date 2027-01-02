@@ -1,6 +1,7 @@
 # Reading and writing rows
 
-Design. Steps 1 to 5 are done: the package reads and writes rows. The framework does not write through it yet. It gives the package the operations it needs to be used by itself: by a PHP
+Design. Steps 1 to 6 are done: the package reads and writes rows, and the records API is on ADOdb. It does not
+write through the package yet. It gives the package the operations it needs to be used by itself: by a PHP
 application without the Camila PHP Framework, by a version in Python and by tools for a language model.
 
 ## What writing does today
@@ -148,18 +149,17 @@ worktable. A worktable that had no such file allowed everything, and now follows
 
 The package talks to the database through ADOdb only, on the connection it is given: GrugletDB has a driver
 for ADOdb and none for PDO, and the package has to work by itself on the three databases.
-`Records` calls `Database::nextNumber` without a `\PDO`. The records API still gives it its own, until it
-writes through ADOdb too.
 
-A batch is a transaction of one connection. So, to write through the package, the records API has to use the
-same ADOdb connection: it runs on ADOdb always (today an option, see `camila/specs/api/adodb.md`, and on
-GrugletDB already the only way) and hands the connection under its `CamilaApiAdodbPdo` to the package.
-PHP-CRUD-API does not change: it keeps calling
-a `PDO`, and `CamilaApiAdodbPdo` is one. On SQLite and MySQL that connection is ADOdb's `pdo` driver, whose
-`databaseType` is `pdo`: the package has to tell the database apart from `dsnType` there. Today it does not,
-and on SQLite through that driver a new counter cannot be created.
-`nextNumber` then loses its `\PDO`. This changes how every request of the records API reaches SQLite and
-MySQL, so it is a step of its own.
+A batch is a transaction of one connection. So, to write through the package, the records API runs on ADOdb
+on every database (`camila/specs/api/adodb.md`) and hands the connection under its `CamilaApiAdodbPdo` to
+the package. PHP-CRUD-API does not change: it keeps calling a `PDO`, and `CamilaApiAdodbPdo` is one.
+
+On SQLite and MySQL that connection is ADOdb's `pdo` driver, which says little of itself. `Database` tells
+the database apart from `dsnType`, starts transactions on its `PDO` and formats the time itself.
+
+On SQLite the numbers of the rows are taken on the connection that writes them, also inside its
+transaction. On MySQL the records API takes them on the connection of the application, as before, so that a
+batch does not hold the counter.
 
 What the records API does to the values for the database (`camila_db_storable`, emoji on a MySQL server
 that is not utf8mb4) stays in the framework, which hands them over already changed.
@@ -187,7 +187,7 @@ Each step ends with the whole suite on SQLite and GrugletDB.
 | 3 | The rules of the fields: definition and values in, errors out, no database (done) |
 | 4 | `get` and `find`, with visibility and permissions (done) |
 | 5 | `create`, `update`, `delete` (done) |
-| 6 | The records API runs on ADOdb only; `nextNumber` takes no `\PDO` |
+| 6 | The records API runs on ADOdb only; `nextNumber` takes no `\PDO` (done) |
 | 7 | The records API writes through them, checks off |
 | 8 | The MCP tools use the package, checks on |
 

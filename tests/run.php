@@ -42,14 +42,14 @@ foreach (array_merge(array('curl', 'sqlite3', 'pdo_sqlite'),
 
 $TESTS = array();
 
-/* Registers a test. Options: quick (part of --quick), adodb (run a second time
-   with CAMILA_API_DB_ADODB on), flags (constants to switch on), app (false: no
-   application needed), db (the databases it is about; all of them by default). */
+/* Registers a test. Options: quick (part of --quick), flags (constants to switch
+   on), app (false: no application needed), db (the databases it is about; all of
+   them by default). */
 function test(string $name, callable $body, array $options = array()): void
 {
     global $TESTS;
     $TESTS[] = $options + array('name' => $name, 'body' => $body,
-        'quick' => false, 'adodb' => false, 'flags' => array(), 'app' => true, 'db' => array());
+        'quick' => false, 'flags' => array(), 'app' => true, 'db' => array());
 }
 
 class TestFailure extends Exception
@@ -94,11 +94,6 @@ foreach ($TESTS as $t) {
         continue;
     }
     $selected[] = $t;
-    // on GrugletDB the API goes through ADOdb anyway
-    if ($t['adodb'] && !$quick && $database !== 'grugletdb') {
-        $selected[] = array('name' => $t['name'] . ' [ADOdb]',
-            'flags' => array_merge($t['flags'], array('CAMILA_API_DB_ADODB'))) + $t;
-    }
 }
 
 $app = null;

@@ -76,7 +76,7 @@ test('writes: a row is not held to its definition', function (TestApp $app) {
         $id = (int) writes_send($app, 'POST', WRITES_ROWS, array('num' => 'abc'));
         same('abc', writes_row($app, $id, array($names['Num']))[$names['Num']], 'a text in a number');
     }
-}, array('quick' => true, 'adodb' => true));
+}, array('quick' => true));
 
 test('writes: what the client sends and what the system decides', function (TestApp $app) {
     $names = writes_columns($app);
@@ -105,7 +105,7 @@ test('writes: what the client sends and what the system decides', function (Test
         'a second writer');
     $row = writes_row($app, $id, array('titolo', 'mod_num'));
     same(array('second', 3), array($row['titolo'], (int) $row['mod_num']), 'the last writer wins');
-}, array('quick' => true, 'adodb' => true));
+}, array('quick' => true));
 
 test('writes: the answers for several rows and for missing ones', function (TestApp $app) {
     $names = writes_columns($app);
@@ -123,7 +123,7 @@ test('writes: the answers for several rows and for missing ones', function (Test
     same(array(1, 0), writes_send($app, 'DELETE', WRITES_ROWS . "/$a,999999"), 'delete of two');
     // the row is gone from the table, not marked
     same(1, (int) $app->value('SELECT COUNT(*) FROM ' . $app->table('worktable1')), 'rows');
-}, array('quick' => true, 'adodb' => true));
+}, array('quick' => true));
 
 test('writes: a replica keeps what it is sent, and the next id follows', function (TestApp $app) {
     same(500000, writes_send($app, 'POST', WRITES_ROWS . '?_replica=1',
@@ -131,7 +131,7 @@ test('writes: a replica keeps what it is sent, and the next id follows', functio
     $row = writes_row($app, 500000, array('created_by', 'mod_num', 'created'));
     same(array('someone', 3, null), array($row['created_by'], (int) $row['mod_num'], $row['created']), 'as sent');
     same(500001, writes_send($app, 'POST', WRITES_ROWS, array('nominativo' => 'n')), 'the next id');
-}, array('quick' => true, 'adodb' => true));
+}, array('quick' => true));
 
 test('writes: with uuid a row is reached by its uuid or its number', function (TestApp $app) {
     // a new row is answered with its number
@@ -143,4 +143,4 @@ test('writes: with uuid a row is reached by its uuid or its number', function (T
         same(1, writes_send($app, 'PUT', WRITES_ROWS . "/$key", array('titolo' => "by $key")), "update by $key");
     }
     same(1, writes_send($app, 'DELETE', WRITES_ROWS . "/{$row['id']}"), 'delete by uuid');
-}, array('flags' => array('CAMILA_APPLICATION_UUID_ENABLED'), 'quick' => true, 'adodb' => true));
+}, array('flags' => array('CAMILA_APPLICATION_UUID_ENABLED'), 'quick' => true));
