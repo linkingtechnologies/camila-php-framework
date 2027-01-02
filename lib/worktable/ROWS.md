@@ -62,8 +62,7 @@ $records->delete($id): bool
 - `$version` is `mod_num` as it was read: an update of a row changed in the meantime is refused.
 - Filters are those of the records API, `column,operator,value`, all of them true at once: `eq`, `neq`,
   `lt`, `le`, `gt`, `ge`, `cs`, `sw`, `ew`, `in`, `bt`, `is`, `nis`. Column names come only from the
-  definition; values are given apart from the SQL, for the driver to bind or quote. `%` and `_` are searched for as they are written; the records API
-  does not escape them for SQLite and GrugletDB, and finds nothing.
+  definition; values are given apart from the SQL, for the driver to bind or quote. `%` and `_` are searched for as they are written.
 - `find` gives 20 rows, at most 1000; it refuses an unknown column also in the order, which the records API
   ignores. Both throw `InvalidQuery`.
 - Reading needs no `Host`: `Records::open` takes what it uses. `can()` says what the actor may do.

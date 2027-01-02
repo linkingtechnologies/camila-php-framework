@@ -247,6 +247,33 @@ test('api: a filter that cannot be applied is refused, not ignored', function (T
     same(200, $response->status, "distinct: $response->body");
 }, array('quick' => true, 'adodb' => true));
 
+// "%" and "_" are characters like the others when a text is searched for
+test('api: a search finds "%" and "_" as they are written', function (TestApp $app) {
+    $v = $app->visitor();
+    $names = array('a!b', 'a\\b', 'mario_rossi', 'marioXrossi', 'sconto 50', 'sconto 50%');
+    foreach ($names as $name) {
+        same(200, $v->api('POST', 'records/rubrica', array('nominativo' => $name), ADMIN)->status, "create $name");
+    }
+    foreach (array(
+        'cs,o_r' => array('mario_rossi'),
+        'sw,mario_' => array('mario_rossi'),
+        'ew,50%' => array('sconto 50%'),
+        'cs,%' => array('sconto 50%'),
+        'cs,_' => array('mario_rossi'),
+        'cs,!' => array('a!b'),
+        'cs,a\\b' => array('a\\b'),
+        'ncs,_' => array('a!b', 'a\\b', 'marioXrossi', 'sconto 50', 'sconto 50%'),
+    ) as $filter => $expected) {
+        $response = $v->api('GET', 'records/rubrica?include=nominativo&filter=' . rawurlencode("nominativo,$filter"),
+            null, ADMIN);
+        same(200, $response->status, "$filter: {$response->body}");
+        $found = array_column($response->json()['records'], 'nominativo');
+        sort($found);
+        sort($expected);
+        same($expected, $found, $filter);
+    }
+}, array('quick' => true, 'adodb' => true));
+
 test('api: a column selection that leaves nothing is refused with a clear error', function (TestApp $app) {
     $visitor = $app->visitor();
     $get = fn (string $path) => $visitor->api('GET', "records/rubrica$path", null, 'token-admin1');

@@ -122,6 +122,9 @@ With `page` the response also has `results`, the number of matching records.
 
 Prefix `n` negates: `ncs` = does not contain, `nbt` = not between, etc.
 
+In `cs`, `sw` and `ew`, `%` and `_` are characters like the others. Frameworks before 2027-01-02 find
+nothing for them on SQLite and GrugletDB.
+
 An unknown operator (for example `gte` or `lte`) is refused with `422`, code `1013`
 (`Input validation failed for 'filter operator gte'`). Frameworks before 2026-12-13 drop the condition
 instead, and return unfiltered rows.

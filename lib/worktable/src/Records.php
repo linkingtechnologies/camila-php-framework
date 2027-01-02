@@ -170,7 +170,7 @@ final class Records
         } elseif (isset($like[$operator])) {
             $sql = "$column LIKE ? ESCAPE '!'";
             $values[] = $like[$operator][0]
-                . str_replace(array('!', '%', '_'), array('!!', '!%', '!_'), $value) . $like[$operator][1];
+                . Rows::likeText($value) . $like[$operator][1];
         } elseif ($operator === 'in') {
             $list = explode(',', $value);
             $sql = "$column IN (" . implode(',', array_fill(0, count($list), '?')) . ')';

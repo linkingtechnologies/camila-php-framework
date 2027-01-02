@@ -2320,7 +2320,7 @@ namespace Tqdev\PhpCrudApi\Database {
 
         private function escapeLikeValue(string $value): string
         {
-            return addcslashes($value, '%_');
+            return \LinkingTechnologies\Worktable\Rows::likeText($value);
         }
 
         private function getColumnConditionSql(ColumnCondition $condition, array &$arguments): string
@@ -2330,15 +2330,15 @@ namespace Tqdev\PhpCrudApi\Database {
             $value = $condition->getValue();
             switch ($operator) {
                 case 'cs':
-                    $sql = "$column LIKE ?";
+                    $sql = "$column LIKE ? ESCAPE '!'";
                     $arguments[] = '%' . $this->escapeLikeValue($value) . '%';
                     break;
                 case 'sw':
-                    $sql = "$column LIKE ?";
+                    $sql = "$column LIKE ? ESCAPE '!'";
                     $arguments[] = $this->escapeLikeValue($value) . '%';
                     break;
                 case 'ew':
-                    $sql = "$column LIKE ?";
+                    $sql = "$column LIKE ? ESCAPE '!'";
                     $arguments[] = '%' . $this->escapeLikeValue($value);
                     break;
                 case 'eq':

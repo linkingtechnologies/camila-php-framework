@@ -31,6 +31,12 @@ final class Rows
             'last_upd_by_surname' => $surname, 'last_upd_by_name' => $name);
     }
 
+    /* $value as "LIKE ... ESCAPE '!'" is given it, to find "%" and "_" as they are written. */
+    public static function likeText(string $value): string
+    {
+        return str_replace(array('!', '%', '_'), array('!!', '!%', '!_'), $value);
+    }
+
     public static function isUuid(string $id): bool
     {
         return preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $id) === 1;

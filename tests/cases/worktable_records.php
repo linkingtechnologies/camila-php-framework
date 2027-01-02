@@ -81,6 +81,8 @@ test('worktable records: the same rows and values as the records API', function 
         'starts' => array(array('nominativo,sw,b')),
         'ends' => array(array('nominativo,ew,di')),
         'a quote' => array(array("nominativo,sw,D'A")),
+        'a percent' => array(array('nominativo,cs,%')),
+        'an underscore' => array(array('nominativo,ew,%_x')),
         'not equal, empty values left out' => array(array('num,neq,5')),
         'less' => array(array('num,lt,12')),
         'at most' => array(array('num,le,12')),
@@ -123,7 +125,6 @@ test('worktable records: the same rows and values as the records API', function 
     same(array('create' => true, 'read' => true, 'update' => true, 'delete' => true), $answers[$i + 5], 'can');
 }, array('quick' => true));
 
-// the records API does not escape them for SQLite and GrugletDB, and finds nothing
 test('worktable records: % and _ are searched for as they are written', function (TestApp $app) {
     $ids = records_sheet($app);
     $calls = array();
