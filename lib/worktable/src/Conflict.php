@@ -18,6 +18,8 @@ class Conflict extends \DomainException
     const TOO_MANY = 'too_many';              // no id left for a new worktable
     const NO_COLUMNS = 'no_columns';
     const NOT_APPLIED = 'not_applied';        // the worktable, or the column
+    const DUPLICATE = 'duplicate';            // a unique value another row has; details: columns, row
+    const STALE = 'stale';                    // the row was changed since it was read
 
     public $reason;
     public $details;

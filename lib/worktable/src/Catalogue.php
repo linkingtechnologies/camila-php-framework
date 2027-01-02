@@ -130,6 +130,24 @@ final class Catalogue
             . ' and is_deleted<>' . $this->database->quote('y') . ' order by sequence, id');
     }
 
+    /* The worktable and the column that a lookup names with "Worktable(Column)", as their rows of the
+       catalogue; null when there are none. */
+    public function lookupTarget(string $options): ?array
+    {
+        if (!preg_match('/^(.+?)\s*\((.+)\)\s*\z/', $options, $m))
+            return null;
+        $same = fn($a, $b) => mb_strtolower((string) $a, 'UTF-8') === mb_strtolower(trim($b), 'UTF-8');
+        foreach ($this->worktables() as $worktable) {
+            if (!$same($worktable['short_title'], $m[1]))
+                continue;
+            foreach ($this->liveColumns($worktable['id']) as $column) {
+                if ($same($column['name'], $m[2]))
+                    return array('worktable' => $worktable, 'column' => $column);
+            }
+        }
+        return null;
+    }
+
     private function count($id, string $condition): int
     {
         $rows = $this->database->rows('select count(*) as c from ' . $this->columns . ' where (' . $this->of($id)

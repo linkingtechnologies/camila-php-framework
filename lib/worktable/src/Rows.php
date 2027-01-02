@@ -37,6 +37,15 @@ final class Rows
         return str_replace(array('!', '%', '_'), array('!!', '!%', '!_'), $value);
     }
 
+    /* A new random uuid (version 4). */
+    public static function newUuid(): string
+    {
+        $data = random_bytes(16);
+        $data[6] = chr((ord($data[6]) & 0x0f) | 0x40);    // version
+        $data[8] = chr((ord($data[8]) & 0x3f) | 0x80);    // variant
+        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($data), 4));
+    }
+
     public static function isUuid(string $id): bool
     {
         return preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $id) === 1;

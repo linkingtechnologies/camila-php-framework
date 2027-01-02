@@ -81,20 +81,7 @@ final class Worktables
 
         $columns = array();
         foreach ($this->catalogue->liveColumns($id) as $row) {
-            $columns[] = array('id' => (int) $row['id'], 'name' => Names::apiName((string) $row['name'], $this->language))
-                + Column::entry($row)
-                + array(
-                    'maxlength' => null,
-                    'default' => '',
-                    'options' => array(),
-                    'size' => (string) $row['size'] === '' ? null : (int) $row['size'],
-                    'forceCase' => (string) $row['force_case'] ?: 'no',
-                    'fieldOptions' => (string) $row['field_options'],
-                    'help' => (string) $row['help'],
-                    'autosuggest' => array('worktable' => (string) $row['autosuggest_wt_name'],
-                        'column' => (string) $row['autosuggest_wt_colname']),
-                    'applied' => $row['applied_to_database'] === 'y',
-                );
+            $columns[] = Column::definition($row, $this->language);
         }
         return $list[0] + array('columns' => $columns);
     }
@@ -339,16 +326,8 @@ final class Worktables
     {
         if ($type !== 'lookup')
             return;
-        if (preg_match('/^(.+?)\s*\((.+)\)\s*\z/', $options, $m)) {
-            foreach ($this->catalogue->worktables() as $worktable) {
-                if (mb_strtolower((string) $worktable['short_title'], 'UTF-8') !== mb_strtolower(trim($m[1]), 'UTF-8'))
-                    continue;
-                foreach ($this->catalogue->liveColumns($worktable['id']) as $column) {
-                    if (mb_strtolower((string) $column['name'], 'UTF-8') === mb_strtolower(trim($m[2]), 'UTF-8'))
-                        return;
-                }
-            }
-        }
+        if ($this->catalogue->lookupTarget($options) !== null)
+            return;
         throw new InvalidDefinition('a lookup needs fieldOptions "Worktable(Column)" of an existing column');
     }
 }

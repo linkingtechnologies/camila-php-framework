@@ -1,6 +1,6 @@
 # Reading and writing rows
 
-Design. Steps 1 to 4 are done: rows are read, not yet written. It gives the package the operations it needs to be used by itself: by a PHP
+Design. Steps 1 to 5 are done: the package reads and writes rows. The framework does not write through it yet. It gives the package the operations it needs to be used by itself: by a PHP
 application without the Camila PHP Framework, by a version in Python and by tools for a language model.
 
 ## What writing does today
@@ -41,25 +41,37 @@ request. There is no operation without one, so visibility and permissions cannot
 ## Operations
 
 ```php
-$records = Records::open($catalogue, $visibility, $language, $worktableId, $actor, $uuid);  // or null
+$records = Records::open($catalogue, $visibility, $language, $worktableId, $actor, $options);  // or null
 
 $records->get($id, $columns = null): ?array
 $records->find(array $filters = [], ?string $order = null, int $page = 1, int $size = 20,
     $columns = null): array          // ['records' => [...], 'total' => n]
-$records->create(array $values)      // the id
-$records->createMany(array $rows)    // the ids, all or none
-$records->update($id, array $values, ?int $version = null): bool
+$records->version($id): ?int                                  // to give update()
+$records->create(array $values, bool $replica = false): int
+$records->createMany(array $rows, bool $replica = false): array   // the ids, all or none
+$records->update($id, array $values, ?int $version = null, bool $replica = false): bool
 $records->delete($id): bool
 ```
+
+| Option of `open` | What it is | Without it |
+|---|---|---|
+| `uuid` | rows are known by their uuid | by their number |
+| `checks` | `false` writes the values as they are given | checked |
+| `default` | turns the default written in a column into a value (today, the user's name) | the text is the value |
+| `list` | the values of a list that is a query, which is written in the language of the application | a value of such a column is refused |
+| `counter` | the sequence of the numbers of the rows, and the first one | the table name without its number, plus `seq`, from 100000: the counter of the framework |
 
 - Columns are called as in the definition and in the records API.
 - `$id` is the number of the row, or its uuid where the application uses them.
 - System columns are not returned and cannot be written. A replica (`_replica=1` of the records API, for
   administrators) keeps the system columns and the id it is sent and moves the counter: `create` and
-  `update` take that as an option.
+  `update` take that as an argument. Moving the counter takes a number of it, as today.
 - `create` answers with the number of the row, also where rows have a uuid. `delete` removes the row.
 - A row the actor may not see is answered like a row that does not exist.
-- `$version` is `mod_num` as it was read: an update of a row changed in the meantime is refused.
+- `$version` is `mod_num` as `version($id)` gave it (`get` returns no system columns): an update of a row
+  changed in the meantime is refused.
+- `update` and `delete` answer `false` when the actor reaches no such row. What the worktable does not allow
+  the actor to do throws `Forbidden`.
 - Filters are those of the records API, `column,operator,value`, all of them true at once: `eq`, `neq`,
   `lt`, `le`, `gt`, `ge`, `cs`, `sw`, `ew`, `in`, `bt`, `is`, `nis`. Column names come only from the
   definition; values are given apart from the SQL, for the driver to bind or quote. `%` and `_` are searched for as they are written.
@@ -94,10 +106,15 @@ works today keeps working.
 | read only | refused on update, except for administrators, as in the forms |
 | default, forced case | applied |
 | automatic number | given by the package |
-| lookup | the value must be in the other worktable |
+| lookup | the value must be in the other worktable, among all its rows |
 | formula, query | cannot be written |
 
-A user who is not an administrator cannot give a row a group other than their own.
+A user who is not an administrator cannot give a row a group other than their own, nor take its group away;
+the group a row has already can be sent back. A new row without a group gets the actor's, and without a
+person the actor's user name, unless the actor sees by group. The forms also stop a user who does not see by
+group from changing the person of a row; the package does not (open).
+
+What a row has already is not asked again of a lookup or of a list that is a query.
 
 A refusal names every column that is wrong and why (`InvalidRecord`); a duplicate and an old version are a
 `Conflict`. "Unique" is looked up before writing: two writers at the same moment can both pass, until the
@@ -105,8 +122,9 @@ data table has an index for it.
 
 `Rules` applies what needs only the definition and the values: `forCreate` and `forUpdate` answer the values
 to write, or throw `InvalidRecord`. A default can be a word or an expression of the application (today, the
-user's name): the application gives `Rules` the function that turns it into a value. Unique, lookup,
-automatic numbers, lists taken from a query and the group come with `create` and `update` (step 5).
+user's name): the application gives the function that turns it into a value. `Records` adds what needs the
+database: unique, lookup, automatic numbers (the highest and one, as the forms propose), lists taken from a
+query and the group.
 
 Types are those of `Types::fits`, which the update of a table uses too. Phone numbers and links are texts
 here, while the classic forms also want digits only and `http://`.
@@ -130,8 +148,8 @@ worktable. A worktable that had no such file allowed everything, and now follows
 
 The package talks to the database through ADOdb only, on the connection it is given: GrugletDB has a driver
 for ADOdb and none for PDO, and the package has to work by itself on the three databases.
-`Database::nextNumber` does not do that yet: it takes the `\PDO` of the records API and cannot be called
-without one.
+`Records` calls `Database::nextNumber` without a `\PDO`. The records API still gives it its own, until it
+writes through ADOdb too.
 
 A batch is a transaction of one connection. So, to write through the package, the records API has to use the
 same ADOdb connection: it runs on ADOdb always (today an option, see `camila/specs/api/adodb.md`, and on
@@ -139,7 +157,7 @@ GrugletDB already the only way) and hands the connection under its `CamilaApiAdo
 PHP-CRUD-API does not change: it keeps calling
 a `PDO`, and `CamilaApiAdodbPdo` is one. On SQLite and MySQL that connection is ADOdb's `pdo` driver, whose
 `databaseType` is `pdo`: the package has to tell the database apart from `dsnType` there. Today it does not,
-and its numbering takes the wrong branch (`GenID` on a new SQLite database fails).
+and on SQLite through that driver a new counter cannot be created.
 `nextNumber` then loses its `\PDO`. This changes how every request of the records API reaches SQLite and
 MySQL, so it is a step of its own.
 
@@ -168,7 +186,7 @@ Each step ends with the whole suite on SQLite and GrugletDB.
 | 2 | The records API asks the package what the user may do; `.access.inc.php` is no longer generated (done) |
 | 3 | The rules of the fields: definition and values in, errors out, no database (done) |
 | 4 | `get` and `find`, with visibility and permissions (done) |
-| 5 | `create`, `update`, `delete` |
+| 5 | `create`, `update`, `delete` (done) |
 | 6 | The records API runs on ADOdb only; `nextNumber` takes no `\PDO` |
 | 7 | The records API writes through them, checks off |
 | 8 | The MCP tools use the package, checks on |

@@ -16,11 +16,16 @@ class InvalidRecord extends \InvalidArgumentException
     const OPTION = 'option';        // not in the list of the column
     const READ_ONLY = 'read_only';
     const COMPUTED = 'computed';    // a formula or a query
+    const GROUP = 'group';          // a group that is not the actor's
+    const LOOKUP = 'lookup';        // not in the other worktable
+    const UNCHECKED = 'unchecked';  // its list is a query that nobody here can run
 
     public $errors;
+    public $row;    // which of the rows written together, from 0; null for one row
 
-    public function __construct(array $errors)
+    public function __construct(array $errors, ?int $row = null)
     {
+        $this->row = $row;
         $said = array();
         foreach ($errors as $column => $reason)
             $said[] = "$column: $reason";

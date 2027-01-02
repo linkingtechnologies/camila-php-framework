@@ -31,11 +31,11 @@ function worktable_get_next_autoincrement_value($table, $column) {
 
     global $_CAMILA;
 
-    $result = $_CAMILA['db']->Execute('select max('.$column.') as id from ' . $table);
-    if ($result === false)
-        camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $_CAMILA['db']->ErrorMsg());
-
-    return intval($result->fields['id']) + 1;
+    try {
+        return (new \LinkingTechnologies\Worktable\Database($_CAMILA['db']))->nextValue($table, $column);
+    } catch (\LinkingTechnologies\Worktable\StorageError $e) {
+        camila_error_page(camila_get_translation('camila.sqlerror') . ' ' . $e->getMessage());
+    }
 
 }
 

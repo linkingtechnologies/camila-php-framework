@@ -45,6 +45,55 @@ final class Database
         return $result;
     }
 
+    /* Runs a statement with values, one for each "?" of $sql. Returns the number of rows it wrote. */
+    public function change(string $sql, array $values = array()): int
+    {
+        if (!$this->connection->Execute($sql, $values ?: false))
+            throw new StorageError($this->connection->ErrorMsg());
+        return (int) $this->connection->Affected_Rows();
+    }
+
+    /* Runs $work so that what it writes stays all or not at all, inside a transaction of the caller
+       too. */
+    public function transaction(callable $work)
+    {
+        $db = $this->connection;
+        $nested = $db->transCnt > 0;
+        if ($nested)
+            $this->execute('SAVEPOINT worktable_rows');
+        elseif (!$db->BeginTrans())
+            throw new StorageError($db->ErrorMsg());
+        try {
+            $result = $work();
+        } catch (\Throwable $e) {
+            if ($nested) {
+                $this->execute('ROLLBACK TO SAVEPOINT worktable_rows');
+                $this->execute('RELEASE SAVEPOINT worktable_rows');
+            } else {
+                $db->RollbackTrans();
+            }
+            throw $e;
+        }
+        if ($nested)
+            $this->execute('RELEASE SAVEPOINT worktable_rows');
+        elseif (!$db->CommitTrans())
+            throw new StorageError($db->ErrorMsg());
+        return $result;
+    }
+
+    /* The time now, as a row keeps it. */
+    public function timestamp(): string
+    {
+        return $this->connection->BindTimeStamp(date('Y-m-d H:i:s'));
+    }
+
+    /* The highest value of a column and one: an automatic number. */
+    public function nextValue(string $table, string $column): int
+    {
+        $rows = $this->rows("SELECT MAX($column) AS n FROM $table");
+        return intval($rows[0]['n'] ?? 0) + 1;
+    }
+
     public function write(string $table, array $record, string $mode, string $where)
     {
         if (!$this->connection->AutoExecute($table, $record, $mode, $where))
@@ -62,13 +111,13 @@ final class Database
         return in_array($this->connection->databaseType, array('sqlite', 'sqlite3'));
     }
 
-    /* The next number of the counter $sequence, which starts from $first, for a caller that writes
-       through a connection of its own, $writer. On SQLite the number has to come from that one:
+    /* The next number of the counter $sequence, which starts from $first, for a caller that may write
+       through a connection of its own, $writer. On SQLite the number then has to come from that one:
        inside a transaction of the caller the other finds the database locked, and GenID() returns
        false. The counter is the one of nextId(): same table, same first value. */
-    public function nextNumber(string $sequence, int $first, \PDO $writer)
+    public function nextNumber(string $sequence, int $first, ?\PDO $writer = null)
     {
-        if (!$this->onSqlite()) {
+        if (!$this->onSqlite() || $writer === null) {
             $db = $this->connection;
             if ($db->dataProvider !== 'mysql')
                 return $db->GenID($sequence, $first);
@@ -111,7 +160,7 @@ final class Database
 
     /* Moves the counter up to $number, a number given without it: a later nextNumber() would ask
        for one already taken. */
-    public function raiseNumber(string $sequence, int $first, int $number, \PDO $writer)
+    public function raiseNumber(string $sequence, int $first, int $number, ?\PDO $writer = null)
     {
         // also creates the counter when it is missing
         $current = (int) $this->nextNumber($sequence, $first, $writer);
@@ -119,7 +168,7 @@ final class Database
             return;
         $db = $this->connection;
         $raise = "UPDATE $sequence SET id = $number WHERE id < $number";
-        if ($this->onSqlite()) {
+        if ($this->onSqlite() && $writer !== null) {
             $this->send($writer, $raise);
         } elseif (method_exists($db, 'GenIDBlock')) {
             // GrugletDB: the counter is written only by the driver, on its own connection

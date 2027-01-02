@@ -10,6 +10,25 @@ final class Column
     // the records API serves no column whose name starts like this
     const REMOVED = '_removed_';
 
+    /* A column as the definition gives it: what entry() says, with what a form needs too. */
+    public static function definition(array $row, string $language): array
+    {
+        return array('id' => (int) $row['id'], 'name' => Names::apiName((string) $row['name'], $language))
+            + self::entry($row)
+            + array(
+                'maxlength' => null,
+                'default' => '',
+                'options' => array(),
+                'size' => (string) $row['size'] === '' ? null : (int) $row['size'],
+                'forceCase' => (string) $row['force_case'] ?: 'no',
+                'fieldOptions' => (string) $row['field_options'],
+                'help' => (string) $row['help'],
+                'autosuggest' => array('worktable' => (string) $row['autosuggest_wt_name'],
+                    'column' => (string) $row['autosuggest_wt_colname']),
+                'applied' => $row['applied_to_database'] === 'y',
+            );
+    }
+
     /* What the API says of a column, from its row in the definition: GET /columns and
        GET /worktables/{id} use the same words. Empty properties are left out. */
     public static function entry(array $f): array
