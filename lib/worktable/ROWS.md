@@ -1,6 +1,6 @@
 # Reading and writing rows
 
-Design. Steps 1 and 2 are done; the operations are not written yet. It gives the package the operations it needs to be used by itself: by a PHP
+Design. Steps 1 to 3 are done; the operations are not written yet. It gives the package the operations it needs to be used by itself: by a PHP
 application without the Camila PHP Framework, by a version in Python and by tools for a language model.
 
 ## What writing does today
@@ -88,7 +88,7 @@ works today keeps working.
 | list of options | only a value of the list |
 | maximum length | refused if longer |
 | unique | refused if another row has the value |
-| read only | refused on update |
+| read only | refused on update, except for administrators, as in the forms |
 | default, forced case | applied |
 | automatic number | given by the package |
 | lookup | the value must be in the other worktable |
@@ -99,6 +99,14 @@ A user who is not an administrator cannot give a row a group other than their ow
 A refusal names every column that is wrong and why (`InvalidRecord`); a duplicate and an old version are a
 `Conflict`. "Unique" is looked up before writing: two writers at the same moment can both pass, until the
 data table has an index for it.
+
+`Rules` applies what needs only the definition and the values: `forCreate` and `forUpdate` answer the values
+to write, or throw `InvalidRecord`. A default can be a word or an expression of the application (today, the
+user's name): the application gives `Rules` the function that turns it into a value. Unique, lookup,
+automatic numbers, lists taken from a query and the group come with `create` and `update` (step 5).
+
+Types are those of `Types::fits`, which the update of a table uses too. Phone numbers and links are texts
+here, while the classic forms also want digits only and `http://`.
 
 ## The framework
 
@@ -155,7 +163,7 @@ Each step ends with the whole suite on SQLite and GrugletDB.
 |---|---|
 | 1 | Tests that pin what the records API does today when it writes: `tests/cases/writes.php` (done) |
 | 2 | The records API asks the package what the user may do; `.access.inc.php` is no longer generated (done) |
-| 3 | The rules of the fields: definition and values in, errors out, no database |
+| 3 | The rules of the fields: definition and values in, errors out, no database (done) |
 | 4 | `get` and `find`, with visibility and permissions |
 | 5 | `create`, `update`, `delete` |
 | 6 | The records API runs on ADOdb only; `nextNumber` takes no `\PDO` |
