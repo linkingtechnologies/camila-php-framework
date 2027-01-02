@@ -108,8 +108,8 @@ tables are the package's:
 
 | Rule | Package | Framework |
 |---|---|---|
-| System columns of a new and of a changed row | `Rows::inserted`, `Rows::updated` | who the user is, the uuid |
-| Numbers of the rows | `Database::nextNumber`, `raiseNumber` | the name of the counter |
+| System columns of a new and of a changed row, and the statements that write | `Writer` (with `Rows::inserted`, `Rows::updated`) | who the user is, whether there is a uuid, which rows may be written |
+| Numbers of the rows | `Writer::number`, `raise` | the name of the counter |
 | The uuid as identifier | `Rows::isUuid`, `withUuidAsId` | whether it is used |
 | Who reaches which rows | `Visibility`, `Rows::visibility`, `restricted` | the words that mark a column, who the user is |
 | What a user may do with them | `Permissions` | who is an administrator |
@@ -149,6 +149,8 @@ and the checks of `Input`.
 - `Permissions`: `of($catalogue, $id, $administrator)`, what a user may do with the rows.
 - `Records` (`Records::open(...)`, for an `Actor`): `get`, `find`, `version`, `create`, `createMany`,
   `update`, `delete`, `can`, on the rows that actor reaches ([ROWS.md](ROWS.md)).
+- `Writer` (a data table, by the names of its columns): `newRow`, `changedRow`, `number`, `raise`, `insert`,
+  `update`, `delete`. No checks and no permissions: for a caller that has its own, as the records API.
 - `Rules` (built with the columns of a definition): `forCreate`, `forUpdate`, what a row may hold
   ([ROWS.md](ROWS.md)).
 - `Host`: what the application does beside the data. It is given to `Worktables`.

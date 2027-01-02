@@ -202,6 +202,13 @@ final class Database
         }
     }
 
+    /* The name of a table or of a column, as it is written in a statement. */
+    public function name(string $name): string
+    {
+        $mark = in_array($this->kind(), array('mysql', 'mysqli')) ? '`' : '"';
+        return $mark . str_replace($mark, $mark . $mark, $name) . $mark;
+    }
+
     public function quote($value): string
     {
         return $this->connection->qstr($value);

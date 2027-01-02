@@ -2179,7 +2179,7 @@ namespace Tqdev\PhpCrudApi\Database {
             return implode(',', $results);
         }
 
-        public function getInsert(ReflectedTable $table, array $columnValues, array $systemColumns = array()): string
+        public function getInsert(ReflectedTable $table, array $columnValues): string
         {
             $columns = array();
             $values = array();
@@ -2190,10 +2190,6 @@ namespace Tqdev\PhpCrudApi\Database {
                 $columnValue = $this->converter->convertColumnValue($column);
                 $values[] = $columnValue;
             }
-			foreach ($systemColumns as $systemColumn) {
-				$columns[] = '"' . $systemColumn . '"';
-				$values[] = '?';
-			}
             $columnsSql = '(' . implode(',', $columns) . ')';
             $valuesSql = '(' . implode(',', $values) . ')';
 			return "$columnsSql VALUES $valuesSql";
@@ -2210,7 +2206,7 @@ namespace Tqdev\PhpCrudApi\Database {
             }
         }
 
-        public function getUpdate(ReflectedTable $table, array $columnValues, array $systemColumns = array()): string
+        public function getUpdate(ReflectedTable $table, array $columnValues): string
         {
             $results = array();
             foreach ($columnValues as $columnName => $columnValue) {
@@ -2219,12 +2215,6 @@ namespace Tqdev\PhpCrudApi\Database {
                 $columnValue = $this->converter->convertColumnValue($column);
                 $results[] = $quotedColumnName . '=' . $columnValue;
             }
-			foreach ($systemColumns as $systemColumn) {
-				$results[] = '"' . $systemColumn . '" = ?';
-			}
-			if ($systemColumns) {
-				$results[] = '"' . 'mod_num' . '" = mod_num + 1';
-			}
 
             return implode(',', $results);
         }
@@ -2794,20 +2784,48 @@ namespace Tqdev\PhpCrudApi\Database {
                 CAMILA_APPLICATION_PREFIX . 'worktableseq', 100000);
         }
 
-        private function camilaNextWorktableId()
+        // Camila: the rows of the worktables are written by lib/worktable, without the checks of the
+        // definition: the API keeps its own rules (lib/worktable/ROWS.md). Null for another table.
+        private function camilaWriter(ReflectedTable $table): ?\LinkingTechnologies\Worktable\Writer
         {
-            list($database, $sequence, $first) = $this->camilaCounter();
-            return $database->nextNumber($sequence, $first);
+            if (!str_contains($table->getRealName(), '_worktable')) {
+                return null;
+            }
+            list($numbers, $sequence, $first) = $this->camilaCounter();
+            return new \LinkingTechnologies\Worktable\Writer(
+                new \LinkingTechnologies\Worktable\Database($this->pdo->connection()), $table->getRealName(),
+                array('uuid' => defined('CAMILA_APPLICATION_UUID_ENABLED') && CAMILA_APPLICATION_UUID_ENABLED === true,
+                    'counter' => array($sequence, $first), 'numbers' => $numbers));
         }
 
-        /**
-         * A row copied with _replica keeps the id of its source: move the counter of the
-         * worktable ids up to it.
-         */
-        private function camilaRaiseWorktableId(int $id): void
+        // The errors of the database reach the API as PDOException, which gives them their codes.
+        private function camilaWrite(callable $write)
         {
-            list($database, $sequence, $first) = $this->camilaCounter();
-            $database->raiseNumber($sequence, $first, $id);
+            try {
+                return $write();
+            } catch (\PDOException $e) {
+                throw $e;
+            } catch (\Exception $e) {
+                throw new \PDOException($e->getMessage(), 0, $e);
+            }
+        }
+
+        // Who writes, and the values by the names of the columns of the table: as the database keeps them.
+        private function camilaWho(): array
+        {
+            global $_CAMILA;
+            return array_values(camila_db_storable($_CAMILA['db'],
+                array($_CAMILA['user'], $_CAMILA['user_surname'], $_CAMILA['user_name'])));
+        }
+
+        private function camilaColumns(ReflectedTable $table, array $columnValues): array
+        {
+            global $_CAMILA;
+            $values = array();
+            foreach ($columnValues as $columnName => $value) {
+                $values[$table->getColumn($columnName)->getRealName()] = $value;
+            }
+            return camila_db_storable($_CAMILA['db'], $values);
         }
 
         public function createSingle(ReflectedTable $table, array $columnValues) /*: ?String*/
@@ -2818,22 +2836,19 @@ namespace Tqdev\PhpCrudApi\Database {
             $pkName = $table->getPk()->getName();
 			// _replica keeps the caller's id and audit fields: admins only.
 			$camilaReplica = isset($_GET['_replica']) && ($_CAMILA['adm_user_group'] ?? '') === CAMILA_ADM_USER_GROUP;
-			$system = array();
-			if (str_contains($table->getRealName(),'_worktable') && !$camilaReplica) {
-				$uuid = defined('CAMILA_APPLICATION_UUID_ENABLED') && CAMILA_APPLICATION_UUID_ENABLED === true
-					? camila_generate_uuid() : null;
-				$system = \LinkingTechnologies\Worktable\Rows::inserted($this->camilaNextWorktableId(), $uuid,
-					$_CAMILA['db']->BindTimeStamp(date("Y-m-d H:i:s", time())), $_CAMILA['user'], $_CAMILA['user_surname'], $_CAMILA['user_name']);
+			$writer = $this->camilaWriter($table);
+			if ($writer) {
+				$system = $camilaReplica ? array()
+					: $this->camilaWrite(fn() => $writer->newRow(...$this->camilaWho()));
+				$this->camilaWrite(fn() => $writer->insert($this->camilaColumns($table, $columnValues), $system));
+				$columnValues = array_replace($columnValues, $system);
+				if ($camilaReplica && is_numeric($columnValues['id'] ?? null)) {
+					$this->camilaWrite(fn() => $writer->raise((int) $columnValues['id']));
+				}
+			} else {
+				$insertColumns = $this->columns->getInsert($table, $columnValues);
+				$stmt = $this->query('INSERT INTO "' . $tableRealName . '" ' . $insertColumns, array_values($columnValues));
 			}
-			$insertColumns = $this->columns->getInsert($table, $columnValues, array_keys($system));
-			$columnValues = array_replace($columnValues, $system);
-			$parameters = array_values($columnValues);
-				
-            $sql = 'INSERT INTO "' . $tableRealName . '" ' . $insertColumns;
-            $stmt = $this->query($sql, $parameters);
-            if ($camilaReplica && str_contains($tableRealName, '_worktable') && is_numeric($columnValues['id'] ?? null)) {
-                $this->camilaRaiseWorktableId((int) $columnValues['id']);
-            }
             // return primary key value if specified in the input
             if (isset($columnValues[$pkName])) {
                 return $columnValues[$pkName];
@@ -3064,29 +3079,28 @@ namespace Tqdev\PhpCrudApi\Database {
             $this->converter->convertColumnValues($table, $columnValues);
 			// as in createSingle: with _replica the audit fields are the caller's
 			$camilaReplica = isset($_GET['_replica']) && ($_CAMILA['adm_user_group'] ?? '') === CAMILA_ADM_USER_GROUP;
-			$system = array();
-			if (str_contains($table->getRealName(),'_worktable') && !$camilaReplica) {
-				$system = \LinkingTechnologies\Worktable\Rows::updated($_CAMILA['db']->BindTimeStamp(date("Y-m-d H:i:s", time())),
-					$_CAMILA['user'], $_CAMILA['user_surname'], $_CAMILA['user_name']);
-			}
-            $updateColumns = $this->columns->getUpdate($table, $columnValues, array_keys($system));
+            $writer = $this->camilaWriter($table);
             $tableName = $table->getName();
             $tableRealName = $table->getRealName();
             $condition = new ColumnCondition($this->getLookupColumn($table, $id), 'eq', $id);
             $condition = $this->addMiddlewareConditions($tableName, $condition);
 
-			$columnValues = array_replace($columnValues, $system);
-
-            $parameters = array_values($columnValues);
-            $whereClause = $this->conditions->getWhereClause($condition, $parameters);
-            $whereClause = $this->addVisibility($whereClause, $tableRealName);
-            $sql = 'UPDATE "' . $tableRealName . '" SET ' . $updateColumns . $whereClause;
-            $stmt = $this->query($sql, $parameters);
-            // also for copies made before the counter was moved: they only update
-            if ($camilaReplica && str_contains($tableRealName, '_worktable') && ctype_digit($id) && $stmt->rowCount() > 0) {
-                $this->camilaRaiseWorktableId((int) $id);
+            if (!$writer) {
+                $parameters = array_values($columnValues);
+                $whereClause = $this->addVisibility($this->conditions->getWhereClause($condition, $parameters), $tableRealName);
+                $sql = 'UPDATE "' . $tableRealName . '" SET ' . $this->columns->getUpdate($table, $columnValues) . $whereClause;
+                return $this->query($sql, $parameters)->rowCount();
             }
-            return $stmt->rowCount();
+            $bound = array();
+            $whereClause = $this->addVisibility($this->conditions->getWhereClause($condition, $bound), $tableRealName);
+            $system = $camilaReplica ? array() : $writer->changedRow(...$this->camilaWho());
+            $written = $this->camilaWrite(fn() => $writer->update($this->camilaColumns($table, $columnValues),
+                $system, $whereClause, camila_db_storable($_CAMILA['db'], $bound)));
+            // also for copies made before the counter was moved: they only update
+            if ($camilaReplica && ctype_digit($id) && $written > 0) {
+                $this->camilaWrite(fn() => $writer->raise((int) $id));
+            }
+            return $written;
         }
 
         public function deleteSingle(ReflectedTable $table, string $id)
@@ -3098,6 +3112,10 @@ namespace Tqdev\PhpCrudApi\Database {
             $parameters = array();
             $whereClause = $this->conditions->getWhereClause($condition, $parameters);
             $whereClause = $this->addVisibility($whereClause, $tableRealName);
+            $writer = $this->camilaWriter($table);
+            if ($writer) {
+                return $this->camilaWrite(fn() => $writer->delete($whereClause, $parameters));
+            }
             $sql = 'DELETE FROM "' . $tableRealName . '" ' . $whereClause;
             $stmt = $this->query($sql, $parameters);
             return $stmt->rowCount();

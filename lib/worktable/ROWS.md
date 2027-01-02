@@ -1,7 +1,7 @@
 # Reading and writing rows
 
-Design. Steps 1 to 6 are done: the package reads and writes rows, and the records API is on ADOdb. It does not
-write through the package yet. It gives the package the operations it needs to be used by itself: by a PHP
+Design. Steps 1 to 7 are done: the package reads and writes rows, and the records API writes through it. The
+MCP tools do not use it yet. It gives the package the operations it needs to be used by itself: by a PHP
 application without the Camila PHP Framework, by a version in Python and by tools for a language model.
 
 ## What writing does today
@@ -93,8 +93,8 @@ Permissions are read from the catalogue once per request, like the visibility co
 
 ## Checked at every write
 
-The package checks by default. A caller can switch the checks off, and the records API does, so that what
-works today keeps working.
+`Records` checks by default. A caller can switch the checks off with an option; the records API does not use
+`Records` to write, and stays without them, so that what works today keeps working.
 
 | Definition | With checks on |
 |---|---|
@@ -133,7 +133,14 @@ here, while the classic forms also want digits only and `http://`.
 ## The framework
 
 The records API keeps its routes, its parsing and its answers. Its writes (`createSingle`, `updateSingle`,
-`deleteSingle`) call these operations with the checks off: the code moves, there are not two copies of it.
+`deleteSingle`) go through `Writer`, which `Records` uses too: the code moved, there are not two copies of it.
+`Writer` takes the columns of the table and writes what every write writes: the system columns, the number of
+a new row and the statement, on the connection of the API. The records API keeps what is its own: which
+columns a client may send, the conversion of the values, the condition that says which rows may be written
+(the id, the visibility) and `_replica`. It does not check the values against the definition.
+
+One thing differs from before: a changed row whose `mod_num` is empty now gets 1, not nothing.
+
 Reading stays in PHP-CRUD-API, which does more. The simple list therefore exists twice, until the framework
 reads through the package too.
 
@@ -188,7 +195,7 @@ Each step ends with the whole suite on SQLite and GrugletDB.
 | 4 | `get` and `find`, with visibility and permissions (done) |
 | 5 | `create`, `update`, `delete` (done) |
 | 6 | The records API runs on ADOdb only; `nextNumber` takes no `\PDO` (done) |
-| 7 | The records API writes through them, checks off |
+| 7 | The records API writes through them, checks off (done) |
 | 8 | The MCP tools use the package, checks on |
 
 ## Decided on 2027-01-01

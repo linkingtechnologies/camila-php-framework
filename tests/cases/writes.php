@@ -144,3 +144,34 @@ test('writes: with uuid a row is reached by its uuid or its number', function (T
     }
     same(1, writes_send($app, 'DELETE', WRITES_ROWS . "/{$row['id']}"), 'delete by uuid');
 }, array('flags' => array('CAMILA_APPLICATION_UUID_ENABLED'), 'quick' => true));
+
+test('writes: the answers when the database refuses, and what an administrator adds', function (TestApp $app) {
+    $table = $app->table('worktable1');
+    $id = (int) writes_send($app, 'POST', WRITES_ROWS, array('nominativo' => 'a'), ADMIN);
+    $refused = function (string $path, array $body) use ($app) {
+        $response = $app->visitor()->api('POST', $path, $body, ADMIN);
+        return array($response->status, $response->json()['code'] ?? $response->body);
+    };
+    same(array(500, 9999), $refused(WRITES_ROWS, array('id' => $id, 'nominativo' => 'b')), 'an id of the client');
+    same(array(409, 1009), $refused(WRITES_ROWS . '?_replica=1', array('id' => $id, 'nominativo' => 'b')),
+        'a replica of an id that is there');
+
+    // all or none
+    $batch = $app->visitor()->api('POST', WRITES_ROWS,
+        array(array('nominativo' => 'c'), array('id' => $id, 'nominativo' => 'd')), ADMIN);
+    same(424, $batch->status, $batch->body);
+    same(1, (int) $app->value("SELECT COUNT(*) FROM $table"), 'rows');
+
+    // _sys writes the system columns the system leaves alone
+    $sys = (int) writes_send($app, 'POST', WRITES_ROWS . '?_sys=1', array('nominativo' => 'e', 'grp' => 'G'), ADMIN);
+    same('G', writes_row($app, $sys, array('grp'))['grp'], 'a system column of a new row');
+    writes_send($app, 'PUT', WRITES_ROWS . "/$sys?_sys=1", array('created_by' => 'someone'), ADMIN);
+    same(array('someone', 1), array_values(writes_row($app, $sys, array('created_by', 'mod_num'))), 'on update');
+
+    // a replica that changes a row writes what it is sent, and nothing of its own
+    same(1, writes_send($app, 'PUT', WRITES_ROWS . "/$id?_replica=1",
+        array('nominativo' => 'f', 'mod_num' => 9, 'last_upd_by' => 'there'), ADMIN), 'rows');
+    same(array('f', 9, 'there'), array_values(writes_row($app, $id, array('nominativo', 'mod_num', 'last_upd_by'))),
+        'as sent');
+}, array('quick' => true));
+

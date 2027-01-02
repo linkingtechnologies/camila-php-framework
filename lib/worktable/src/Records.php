@@ -21,6 +21,7 @@ final class Records
     private $columns;    // name => its definition, 'column' of the table, 'query' of its list
     private $can;
     private $options;
+    private $writer;
 
     /* Null when there is no such worktable, or it has no data table yet. $language: the one of the
        names (see Names). $options:
@@ -48,9 +49,8 @@ final class Records
         $records->table = (string) $catalogue->worktable($id)['tablename'];
         $records->can = $can;
         $records->options = $options + $defaults;
-        // the numbers of all the worktables come from one counter, named like their tables
-        if ($records->options['counter'] === null)
-            $records->options['counter'] = array(preg_replace('/\d+\z/', '', $records->table) . 'seq', 100000);
+        $records->writer = new Writer($records->database, $records->table,
+            array('uuid' => $records->options['uuid'], 'counter' => $records->options['counter']));
 
         $records->columns = array();
         $applied = false;
@@ -130,31 +130,28 @@ final class Records
 
         // the numbers before the transaction: on MySQL a counter that is missing is created, which
         // would commit it
-        list($sequence, $first) = $this->options['counter'];
         foreach ($prepared as $i => list($values, $system)) {
-            if ($replica && isset($system['id'])) {
-                $this->database->raiseNumber($sequence, $first, (int) $system['id']);
-                continue;
-            }
-            $number = (int) $this->database->nextNumber($sequence, $first);
-            if ($number < 1)
-                throw new StorageError("no number from the counter $sequence");
-            // a replica keeps only what it is sent
-            $prepared[$i][1] = $replica ? array('id' => $number) + $system : Rows::inserted($number,
-                $this->options['uuid'] ? Rows::newUuid() : null, $this->database->timestamp(),
-                $this->actor->user, $this->actor->surname, $this->actor->name);
+            if (!$replica)
+                $prepared[$i][1] = $this->writer->newRow($this->actor->user, $this->actor->surname,
+                    $this->actor->name);
+            elseif (isset($system['id']))
+                $this->writer->raise((int) $system['id']);
+            else
+                // a replica keeps only what it is sent, and needs a number
+                $prepared[$i][1] = array('id' => $this->writer->number()) + $system;
         }
 
-        return $this->database->transaction(function () use ($prepared) {
+        return $this->database->transaction(function () use ($prepared, $replica) {
             $numbers = array();
             foreach ($prepared as $i => list($values, $system)) {
                 if ($this->options['checks']) {
                     $values = $this->numbered($values);
                     $this->checkInTable($values, null, $i);
                 }
-                $row = $system + $this->byColumn($values);
-                $this->database->change('INSERT INTO ' . $this->table . ' (' . implode(', ', array_keys($row))
-                    . ') VALUES (' . implode(', ', array_fill(0, count($row), '?')) . ')', array_values($row));
+                if ($replica)
+                    $this->writer->insert($this->byColumn($values) + $system);
+                else
+                    $this->writer->insert($this->byColumn($values), $system);
                 $numbers[] = (int) $system['id'];
             }
             return $numbers;
@@ -184,31 +181,21 @@ final class Records
         if (!$changes && !$system)
             return true;
 
-        $set = array();
-        if (!$replica)
-            $changes += Rows::updated($this->database->timestamp(), $this->actor->user, $this->actor->surname,
-                $this->actor->name);
-        $changes += $system;
-        foreach (array_keys($changes) as $column)
-            $set[] = "$column=?";
-        if (!$replica)
-            $set[] = 'mod_num=COALESCE(mod_num, 0) + 1';
-
-        $bound = array_values($changes);
+        $bound = array((int) $current['id']);
         $conditions = array('id=?');
-        $bound[] = (int) $current['id'];
         if ($version !== null) {
             $conditions[] = 'COALESCE(mod_num, 0)=?';
             $bound[] = $version;
         }
-        $written = $this->database->change('UPDATE ' . $this->table . ' SET ' . implode(', ', $set)
-            . $this->where($conditions, $bound), $bound) > 0;
+        $where = $this->where($conditions, $bound);
+        $written = ($replica ? $this->writer->update($changes + $system, array(), $where, $bound)
+            : $this->writer->update($changes, $this->writer->changedRow($this->actor->user,
+                $this->actor->surname, $this->actor->name), $where, $bound)) > 0;
         if (!$written && $version !== null)
             throw new Conflict(Conflict::STALE, 'the row was changed in the meantime');
         if ($written && $replica) {
             // also for the copies made before the counter was moved, which only change rows
-            list($sequence, $first) = $this->options['counter'];
-            $this->database->raiseNumber($sequence, $first, (int) $current['id']);
+            $this->writer->raise((int) $current['id']);
         }
         return $written;
     }
@@ -221,8 +208,8 @@ final class Records
         if ($key === null)
             return false;
         $values = array((string) $id);
-        return $this->database->change('DELETE FROM ' . $this->table . $this->where(array("$key=?"), $values),
-            $values) > 0;
+        $where = $this->where(array("$key=?"), $values);
+        return $this->writer->delete($where, $values) > 0;
     }
 
     /* The column of the table that holds $id, null when it cannot be the id of a row. */
