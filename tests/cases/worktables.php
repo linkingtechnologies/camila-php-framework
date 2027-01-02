@@ -405,3 +405,38 @@ CODE);
         'the page of the existing sheet does not list the rows of the new one');
     same(array(), $r['outdated'], 'pages that change when written again');
 });
+
+// the length goes into the code of the generated page: an empty one broke it
+test('worktables: a column without a maximum length leaves the pages of the sheet working', function (TestApp $app) {
+    $admin = $app->login('admin1');
+    $extra = array('string-listofvalues' => array('options' => array('a')),
+        'integer-listofvalues' => array('options' => array('1')),
+        'lookup' => array('fieldOptions' => 'Rubrica(Nominativo)'));
+    $types = array('string', 'string-listofvalues', 'date', 'datetime', 'integer', 'autoincrement', 'float',
+        'integer-listofvalues', 'phonenumber', 'hyperlink', 'textarea', 'html-textarea', 'formula', 'query',
+        'lookup');
+    foreach ($types as $i => $type) {
+        worktable_api_send($admin, 'POST', 'worktables/1/columns',
+            array('label' => 'Cc' . chr(97 + $i), 'type' => $type, 'maxlength' => null) + ($extra[$type] ?? array()), 201);
+    }
+    worktable_api_send($admin, 'POST', 'worktables/1/apply');
+
+    $form = function () use ($admin) {
+        $response = $admin->get('cf_worktable1.php?camila_update=new');
+        same(200, $response->status, 'insert form');
+        return $response->body;
+    };
+    $body = $form();
+    // every type that is typed in: textarea, html-textarea and phone number among them
+    foreach (array('cca', 'cce', 'ccf', 'cci', 'ccj', 'cck', 'ccl', 'cco') as $field) {
+        check(str_contains($body, "_worktable1_$field\""), "no field $field");
+    }
+    check(!preg_match('/maxlength="(0|-\d+)"/', $body), 'a field nothing can be typed in');
+
+    // a page left broken by an earlier version is written again by a change of the sheet
+    $page = glob("{$app->dir}/var/worktables/*_worktable1.inc.php")[0];
+    file_put_contents($page, "<?php\nnew form_integer(\$form, 'x', 'X', false, 5, , '');\n");
+    worktable_api_patch($admin, 'worktables/1', array('description' => 'Persone'));
+    $form();
+});
+

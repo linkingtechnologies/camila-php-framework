@@ -1485,7 +1485,8 @@ class configurator implements Host
         $field      = $rs['col_name'];
         $name       = $this->escape($rs['name']);
         $size       = $rs['size'];
-        $maxlength  = $rs['maxlength'];
+        // it goes into the code of the page: 0, no limit of the definition, when there is none
+        $maxlength  = (int) $rs['maxlength'];
         $options    = $this->escape($rs['listbox_options']);
         $validation = '';
         $forcecase  = $rs['force_case'];
