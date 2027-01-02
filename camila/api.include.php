@@ -9090,30 +9090,19 @@ namespace Tqdev\PhpCrudApi\Record {
             }
         }
 
-        // What the current user may do with a worktable: the rules the configurator
-        // writes from the sheet settings ("allow insert / changes / delete"), where
-        // administrators can always write. Null when the table has no rules.
+        // What the current user may do with a worktable, from its settings ("allow insert /
+        // changes / delete"); administrators can always write. Null when the table is not a
+        // worktable's. The rule is the worktable package's.
         public static function worktableRights(string $realName): ?array
         {
-            if (!str_starts_with($realName, CAMILA_TABLE_WORKP)) {
-                return null;
-            }
-            $wtId = substr($realName, strlen(CAMILA_TABLE_WORKP));
-            $file = CAMILA_WORKTABLES_DIR . '/' . CAMILA_TABLE_WORKP . $wtId . '.access.inc.php';
-            if (!is_file($file)) {
-                return null;
-            }
             global $_CAMILA;
-            require $file;
-            return [
-                'id' => $wtId,
-                'can' => [
-                    "create" => $camila_access_c[$wtId],
-                    "read"   => $camila_access_r[$wtId],
-                    "update" => $camila_access_u[$wtId],
-                    "delete" => $camila_access_d[$wtId]
-                ]
-            ];
+            $wtId = \CamilaVisibility::worktableId($realName);
+            if ($wtId === null) {
+                return null;
+            }
+            $can = \LinkingTechnologies\Worktable\Permissions::of(\CamilaVisibility::catalogue(), $wtId,
+                ($_CAMILA['adm_user_group'] ?? null) == CAMILA_ADM_USER_GROUP);
+            return $can === null ? null : ['id' => (string) $wtId, 'can' => $can];
         }
 
         public function isAllowed(string $tableName, string $operation): bool

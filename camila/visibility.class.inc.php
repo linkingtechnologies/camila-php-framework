@@ -38,11 +38,24 @@ class CamilaVisibility
        a table that is not of a worktable. */
     public static function columns(string $table): array
     {
-        global $_CAMILA;
-        if (!preg_match('/^' . preg_quote(CAMILA_TABLE_WORKP, '/') . '(\d+)$/', $table, $matches))
+        $id = self::worktableId($table);
+        if ($id === null)
             return array('group' => '', 'personal' => '');
-        $catalogue = new Catalogue(new Database($_CAMILA['db']), CAMILA_TABLE_WORKT, CAMILA_TABLE_WORKC,
+        return self::rules()->columns(self::catalogue(), $id);
+    }
+
+    /* The worktable whose data table this is, null for any other table. */
+    public static function worktableId(string $table): ?int
+    {
+        return preg_match('/^' . preg_quote(CAMILA_TABLE_WORKP, '/') . '(\d+)$/', $table, $matches)
+            ? (int) $matches[1] : null;
+    }
+
+    /* The catalogue of the worktables of this application. */
+    public static function catalogue(): Catalogue
+    {
+        global $_CAMILA;
+        return new Catalogue(new Database($_CAMILA['db']), CAMILA_TABLE_WORKT, CAMILA_TABLE_WORKC,
             CAMILA_APPLICATION_PREFIX . 'worktablecolseq');
-        return self::rules()->columns($catalogue, (int) $matches[1]);
     }
 }

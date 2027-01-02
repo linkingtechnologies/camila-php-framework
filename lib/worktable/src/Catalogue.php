@@ -13,9 +13,10 @@ final class Catalogue
     private $columns;
     private $columnIds;
 
-    /* $columnIds: the sequence that numbers the columns. */
     private static $columnOptions = array();
+    private static $rowSettings = array();
 
+    /* $columnIds: the sequence that numbers the columns. */
     public function __construct(Database $database, string $worktables, string $columns, string $columnIds)
     {
         $this->database = $database;
@@ -46,6 +47,18 @@ final class Catalogue
         return $this->database->rows('select * from ' . $this->worktables . ' where ' . $this->is('id', $id))[0] ?? null;
     }
 
+    /* What Permissions needs of a worktable, null when there is none. It is asked for at every request
+       on the rows, so it is read once per request: every write of a worktable forgets it. */
+    public function rowSettings($id): ?array
+    {
+        $key = $this->worktables . ' ' . $id;
+        if (!array_key_exists($key, self::$rowSettings)) {
+            self::$rowSettings[$key] = $this->database->rows('select caninsert, canupdate, candelete from '
+                . $this->worktables . ' where ' . $this->is('id', $id))[0] ?? null;
+        }
+        return self::$rowSettings[$key];
+    }
+
     public function lastId(): int
     {
         $rows = $this->database->rows('select max(id) as id from ' . $this->worktables);
@@ -55,11 +68,13 @@ final class Catalogue
     public function insertWorktable(array $record)
     {
         $this->database->write($this->worktables, $record, 'INSERT', '');
+        self::$rowSettings = array();
     }
 
     public function updateWorktable($id, array $record)
     {
         $this->database->write($this->worktables, $record, 'UPDATE', $this->is('id', $id));
+        self::$rowSettings = array();
     }
 
     /* Gives the setting $field its value when none was chosen. */
@@ -67,6 +82,7 @@ final class Catalogue
     {
         $this->database->write($this->worktables, array($field => $value), 'UPDATE', $this->is('id', $id)
             . " and ($field is null or $field='')");
+        self::$rowSettings = array();
     }
 
     /* The rows are not ordered by $column any more, if they were. */
@@ -79,6 +95,7 @@ final class Catalogue
     public function removeWorktable($id)
     {
         $this->database->execute('delete from ' . $this->worktables . ' where ' . $this->is('id', $id));
+        self::$rowSettings = array();
     }
 
     public function freeTitle($title, $id, string $language): string

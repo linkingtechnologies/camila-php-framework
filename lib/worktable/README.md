@@ -112,13 +112,16 @@ tables are the package's:
 | Numbers of the rows | `Database::nextNumber`, `raiseNumber` | the name of the counter |
 | The uuid as identifier | `Rows::isUuid`, `withUuidAsId` | whether it is used |
 | Who reaches which rows | `Visibility`, `Rows::visibility`, `restricted` | the words that mark a column, who the user is |
+| What a user may do with them | `Permissions` | who is an administrator |
 
 The columns that say whose a row is come from the definition, not from the generated scripts: a mark
 changed in a worktable counts at once for the records API, and for the classic list page once the worktable
 has been updated. `Catalogue::columnOptions` reads them once per request; nothing is kept between requests,
 where a stale answer would show rows to the wrong user.
 
-What a user may do (create, update, delete) is still read by the framework from its scripts.
+What a user may do (create, update, delete) comes from the definition too: the records API asks
+`Permissions`, which reads the settings through `Catalogue::rowSettings`, once per request. The classic pages
+have theirs written in them.
 
 **Stays**, by name:
 
@@ -143,6 +146,7 @@ and the checks of `Input`.
 - `Columns` (`$worktables->columns($id)`): `add`, `change`, `remove`, and `insert` without checks.
 - `Rows`: what is written in the system columns, the uuid as identifier, the rows a user reaches.
 - `Visibility` (built with the words of the application): `marks`, and `columns($catalogue, $id)`.
+- `Permissions`: `of($catalogue, $id, $administrator)`, what a user may do with the rows.
 - `Host`: what the application does beside the data. It is given to `Worktables`.
 - `Input`: the checks of what is given for a definition.
 - `Catalogue`: the two tables of the definitions.
@@ -205,11 +209,7 @@ Each step ends with the whole suite on SQLite and GrugletDB; MySQL runs in CI.
 - **ADOdb.** The framework pins a `dev-master` commit; the constraint of the package must accept it.
 - **Catalogue tables.** The installer of the framework loads `schema/` with its own tables
   (`camila_table_schema_files`). A repository of its own needs a few lines to create them.
-- **Reading and writing rows.** The package has the rules, not the queries. To be used by itself, by a
-  version in Python or by tools for a language model, it needs simple ones of its own: create, read, update,
-  delete, list with a few filters.
-- **Permissions from the catalogue.** What a user may do is read by the framework from the scripts it
-  generates. Reading it from the catalogue frees the package from those, as was done for the visibility
-  columns.
+- **Reading and writing rows.** The package has the rules, not the queries. The design of its own
+  operations is in [ROWS.md](ROWS.md).
 - **"Personal" visibility without a VP column.** The classic pages show those users the rows they inserted,
   the records API shows them every row.

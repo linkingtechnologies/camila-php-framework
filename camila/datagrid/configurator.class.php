@@ -1020,7 +1020,6 @@ class configurator implements Host
         
         $report_fields = 'id,';
 
-		$access_script = "\$camila_access_c=[];\$camila_access_r=[];\$camila_access_u=[];\$camila_access_d=[];";
 		$hierarchy_script = "if (!isset(\$camila_parent_id_query)) \$camila_parent_id_query=[];\nif (!isset(\$camila_child_worktable_name)) \$camila_child_worktable_name=[];\n";
 
         if (CAMILA_WORKTABLE_SPECIAL_ICON_ENABLED)
@@ -1045,11 +1044,6 @@ class configurator implements Host
 		$groupvisibilityfield = '';
 		$personalvisibilityfield = 'created_by';
 		$recordReadOnlyIfNotNullFields = [];
-
-		$access_script .= "\n\$camila_access_c[$id]=(\$_CAMILA['adm_user_group'] == CAMILA_ADM_USER_GROUP) ? true : ".($caninsert == 'true' ? 'true' : 'false').";";
-		$access_script .= "\n\$camila_access_r[$id]=true;";
-		$access_script .= "\n\$camila_access_u[$id]=(\$_CAMILA['adm_user_group'] == CAMILA_ADM_USER_GROUP) ? true : ".($canupdate == 'true' ? 'true' : 'false').";";
-		$access_script .= "\n\$camila_access_d[$id]=(\$_CAMILA['adm_user_group'] == CAMILA_ADM_USER_GROUP) ? true : ".($candelete == 'true' ? 'true' : 'false').";";
 
         while (!$result->EOF) {
             if ($vcount > 0)
@@ -1458,14 +1452,6 @@ class configurator implements Host
 		$t3->generateOutputToString($output3);
         $fh = fopen(CAMILA_WORKTABLES_DIR . '/' . CAMILA_TABLE_WORKP . $id . '.hierarchy.inc.php', 'wb');
 		fwrite($fh, \ForceUTF8\Encoding::toUTF8($output3));
-		
-		$t4 = new MiniTemplator;
-        $t4->readTemplateFromFile(CAMILA_DIR . 'templates/access.inc.php');
-		$t4->setVariable('access_script', $access_script);
-		$output4 = '';
-		$t4->generateOutputToString($output4);
-        $fh = fopen(CAMILA_WORKTABLES_DIR . '/' . CAMILA_TABLE_WORKP . $id . '.access.inc.php', 'wb');
-		fwrite($fh, \ForceUTF8\Encoding::toUTF8($output4));
 
 		if (function_exists('opcache_reset'))
 			opcache_reset();
