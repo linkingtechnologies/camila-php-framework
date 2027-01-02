@@ -147,6 +147,8 @@ and the checks of `Input`.
 - `Rows`: what is written in the system columns, the uuid as identifier, the rows a user reaches.
 - `Visibility` (built with the words of the application): `marks`, and `columns($catalogue, $id)`.
 - `Permissions`: `of($catalogue, $id, $administrator)`, what a user may do with the rows.
+- `Records` (`Records::open(...)`, for an `Actor`): `get`, `find`, `can`, the rows that actor reaches
+  ([ROWS.md](ROWS.md)).
 - `Rules` (built with the columns of a definition): `forCreate`, `forUpdate`, what a row may hold
   ([ROWS.md](ROWS.md)).
 - `Host`: what the application does beside the data. It is given to `Worktables`.
@@ -185,6 +187,7 @@ The exceptions extend the ones thrown today, so the `catch` blocks of `cf_handle
 |---|---|---|
 | `InvalidDefinition` | `InvalidArgumentException` | 400 |
 | `InvalidRecord` | `InvalidArgumentException` | 400 |
+| `InvalidQuery` | `InvalidArgumentException` | 400 |
 | `Conflict` | `DomainException` | 409 |
 | `StorageError` | `RuntimeException` | 500 |
 

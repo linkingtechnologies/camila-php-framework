@@ -25,6 +25,18 @@ final class Database
         return $rows;
     }
 
+    /* The rows of a query with values, one for each "?" of $sql; with $size, that many from $offset. */
+    public function select(string $sql, array $values = array(), int $size = -1, int $offset = -1): array
+    {
+        $old = $this->connection->SetFetchMode(ADODB_FETCH_ASSOC);
+        $result = $size < 0 ? $this->connection->Execute($sql, $values ?: false)
+            : $this->connection->SelectLimit($sql, $size, $offset, $values ?: false);
+        $this->connection->SetFetchMode($old);
+        if ($result === false)
+            throw new StorageError($this->connection->ErrorMsg());
+        return $result->GetArray();
+    }
+
     public function execute(string $sql)
     {
         $result = $this->connection->Execute($sql);

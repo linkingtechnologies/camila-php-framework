@@ -1,6 +1,6 @@
 # Reading and writing rows
 
-Design. Steps 1 to 3 are done; the operations are not written yet. It gives the package the operations it needs to be used by itself: by a PHP
+Design. Steps 1 to 4 are done: rows are read, not yet written. It gives the package the operations it needs to be used by itself: by a PHP
 application without the Camila PHP Framework, by a version in Python and by tools for a language model.
 
 ## What writing does today
@@ -41,7 +41,7 @@ request. There is no operation without one, so visibility and permissions cannot
 ## Operations
 
 ```php
-$records = $worktables->records($worktableId, $actor);
+$records = Records::open($catalogue, $visibility, $language, $worktableId, $actor, $uuid);  // or null
 
 $records->get($id, $columns = null): ?array
 $records->find(array $filters = [], ?string $order = null, int $page = 1, int $size = 20,
@@ -62,7 +62,11 @@ $records->delete($id): bool
 - `$version` is `mod_num` as it was read: an update of a row changed in the meantime is refused.
 - Filters are those of the records API, `column,operator,value`, all of them true at once: `eq`, `neq`,
   `lt`, `le`, `gt`, `ge`, `cs`, `sw`, `ew`, `in`, `bt`, `is`, `nis`. Column names come only from the
-  definition, values are bound parameters.
+  definition; values are given apart from the SQL, for the driver to bind or quote. `%` and `_` are searched for as they are written; the records API
+  does not escape them for SQLite and GrugletDB, and finds nothing.
+- `find` gives 20 rows, at most 1000; it refuses an unknown column also in the order, which the records API
+  ignores. Both throw `InvalidQuery`.
+- Reading needs no `Host`: `Records::open` takes what it uses. `can()` says what the actor may do.
 
 ## Applied at every operation
 
@@ -164,7 +168,7 @@ Each step ends with the whole suite on SQLite and GrugletDB.
 | 1 | Tests that pin what the records API does today when it writes: `tests/cases/writes.php` (done) |
 | 2 | The records API asks the package what the user may do; `.access.inc.php` is no longer generated (done) |
 | 3 | The rules of the fields: definition and values in, errors out, no database (done) |
-| 4 | `get` and `find`, with visibility and permissions |
+| 4 | `get` and `find`, with visibility and permissions (done) |
 | 5 | `create`, `update`, `delete` |
 | 6 | The records API runs on ADOdb only; `nextNumber` takes no `\PDO` |
 | 7 | The records API writes through them, checks off |

@@ -25,6 +25,11 @@ final class Catalogue
         $this->columnIds = $columnIds;
     }
 
+    public function database(): Database
+    {
+        return $this->database;
+    }
+
     private function is(string $field, $value): string
     {
         return "$field=" . $this->database->quote($value);
