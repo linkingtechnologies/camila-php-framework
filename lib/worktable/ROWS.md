@@ -112,8 +112,10 @@ Permissions are read from the catalogue once per request, like the visibility co
 
 A user who is not an administrator cannot give a row a group other than their own, nor take its group away;
 the group a row has already can be sent back. A new row without a group gets the actor's, and without a
-person the actor's user name, unless the actor sees by group. The forms also stop a user who does not see by
-group from changing the person of a row; the package does not (open).
+person the actor's user name, unless the actor sees by group.
+
+A user who is not an administrator and does not see by group cannot name another person: a new row is theirs,
+and the person of a row stays as it is, as in the forms.
 
 What a row has already is not asked again of a lookup or of a list that is a query.
 
@@ -197,6 +199,11 @@ Each step ends with the whole suite on SQLite and GrugletDB.
 | 6 | The records API runs on ADOdb only; `nextNumber` takes no `\PDO` (done) |
 | 7 | The records API writes through them, checks off (done) |
 | 8 | The MCP tools use the package, checks on |
+
+## Decided on 2027-01-02
+
+With checks on, the person of a row is changed only by administrators and by who sees by group, as in the
+forms.
 
 ## Decided on 2027-01-01
 

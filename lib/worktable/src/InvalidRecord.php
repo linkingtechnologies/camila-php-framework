@@ -17,6 +17,7 @@ class InvalidRecord extends \InvalidArgumentException
     const READ_ONLY = 'read_only';
     const COMPUTED = 'computed';    // a formula or a query
     const GROUP = 'group';          // a group that is not the actor's
+    const PERSON = 'person';        // a person that the actor may not give a row
     const LOOKUP = 'lookup';        // not in the other worktable
     const UNCHECKED = 'unchecked';  // its list is a query that nobody here can run
 

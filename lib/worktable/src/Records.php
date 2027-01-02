@@ -267,7 +267,7 @@ final class Records
 
     private function checkedNew(array $values, bool $replica): array
     {
-        $errors = $this->otherGroup($values, null);
+        $errors = $this->notTheirs($values, null);
         if (!$replica)
             $values = $this->owned($values);
         try {
@@ -282,7 +282,7 @@ final class Records
 
     private function checkedChange(array $values, array $current): array
     {
-        $errors = $this->otherGroup($values, $current);
+        $errors = $this->notTheirs($values, $current);
         try {
             $values = $this->rules()->forUpdate($values, $this->actor->administrator);
         } catch (InvalidRecord $e) {
@@ -323,20 +323,30 @@ final class Records
         return $values;
     }
 
-    /* Only an administrator gives a row a group that is not their own. A row keeps the one it has. */
-    private function otherGroup(array $values, ?array $current): array
+    /* As in the forms: only an administrator gives a row a group that is not their own, and only who
+       sees by group gives it a person other than themselves. A row keeps the ones it has. */
+    private function notTheirs(array $values, ?array $current): array
     {
-        $name = $this->owners()['group'];
-        if ($this->actor->administrator || $name === '' || !array_key_exists($name, $values))
-            return array();
-        $value = is_scalar($values[$name]) ? (string) $values[$name] : '';
-        if ($current === null)
-            // without a value a new row gets the group of the actor
-            $allowed = $value === '' || $value === $this->actor->group;
-        else
-            $allowed = $value === (string) $current[$this->columns[$name]['column']]
-                || ($value !== '' && $value === $this->actor->group);
-        return $allowed ? array() : array($name => InvalidRecord::GROUP);
+        $errors = array();
+        if ($this->actor->administrator)
+            return $errors;
+        foreach ($this->owners() as $kind => $name) {
+            if ($name === '' || !array_key_exists($name, $values)
+                || ($kind === 'personal' && $this->actor->visibility === 'group'))
+                continue;
+            $value = is_scalar($values[$name]) ? (string) $values[$name] : '';
+            $own = $kind === 'group' ? $this->actor->group : $this->actor->user;
+            if ($current === null)
+                // without a value a new row gets the group and the person of the actor
+                $allowed = $value === '' || $value === $own;
+            else
+                // the group of a row may become one's own, its person does not change
+                $allowed = $value === (string) $current[$this->columns[$name]['column']]
+                    || ($kind === 'group' && $value !== '' && $value === $own);
+            if (!$allowed)
+                $errors[$name] = $kind === 'group' ? InvalidRecord::GROUP : InvalidRecord::PERSON;
+        }
+        return $errors;
     }
 
     private function numbered(array $values): array

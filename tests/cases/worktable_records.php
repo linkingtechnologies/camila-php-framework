@@ -428,6 +428,35 @@ test('worktable records: a user writes in the rows and columns that are theirs',
         array(array('create', array('nominativo' => 'y'))));
     same(null, $app->value("SELECT assegnatario FROM $table WHERE id=$id"), 'no person');
 
+    // the person of a row is chosen only by who sees by group, as in the forms
+    foreach (array($actor, array('user' => 'oper1', 'visibility' => 'all'), array('user' => 'oper1')) as $who) {
+        $answers = records_ask($app, $who, array(
+            array('create', array('nominativo' => 'x', 'assegnatario' => 'admin1')),
+            array('update', $bravo, array('assegnatario' => 'admin1')),
+            array('update', $bravo, array('assegnatario' => '')),
+            array('update', $bravo, array('assegnatario' => 'oper1', 'nominativo' => 'zzbravo')),
+            array('create', array('nominativo' => 'x', 'assegnatario' => 'oper1')),
+        ));
+        same(array_fill(0, 3, array('invalid' => array('assegnatario' => 'person'))),
+            array_slice($answers, 0, 3), 'another person');
+        same(true, $answers[3], 'the person the row has already');
+        check(is_int($answers[4]), 'a row of oneself: ' . json_encode($answers[4]));
+    }
+    // a row of another is not taken for oneself
+    list($taken) = records_ask($app, array('user' => 'oper1', 'visibility' => 'all'),
+        array(array('update', $charlie, array('assegnatario' => 'oper1'))));
+    same(array('invalid' => array('assegnatario' => 'person')), $taken, 'the person of a row of another');
+    $byGroup = records_ask($app, array('user' => 'oper1', 'visibility' => 'group', 'group' => 'ORG-A'), array(
+        array('create', array('nominativo' => 'x', 'assegnatario' => 'admin1')),
+        array('update', $charlie, array('assegnatario' => 'oper1')),
+        array('update', $charlie, array('assegnatario' => 'admin1')),
+    ));
+    check(is_int($byGroup[0]), 'who sees by group names a person: ' . json_encode($byGroup[0]));
+    same(array(true, true), array_slice($byGroup, 1), 'and changes it');
+    same(array(true), records_ask($app, RECORDS_ADMIN,
+        array(array('update', $bravo, array('assegnatario' => 'admin1')))), 'an administrator changes it');
+    records_ask($app, RECORDS_ADMIN, array(array('update', $bravo, array('assegnatario' => 'oper1'))));
+
     list($id, $fixed) = records_ask($app, RECORDS_ADMIN, array(
         array('create', array('nominativo' => 'z', 'ente' => 'ORG-B')),
         array('update', $bravo, array('fisso' => 'x')),
